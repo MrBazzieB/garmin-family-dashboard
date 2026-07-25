@@ -1,5 +1,123 @@
-import type { User } from "@/lib/api"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { ActivityList } from "@/components/ActivityList"
+import { BodyBatteryHero } from "@/components/BodyBatteryHero"
+import { ChartCard } from "@/components/ChartCard"
+import { StatTile } from "@/components/StatTile"
+import { Button } from "@/components/ui/button"
+import {
+  fetchActivities,
+  fetchSummary,
+  logout,
+  runSync,
+  type ChartSpec,
+  type User,
+} from "@/lib/api"
+import { useTheme } from "@/lib/theme"
+
+const CARDS: { title: string; spec: ChartSpec }[] = [
+  { title: "Steps — last 30 days", spec: { metric: "steps", range: "30d", chart: "bar" } },
+  { title: "Sleep — last 30 days", spec: { metric: "sleep_hours", range: "30d", chart: "line" } },
+  {
+    title: "Resting heart rate — 90 days",
+    spec: { metric: "resting_hr", range: "90d", chart: "line" },
+  },
+  {
+    title: "Training load — 30 days",
+    spec: { metric: "training_load", range: "30d", chart: "bar" },
+  },
+]
 
 export default function Dashboard({ user }: { user: User }) {
-  return <div>{user.display_name ?? user.username}</div>
+  const queryClient = useQueryClient()
+  const { theme, toggle } = useTheme()
+  const [syncing, setSyncing] = useState(false)
+  const [, setOpenSpec] = useState<{ title: string; spec: ChartSpec } | null>(null)
+
+  const summary = useQuery({ queryKey: ["summary"], queryFn: fetchSummary })
+  const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities(10) })
+
+  async function doSync() {
+    setSyncing(true)
+    try {
+      await runSync()
+      await queryClient.invalidateQueries()
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen">
+      <header className="flex items-center justify-between border-b border-[var(--color-hairline)] bg-[var(--color-surface)] px-6 py-3">
+        <h1 className="text-sm font-bold">{user.display_name ?? user.username}</h1>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={toggle}>
+            {theme === "light" ? "Dark" : "Light"}
+          </Button>
+          <Button size="sm" onClick={doSync} disabled={syncing}>
+            {syncing ? "Syncing…" : "Sync now"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => logout().then(() => location.assign("/login"))}
+          >
+            Sign out
+          </Button>
+        </div>
+      </header>
+
+      {user.garmin_linked === false || user.last_sync_error ? (
+        <div className="mx-6 mt-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3 text-sm">
+          {user.garmin_linked
+            ? `Last sync problem: ${user.last_sync_error}`
+            : "Your Garmin account isn't linked yet."}{" "}
+          <a className="underline" href="/setup">
+            Reconnect Garmin
+          </a>
+        </div>
+      ) : null}
+
+      <main className="space-y-4 p-6">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <BodyBatteryHero
+            value={summary.data?.body_battery ?? null}
+            sparkline={summary.data?.body_battery_sparkline ?? []}
+          />
+          <StatTile
+            label="Steps today"
+            value={summary.data?.steps ?? null}
+            deltaPct={summary.data?.steps_delta_pct ?? null}
+          />
+          <StatTile
+            label="Sleep last night"
+            value={summary.data?.sleep_hours ? Number(summary.data.sleep_hours.toFixed(1)) : null}
+            unit="h"
+          />
+          <StatTile
+            label="Resting heart rate"
+            value={summary.data?.resting_hr ?? null}
+            unit="bpm"
+          />
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-2">
+          {CARDS.map((card) => (
+            <ChartCard
+              key={card.title}
+              title={card.title}
+              spec={card.spec}
+              onOpen={() => setOpenSpec(card)}
+            />
+          ))}
+        </div>
+
+        <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
+          <h2 className="mb-2 text-xs font-semibold">Recent activities</h2>
+          <ActivityList activities={activities.data?.activities ?? []} />
+        </section>
+      </main>
+    </div>
+  )
 }
