@@ -1,0 +1,37 @@
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router"
+import Dashboard from "@/pages/Dashboard"
+import Login from "@/pages/Login"
+import Setup from "@/pages/Setup"
+import { fetchMe, fetchSetupStatus } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+})
+
+function Gate() {
+  const setup = useQuery({ queryKey: ["setup"], queryFn: fetchSetupStatus })
+  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false })
+
+  if (setup.isLoading || me.isLoading) return null
+  if (setup.data?.needs_setup) return <Navigate to="/setup" replace />
+  if (me.isError) return <Navigate to="/login" replace />
+  return <Dashboard user={me.data!} />
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/setup" element={<Setup />} />
+            <Route path="/" element={<Gate />} />
+          </Routes>
+        </BrowserRouter>
+      </ThemeProvider>
+    </QueryClientProvider>
+  )
+}

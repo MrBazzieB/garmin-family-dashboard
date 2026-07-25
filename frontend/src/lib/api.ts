@@ -1,0 +1,98 @@
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+    this.name = "ApiError"
+  }
+}
+
+function messageFrom(body: unknown): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail
+    if (typeof detail === "string") return detail
+    if (Array.isArray(detail)) {
+      return detail.map((d) => (d as { msg?: string }).msg ?? "Invalid input").join("; ")
+    }
+  }
+  return "Request failed"
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, { credentials: "include", ...init })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new ApiError(response.status, messageFrom(body))
+  return body as T
+}
+
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path)
+}
+
+export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
+export type User = {
+  id: number
+  username: string
+  display_name: string | null
+  garmin_linked: boolean
+  last_sync_at: string | null
+  last_sync_error: string | null
+}
+
+export type SeriesPoint = { date: string; value: number | null }
+export type Series = { metric: string; label: string; unit: string; points: SeriesPoint[] }
+export type MetricInfo = { name: string; label: string; unit: string; table: string }
+
+export type ChartSpec = {
+  metric: string
+  compare_to?: string | null
+  range?: "7d" | "30d" | "90d" | "1y" | "custom"
+  start?: string
+  end?: string
+  granularity?: "day" | "week"
+  chart?: "line" | "bar" | "area" | "stacked_bar"
+}
+
+export type Summary = {
+  date: string | null
+  steps: number | null
+  step_goal: number | null
+  sleep_hours: number | null
+  resting_hr: number | null
+  body_battery: number | null
+  body_battery_sparkline: SeriesPoint[]
+  steps_delta_pct: number | null
+}
+
+export type Activity = {
+  activity_id: string
+  date: string
+  start_time_local: string | null
+  activity_type: string | null
+  name: string | null
+  duration_seconds: number | null
+  distance_m: number | null
+  calories: number | null
+  avg_hr: number | null
+}
+
+export const fetchMe = () => apiGet<User>("/api/auth/me")
+export const fetchSummary = () => apiGet<Summary>("/api/metrics/summary")
+export const fetchSeries = (spec: ChartSpec) =>
+  apiPost<{ series: Series[] }>("/api/metrics/series", spec)
+export const fetchActivities = (limit = 20) =>
+  apiGet<{ activities: Activity[] }>(`/api/metrics/activities?limit=${limit}`)
+export const fetchSetupStatus = () =>
+  apiGet<{ needs_setup: boolean; allow_registration: boolean }>("/api/setup/status")
+export const login = (username: string, password: string) =>
+  apiPost<User>("/api/auth/login", { username, password })
+export const logout = () => apiPost<{ ok: boolean }>("/api/auth/logout")
+export const runSync = () =>
+  apiPost<{ days: number; activities: number; error: string | null }>("/api/sync")
