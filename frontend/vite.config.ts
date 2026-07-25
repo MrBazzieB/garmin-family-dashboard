@@ -6,6 +6,6 @@ import { defineConfig } from "vitest/config"
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
-  server: { proxy: { "/api": "http://localhost:8000" } },
+  server: { proxy: { "/api": "http://localhost:8123" } },
   test: { environment: "jsdom", globals: true, setupFiles: "./src/test-setup.ts" },
 })

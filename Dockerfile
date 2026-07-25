@@ -14,5 +14,5 @@ RUN uv pip install --system --no-cache .
 COPY --from=frontend /build/dist ./frontend/dist
 ENV GARMIN_DATA_DIR=/data
 VOLUME /data
-EXPOSE 8000
+EXPOSE 8123
 CMD ["garmin-dashboard", "serve"]

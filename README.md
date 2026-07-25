@@ -21,7 +21,7 @@ cd garmin-dashboard
 docker compose up -d --build
 ```
 
-Open <http://localhost:8000> and follow the setup wizard:
+Open <http://localhost:8123> and follow the setup wizard:
 
 1. **Create your dashboard account** — this is a local account, unrelated to Garmin.
 2. **Connect your Garmin account** — enter your Garmin Connect email and password.
@@ -33,7 +33,7 @@ Open <http://localhost:8000> and follow the setup wizard:
 ## Adding a second person
 
 While `allow_registration` is `true`, anyone on your LAN can create an account
-at <http://localhost:8000/setup> and link their own Garmin account. Each person
+at <http://localhost:8123/setup> and link their own Garmin account. Each person
 sees only their own data.
 
 Once everyone has an account, set `allow_registration: false` in
@@ -46,7 +46,7 @@ Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `port` | `8000` | Port the server listens on |
+| `port` | `8123` | Port the server listens on |
 | `sync_hour` | `7` | Local hour (0–23) for the automatic daily sync |
 | `backfill_days` | `365` | Days of history pulled when an account is first linked |
 | `allow_registration` | `true` | Whether new accounts can be created |
@@ -61,11 +61,11 @@ Backend:
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-uv run garmin-dashboard serve      # http://localhost:8000
+uv run garmin-dashboard serve      # http://localhost:8123
 uv run garmin-dashboard sync       # sync all linked users once and exit
 ```
 
-Frontend (Vite dev server, proxies `/api` to port 8000):
+Frontend (Vite dev server, proxies `/api` to port 8123):
 
 ```bash
 cd frontend && npm install && npm run dev

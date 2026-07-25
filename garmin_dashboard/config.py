@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 class Settings(BaseModel):
     data_dir: Path = Field(default=Path("data"))
-    port: int = 8000
+    port: int = 8123
     sync_hour: int = 7
     backfill_days: int = 365
     allow_registration: bool = True

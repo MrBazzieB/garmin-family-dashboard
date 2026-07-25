@@ -1,5 +1,5 @@
 # Copy to <data_dir>/config.yaml and edit. All values are optional.
-port: 8000
+port: 8123
 sync_hour: 7            # local hour for the daily sync (0-23)
 backfill_days: 365      # history pulled on first link
 allow_registration: true  # set false once everyone in your household has an account

@@ -8,7 +8,7 @@ from garmin_dashboard.config import load_settings
 def test_defaults_when_no_config_file(tmp_path, monkeypatch):
     monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path / "data"))
     settings = load_settings(config_path=tmp_path / "missing.yaml")
-    assert settings.port == 8000
+    assert settings.port == 8123
     assert settings.sync_hour == 7
     assert settings.backfill_days == 365
     assert settings.allow_registration is True
