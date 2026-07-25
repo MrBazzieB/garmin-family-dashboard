@@ -146,7 +146,9 @@ def test_one_bad_day_does_not_abort_the_whole_sync(conn, settings):
 
 def test_sync_records_success_timestamp_and_clears_previous_error(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw12345")
-    conn.execute("UPDATE users SET last_sync_error = 'old failure' WHERE id = ?", (user_id,))
+    conn.execute(
+        "UPDATE users SET last_sync_error = 'old failure' WHERE id = ?", (user_id,)
+    )
     sync.sync_user(conn, settings, user_id, days=1, client=FakeGarminData())
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     assert row["last_sync_at"] is not None

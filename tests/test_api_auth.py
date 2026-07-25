@@ -43,5 +43,7 @@ def test_forged_session_cookie_is_rejected(client, conn):
 
 def test_session_signed_with_a_different_secret_is_rejected(client, conn):
     user_id = auth.create_user(conn, "alice", "pw12345")
-    client.cookies.set(auth.SESSION_COOKIE, auth.sign_session("attacker-secret", user_id))
+    client.cookies.set(
+        auth.SESSION_COOKIE, auth.sign_session("attacker-secret", user_id)
+    )
     assert client.get("/api/auth/me").status_code == 401

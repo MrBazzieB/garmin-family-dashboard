@@ -22,10 +22,15 @@ class SyncResult:
 def dates_to_sync(days: int, today: date | None = None) -> list[str]:
     # Garmin reports days in the wearer's local time, so "today" must be local.
     today = today or datetime.now().astimezone().date()
-    return [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
+    return [
+        (today - timedelta(days=offset)).isoformat()
+        for offset in range(days - 1, -1, -1)
+    ]
 
 
-def _upsert(conn: sqlite3.Connection, table: str, keys: list[str], values: dict[str, Any]) -> None:
+def _upsert(
+    conn: sqlite3.Connection, table: str, keys: list[str], values: dict[str, Any]
+) -> None:
     columns = list(values)
     placeholders = ", ".join("?" for _ in columns)
     updates = ", ".join(f"{c}=excluded.{c}" for c in columns if c not in keys)
@@ -107,7 +112,9 @@ def _sync_day(conn: sqlite3.Connection, user_id: int, client: Any, day: str) -> 
         )
 
 
-def _sync_activities(conn: sqlite3.Connection, user_id: int, client: Any, days: list[str]) -> int:
+def _sync_activities(
+    conn: sqlite3.Connection, user_id: int, client: Any, days: list[str]
+) -> int:
     activities = client.get_activities_by_date(days[0], days[-1]) or []
     for item in activities:
         start = item.get("startTimeLocal") or ""
@@ -163,12 +170,16 @@ def sync_user(
             _sync_day(conn, user_id, client, day)
             result.days += 1
         except Exception as exc:
-            logger.warning("sync failed for user %s on %s: %s", user_id, day, exc, exc_info=True)
+            logger.warning(
+                "sync failed for user %s on %s: %s", user_id, day, exc, exc_info=True
+            )
 
     try:
         result.activities = _sync_activities(conn, user_id, client, day_list)
     except Exception as exc:
-        logger.warning("activity sync failed for user %s: %s", user_id, exc, exc_info=True)
+        logger.warning(
+            "activity sync failed for user %s: %s", user_id, exc, exc_info=True
+        )
 
     conn.execute(
         "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = NULL,"
