@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 import { ActivityList } from "@/components/ActivityList"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
+import { DetailDialog } from "@/components/DetailDialog"
 import { StatTile } from "@/components/StatTile"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,7 +34,23 @@ export default function Dashboard({ user }: { user: User }) {
   const queryClient = useQueryClient()
   const { theme, toggle } = useTheme()
   const [syncing, setSyncing] = useState(false)
-  const [, setOpenSpec] = useState<{ title: string; spec: ChartSpec } | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const detailMetric = searchParams.get("detail")
+  const detailCard = CARDS.find((card) => card.spec.metric === detailMetric) ?? null
+
+  function openDetail(card: { title: string; spec: ChartSpec }) {
+    const next = new URLSearchParams(searchParams)
+    next.set("detail", card.spec.metric)
+    next.set("range", card.spec.range ?? "30d")
+    setSearchParams(next)
+  }
+
+  function closeDetail() {
+    const next = new URLSearchParams(searchParams)
+    next.delete("detail")
+    next.delete("range")
+    setSearchParams(next)
+  }
 
   const summary = useQuery({ queryKey: ["summary"], queryFn: fetchSummary })
   const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities(10) })
@@ -108,7 +126,7 @@ export default function Dashboard({ user }: { user: User }) {
               key={card.title}
               title={card.title}
               spec={card.spec}
-              onOpen={() => setOpenSpec(card)}
+              onOpen={() => openDetail(card)}
             />
           ))}
         </div>
@@ -118,6 +136,18 @@ export default function Dashboard({ user }: { user: User }) {
           <ActivityList activities={activities.data?.activities ?? []} />
         </section>
       </main>
+
+      {detailCard ? (
+        <DetailDialog
+          open
+          title={detailCard.title}
+          spec={{
+            ...detailCard.spec,
+            range: (searchParams.get("range") as ChartSpec["range"]) ?? detailCard.spec.range,
+          }}
+          onClose={closeDetail}
+        />
+      ) : null}
     </div>
   )
 }
