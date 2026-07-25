@@ -96,6 +96,12 @@ This runs over plain HTTP with no rate limiting, no HTTPS, and no brute-force
 protection. It is designed for a trusted home network. Do not expose it to the
 internet.
 
+## Project status
+
+Milestones 1–4 and 7 are complete — this is a working dashboard. The AI Coach
+(milestones 5–6) is not built yet. See [docs/STATUS.md](docs/STATUS.md) for the
+detail, including known gaps.
+
 ## Deploying it for real
 
 `docker compose up -d` from the checkout is fine for trying it out and for
