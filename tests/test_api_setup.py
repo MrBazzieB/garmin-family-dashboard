@@ -17,14 +17,14 @@ def test_status_reports_setup_needed_when_no_users_exist(client):
 
 
 def test_status_reports_setup_complete_once_a_user_exists(client, conn):
-    auth.create_user(conn, "alice", "pw12345")
+    auth.create_user(conn, "alice", "pw123456")
     assert client.get("/api/setup/status").json()["needs_setup"] is False
 
 
 def test_create_account_logs_the_new_user_in(client):
     response = client.post(
         "/api/setup/account",
-        json={"username": "alice", "password": "pw12345", "display_name": "Brian"},
+        json={"username": "alice", "password": "pw123456", "display_name": "Brian"},
     )
     assert response.status_code == 200
     assert client.get("/api/auth/me").json()["username"] == "alice"
@@ -32,10 +32,10 @@ def test_create_account_logs_the_new_user_in(client):
 
 def test_duplicate_username_is_rejected(client):
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     response = client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     assert response.status_code == 409
 
@@ -48,10 +48,10 @@ def test_short_password_is_rejected(client):
 
 
 def test_registration_can_be_disabled_after_the_first_user(app, client, conn):
-    auth.create_user(conn, "first", "pw12345")
+    auth.create_user(conn, "first", "pw123456")
     app.state.settings.allow_registration = False
     response = client.post(
-        "/api/setup/account", json={"username": "second", "password": "pw12345"}
+        "/api/setup/account", json={"username": "second", "password": "pw123456"}
     )
     assert response.status_code == 403
 
@@ -61,7 +61,7 @@ def test_first_user_can_register_even_when_registration_is_disabled(app, client)
     app.state.settings.allow_registration = False
     assert (
         client.post(
-            "/api/setup/account", json={"username": "first", "password": "pw12345"}
+            "/api/setup/account", json={"username": "first", "password": "pw123456"}
         ).status_code
         == 200
     )
@@ -76,7 +76,7 @@ def test_garmin_link_requires_authentication(client):
 
 def test_successful_garmin_link_marks_the_user_linked(client, conn, monkeypatch):
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     monkeypatch.setattr(
         garmin_client,
@@ -94,7 +94,7 @@ def test_successful_garmin_link_marks_the_user_linked(client, conn, monkeypatch)
 def test_garmin_password_is_never_persisted(client, conn, monkeypatch):
     """Spec non-negotiable: only tokens are stored, never credentials."""
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     monkeypatch.setattr(
         garmin_client,
@@ -115,7 +115,7 @@ def test_garmin_password_is_never_persisted(client, conn, monkeypatch):
 
 def test_mfa_flow_completes_the_link(client, conn, monkeypatch):
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     sentinel = object()
     monkeypatch.setattr(
@@ -153,7 +153,7 @@ def test_a_failed_mfa_code_clears_the_pending_link(client, monkeypatch):
     """The MFA session is single-use server-side; leaving it parked would let a
     second wrong code retry against dead state and report a confusing error."""
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     monkeypatch.setattr(
         garmin_client,
@@ -176,7 +176,7 @@ def test_a_failed_mfa_code_clears_the_pending_link(client, monkeypatch):
 
 def test_mfa_without_a_pending_link_is_rejected(client):
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
     assert (
         client.post("/api/setup/garmin/mfa", json={"code": "123456"}).status_code == 400
@@ -185,7 +185,7 @@ def test_mfa_without_a_pending_link_is_rejected(client):
 
 def test_bad_garmin_credentials_return_400(client, monkeypatch):
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
 
     def raise_link_error(*args, **kwargs):
@@ -202,9 +202,9 @@ def test_bad_garmin_credentials_return_400(client, monkeypatch):
 def test_manual_sync_endpoint_syncs_only_the_session_user(client, conn, monkeypatch):
     """Privacy invariant at the API layer."""
     client.post(
-        "/api/setup/account", json={"username": "alice", "password": "pw12345"}
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
-    other = auth.create_user(conn, "bob", "pw12345")
+    other = auth.create_user(conn, "bob", "pw123456")
     synced: list[int] = []
 
     def fake_sync(conn_, settings, user_id, days=None, client=None):

@@ -13,23 +13,23 @@ def test_hashes_are_salted_so_identical_passwords_differ():
 
 
 def test_create_user_then_authenticate(conn):
-    user_id = auth.create_user(conn, "alice", "pw12345", display_name="Brian")
-    assert auth.authenticate(conn, "alice", "pw12345") == user_id
+    user_id = auth.create_user(conn, "alice", "pw123456", display_name="Brian")
+    assert auth.authenticate(conn, "alice", "pw123456") == user_id
     assert auth.authenticate(conn, "alice", "nope") is None
-    assert auth.authenticate(conn, "ghost", "pw12345") is None
+    assert auth.authenticate(conn, "ghost", "pw123456") is None
 
 
 def test_password_is_never_stored_in_the_database(conn):
     """A DB dump must not reveal the password — the whole point of hashing."""
-    auth.create_user(conn, "alice", "pw12345")
+    auth.create_user(conn, "alice", "pw123456")
     row = conn.execute("SELECT * FROM users WHERE username='alice'").fetchone()
-    assert "pw12345" not in " ".join(str(v) for v in tuple(row))
+    assert "pw123456" not in " ".join(str(v) for v in tuple(row))
 
 
 def test_user_count_tracks_registrations(conn):
     assert auth.user_count(conn) == 0
-    auth.create_user(conn, "a", "pw12345")
-    auth.create_user(conn, "b", "pw12345")
+    auth.create_user(conn, "a", "pw123456")
+    auth.create_user(conn, "b", "pw123456")
     assert auth.user_count(conn) == 2
 
 
@@ -44,8 +44,8 @@ def test_unknown_username_still_hashes_so_timing_does_not_leak_accounts(
         "verify_password",
         lambda pw, h: calls.append(h) or real(pw, h),
     )
-    auth.create_user(conn, "alice", "pw12345")
-    assert auth.authenticate(conn, "ghost", "pw12345") is None
+    auth.create_user(conn, "alice", "pw123456")
+    assert auth.authenticate(conn, "ghost", "pw123456") is None
     assert len(calls) == 1
 
 

@@ -89,7 +89,7 @@ def test_dates_to_sync_returns_most_recent_days_as_iso_strings():
 
 
 def test_sync_writes_daily_summary_sleep_and_activities(conn, settings):
-    user_id = auth.create_user(conn, "alice", "pw12345")
+    user_id = auth.create_user(conn, "alice", "pw123456")
     result = sync.sync_user(conn, settings, user_id, days=2, client=FakeGarminData())
 
     assert result.error is None
@@ -119,7 +119,7 @@ def test_sync_writes_daily_summary_sleep_and_activities(conn, settings):
 def test_repeated_sync_does_not_duplicate_rows(conn, settings):
     """Idempotency matters because the daily job re-pulls recent days to catch
     late device uploads."""
-    user_id = auth.create_user(conn, "alice", "pw12345")
+    user_id = auth.create_user(conn, "alice", "pw123456")
     sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminData())
     sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminData())
 
@@ -133,7 +133,7 @@ def test_repeated_sync_does_not_duplicate_rows(conn, settings):
 
 
 def test_one_bad_day_does_not_abort_the_whole_sync(conn, settings):
-    user_id = auth.create_user(conn, "alice", "pw12345")
+    user_id = auth.create_user(conn, "alice", "pw123456")
     dates = sync.dates_to_sync(3, today=None)
     client = FakeGarminData(fail_dates={dates[1]})
     result = sync.sync_user(conn, settings, user_id, days=3, client=client)
@@ -145,7 +145,7 @@ def test_one_bad_day_does_not_abort_the_whole_sync(conn, settings):
 
 
 def test_sync_records_success_timestamp_and_clears_previous_error(conn, settings):
-    user_id = auth.create_user(conn, "alice", "pw12345")
+    user_id = auth.create_user(conn, "alice", "pw123456")
     conn.execute(
         "UPDATE users SET last_sync_error = 'old failure' WHERE id = ?", (user_id,)
     )
@@ -156,7 +156,7 @@ def test_sync_records_success_timestamp_and_clears_previous_error(conn, settings
 
 
 def test_expired_token_is_recorded_as_a_reconnect_prompt(conn, settings, monkeypatch):
-    user_id = auth.create_user(conn, "alice", "pw12345")
+    user_id = auth.create_user(conn, "alice", "pw123456")
 
     def raise_expired(*args, **kwargs):
         raise garmin_client.TokenExpiredError("tokens rejected")
@@ -173,8 +173,8 @@ def test_expired_token_is_recorded_as_a_reconnect_prompt(conn, settings, monkeyp
 def test_sync_all_isolates_failures_between_users(conn, settings, monkeypatch):
     """The core multi-user requirement: one broken account must not block the
     other person's sync."""
-    good = auth.create_user(conn, "good", "pw12345")
-    bad = auth.create_user(conn, "bad", "pw12345")
+    good = auth.create_user(conn, "good", "pw123456")
+    bad = auth.create_user(conn, "bad", "pw123456")
     conn.execute("UPDATE users SET garmin_linked = 1")
 
     def fake_load(tokens_dir, user_id, **kwargs):
@@ -191,5 +191,5 @@ def test_sync_all_isolates_failures_between_users(conn, settings, monkeypatch):
 
 
 def test_sync_all_skips_users_without_a_linked_garmin_account(conn, settings):
-    auth.create_user(conn, "unlinked", "pw12345")
+    auth.create_user(conn, "unlinked", "pw123456")
     assert sync.sync_all(conn, settings) == []

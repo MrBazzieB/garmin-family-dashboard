@@ -29,7 +29,7 @@ class SetupStatus(BaseModel):
 
 class AccountRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=7, max_length=256)
+    password: str = Field(min_length=8, max_length=256)
     display_name: str | None = None
 
 
