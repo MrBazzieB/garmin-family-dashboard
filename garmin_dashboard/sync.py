@@ -2,7 +2,7 @@ import json
 import logging
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from garmin_dashboard import garmin_client
@@ -20,7 +20,8 @@ class SyncResult:
 
 
 def dates_to_sync(days: int, today: date | None = None) -> list[str]:
-    today = today or datetime.now(UTC).date()
+    # Garmin reports days in the wearer's local time, so "today" must be local.
+    today = today or datetime.now().astimezone().date()
     return [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
 
 
