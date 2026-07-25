@@ -1,4 +1,5 @@
 import sqlite3
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
@@ -44,7 +45,7 @@ def login(payload: LoginRequest, request: Request, response: Response) -> UserRe
         auth.sign_session(request.app.state.session_secret, user_id),
         httponly=True,
         samesite="lax",
-        max_age=60 * 60 * 24 * 30,
+        max_age=auth.SESSION_MAX_AGE,
     )
     return to_user_response(auth.get_user(conn, user_id))
 
@@ -56,5 +57,5 @@ def logout(response: Response) -> dict[str, bool]:
 
 
 @router.get("/me", response_model=UserResponse)
-def me(user: sqlite3.Row = Depends(auth.current_user)) -> UserResponse:
+def me(user: Annotated[sqlite3.Row, Depends(auth.current_user)]) -> UserResponse:
     return to_user_response(user)

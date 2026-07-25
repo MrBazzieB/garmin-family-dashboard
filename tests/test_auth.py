@@ -33,6 +33,29 @@ def test_user_count_tracks_registrations(conn):
     assert auth.user_count(conn) == 2
 
 
+def test_unknown_username_still_hashes_so_timing_does_not_leak_accounts(
+    conn, monkeypatch
+):
+    """Skipping the hash on a miss makes unknown usernames measurably faster."""
+    calls = []
+    real = auth.verify_password
+    monkeypatch.setattr(
+        auth,
+        "verify_password",
+        lambda pw, h: calls.append(h) or real(pw, h),
+    )
+    auth.create_user(conn, "alice", "pw12345")
+    assert auth.authenticate(conn, "ghost", "pw12345") is None
+    assert len(calls) == 1
+
+
+def test_expired_session_cookie_is_rejected(monkeypatch):
+    token = auth.sign_session("secret", 1)
+    assert auth.read_session("secret", token) == 1
+    monkeypatch.setattr(auth, "SESSION_MAX_AGE", -1)
+    assert auth.read_session("secret", token) is None
+
+
 def test_secret_is_generated_once_and_reused(tmp_path):
     path = tmp_path / "session_secret"
     first = auth.load_or_create_secret(path)

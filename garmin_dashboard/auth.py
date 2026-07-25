@@ -4,9 +4,10 @@ from pathlib import Path
 
 import bcrypt
 from fastapi import HTTPException, Request
-from itsdangerous import BadSignature, URLSafeSerializer
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 SESSION_COOKIE = "garmin_session"
+SESSION_MAX_AGE = 60 * 60 * 24 * 30
 _SALT = "garmin-dashboard-session"
 
 
@@ -19,6 +20,9 @@ def verify_password(password: str, password_hash: str) -> bool:
         return bcrypt.checkpw(password.encode(), password_hash.encode())
     except ValueError:
         return False
+
+
+_DUMMY_HASH = hash_password("unknown-user-timing-equalizer")
 
 
 def create_user(
@@ -39,7 +43,10 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> int 
     row = conn.execute(
         "SELECT id, password_hash FROM users WHERE username = ?", (username,)
     ).fetchone()
-    if row is None or not verify_password(password, row["password_hash"]):
+    if row is None:
+        verify_password(password, _DUMMY_HASH)
+        return None
+    if not verify_password(password, row["password_hash"]):
         return None
     return int(row["id"])
 
@@ -63,12 +70,14 @@ def load_or_create_secret(path: Path) -> str:
 
 
 def sign_session(secret: str, user_id: int) -> str:
-    return URLSafeSerializer(secret, salt=_SALT).dumps({"user_id": user_id})
+    return URLSafeTimedSerializer(secret, salt=_SALT).dumps({"user_id": user_id})
 
 
 def read_session(secret: str, token: str) -> int | None:
     try:
-        data = URLSafeSerializer(secret, salt=_SALT).loads(token)
+        data = URLSafeTimedSerializer(secret, salt=_SALT).loads(
+            token, max_age=SESSION_MAX_AGE
+        )
     except BadSignature:
         return None
     user_id = data.get("user_id") if isinstance(data, dict) else None
