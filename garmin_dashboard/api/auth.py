@@ -1,0 +1,60 @@
+import sqlite3
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
+
+from garmin_dashboard import auth
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class UserResponse(BaseModel):
+    id: int
+    username: str
+    display_name: str | None
+    garmin_linked: bool
+    last_sync_at: str | None
+    last_sync_error: str | None
+
+
+def to_user_response(row: sqlite3.Row) -> UserResponse:
+    return UserResponse(
+        id=row["id"],
+        username=row["username"],
+        display_name=row["display_name"],
+        garmin_linked=bool(row["garmin_linked"]),
+        last_sync_at=row["last_sync_at"],
+        last_sync_error=row["last_sync_error"],
+    )
+
+
+@router.post("/login", response_model=UserResponse)
+def login(payload: LoginRequest, request: Request, response: Response) -> UserResponse:
+    conn = request.app.state.conn
+    user_id = auth.authenticate(conn, payload.username, payload.password)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    response.set_cookie(
+        auth.SESSION_COOKIE,
+        auth.sign_session(request.app.state.session_secret, user_id),
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+    return to_user_response(auth.get_user(conn, user_id))
+
+
+@router.post("/logout")
+def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(auth.SESSION_COOKIE)
+    return {"ok": True}
+
+
+@router.get("/me", response_model=UserResponse)
+def me(user: sqlite3.Row = Depends(auth.current_user)) -> UserResponse:
+    return to_user_response(user)

@@ -29,5 +29,8 @@ build-backend = "hatchling.build"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
+[tool.ruff.lint]
+ignore = ["B008"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["garmin_dashboard"]

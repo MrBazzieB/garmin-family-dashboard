@@ -1,6 +1,7 @@
 import pytest
+from fastapi.testclient import TestClient
 
-from garmin_dashboard import db
+from garmin_dashboard.app import create_app
 from garmin_dashboard.config import Settings
 
 
@@ -10,8 +11,16 @@ def settings(tmp_path) -> Settings:
 
 
 @pytest.fixture
-def conn(settings):
-    connection = db.connect(settings.db_path)
-    db.migrate(connection)
-    yield connection
-    connection.close()
+def app(settings):
+    return create_app(settings)
+
+
+@pytest.fixture
+def conn(app):
+    return app.state.conn
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app) as test_client:
+        yield test_client
