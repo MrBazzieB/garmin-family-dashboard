@@ -1,0 +1,14 @@
+services:
+  garmin-dashboard:
+    build: .
+    image: garmin-dashboard:latest
+    container_name: garmin-dashboard
+    restart: unless-stopped
+    ports:
+      - "8123:8123"
+    volumes:
+      - ./data:/data
+    environment:
+      GARMIN_DATA_DIR: /data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

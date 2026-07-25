@@ -1,0 +1,32 @@
+from pathlib import Path
+
+import yaml
+
+from garmin_dashboard.config import load_settings
+
+
+def test_defaults_when_no_config_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path / "data"))
+    settings = load_settings(config_path=tmp_path / "missing.yaml")
+    assert settings.port == 8123
+    assert settings.sync_hour == 7
+    assert settings.backfill_days == 365
+    assert settings.allow_registration is True
+
+
+def test_yaml_values_override_defaults(tmp_path, monkeypatch):
+    monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path / "data"))
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(yaml.safe_dump({"port": 9001, "sync_hour": 5}))
+    settings = load_settings(config_path=config_path)
+    assert settings.port == 9001
+    assert settings.sync_hour == 5
+    assert settings.backfill_days == 365
+
+
+def test_derived_paths_live_under_data_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path / "data"))
+    settings = load_settings(config_path=tmp_path / "missing.yaml")
+    assert settings.db_path == Path(tmp_path / "data" / "garmin.db")
+    assert settings.tokens_dir == Path(tmp_path / "data" / "tokens")
+    assert settings.session_secret_path == Path(tmp_path / "data" / "session_secret")

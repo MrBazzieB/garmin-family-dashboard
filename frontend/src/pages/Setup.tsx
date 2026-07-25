@@ -1,0 +1,183 @@
+import { useState } from "react"
+import { useNavigate } from "react-router"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { apiPost } from "@/lib/api"
+
+type Step = "account" | "garmin" | "mfa" | "syncing"
+
+export default function Setup() {
+  const navigate = useNavigate()
+  const [step, setStep] = useState<Step>("account")
+  const [form, setForm] = useState({
+    username: "",
+    password: "",
+    displayName: "",
+    garminEmail: "",
+    garminPassword: "",
+    code: "",
+  })
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((current) => ({ ...current, [key]: e.target.value }))
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const createAccount = (e: React.FormEvent) => {
+    e.preventDefault()
+    return run(async () => {
+      await apiPost("/api/setup/account", {
+        username: form.username,
+        password: form.password,
+        display_name: form.displayName || null,
+      })
+      setStep("garmin")
+    })
+  }
+
+  const linkGarmin = (e: React.FormEvent) => {
+    e.preventDefault()
+    return run(async () => {
+      const result = await apiPost<{ status: string }>("/api/setup/garmin", {
+        email: form.garminEmail,
+        password: form.garminPassword,
+      })
+      setStep(result.status === "mfa_required" ? "mfa" : "syncing")
+      if (result.status !== "mfa_required") finish()
+    })
+  }
+
+  const submitMfa = (e: React.FormEvent) => {
+    e.preventDefault()
+    return run(async () => {
+      await apiPost("/api/setup/garmin/mfa", { code: form.code })
+      setStep("syncing")
+      finish()
+    })
+  }
+
+  function finish() {
+    setTimeout(() => navigate("/"), 1500)
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center p-6">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle>
+            {step === "account" && "Create your dashboard account"}
+            {step === "garmin" && "Connect your Garmin account"}
+            {step === "mfa" && "Enter your verification code"}
+            {step === "syncing" && "Pulling your Garmin history…"}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {step === "account" && (
+            <form onSubmit={createAccount} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="username">Username</Label>
+                <Input id="username" value={form.username} onChange={set("username")} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={form.password}
+                  onChange={set("password")}
+                  minLength={8}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="displayName">Display name (optional)</Label>
+                <Input id="displayName" value={form.displayName} onChange={set("displayName")} />
+              </div>
+              {error && (
+                <p role="alert" className="text-sm text-red-600">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" className="w-full" disabled={busy}>
+                Continue
+              </Button>
+            </form>
+          )}
+
+          {step === "garmin" && (
+            <form onSubmit={linkGarmin} className="space-y-4">
+              <p className="text-sm text-[var(--color-ink-secondary)]">
+                Your Garmin password is used once to obtain an access token and is never stored.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="garminEmail">Garmin email</Label>
+                <Input
+                  id="garminEmail"
+                  type="email"
+                  value={form.garminEmail}
+                  onChange={set("garminEmail")}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="garminPassword">Garmin password</Label>
+                <Input
+                  id="garminPassword"
+                  type="password"
+                  value={form.garminPassword}
+                  onChange={set("garminPassword")}
+                  required
+                />
+              </div>
+              {error && (
+                <p role="alert" className="text-sm text-red-600">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" className="w-full" disabled={busy}>
+                Link Garmin account
+              </Button>
+            </form>
+          )}
+
+          {step === "mfa" && (
+            <form onSubmit={submitMfa} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="code">Verification code</Label>
+                <Input id="code" value={form.code} onChange={set("code")} required />
+              </div>
+              {error && (
+                <p role="alert" className="text-sm text-red-600">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" className="w-full" disabled={busy}>
+                Verify
+              </Button>
+            </form>
+          )}
+
+          {step === "syncing" && (
+            <p className="text-sm text-[var(--color-ink-secondary)]">
+              We're pulling your history in the background. Taking you to your dashboard…
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

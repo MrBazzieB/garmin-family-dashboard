@@ -1,0 +1,40 @@
+import os
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, Field
+
+
+class Settings(BaseModel):
+    data_dir: Path = Field(default=Path("data"))
+    port: int = 8123
+    sync_hour: int = 7
+    backfill_days: int = 365
+    allow_registration: bool = True
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "garmin.db"
+
+    @property
+    def tokens_dir(self) -> Path:
+        return self.data_dir / "tokens"
+
+    @property
+    def session_secret_path(self) -> Path:
+        return self.data_dir / "session_secret"
+
+
+def load_settings(config_path: Path | None = None) -> Settings:
+    data: dict = {}
+    if config_path is None:
+        env_data_dir = os.getenv("GARMIN_DATA_DIR", "data")
+        config_path = Path(env_data_dir) / "config.yaml"
+    if config_path.exists():
+        loaded = yaml.safe_load(config_path.read_text()) or {}
+        if not isinstance(loaded, dict):
+            raise ValueError(f"{config_path} must contain a YAML mapping")
+        data = loaded
+    if "GARMIN_DATA_DIR" in os.environ:
+        data["data_dir"] = os.environ["GARMIN_DATA_DIR"]
+    return Settings(**data)

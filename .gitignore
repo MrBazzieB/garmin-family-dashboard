@@ -3,3 +3,6 @@ data/
 __pycache__/
 *.pyc
 .venv/
+frontend/dist/
+frontend/node_modules/
+.pytest_cache/
