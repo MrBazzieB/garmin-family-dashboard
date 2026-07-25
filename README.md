@@ -96,6 +96,14 @@ This runs over plain HTTP with no rate limiting, no HTTPS, and no brute-force
 protection. It is designed for a trusted home network. Do not expose it to the
 internet.
 
+## Deploying it for real
+
+`docker compose up -d` from the checkout is fine for trying it out and for
+development. For a managed, backed-up deployment — a dedicated service
+directory, image pinned by commit, timezone handling, backup and rollback
+notes — see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It is written against one
+specific machine (a home server) but the reasoning generalises.
+
 ## Coming next
 
 An optional, provider-agnostic **AI Coach** that explains your charts, builds
