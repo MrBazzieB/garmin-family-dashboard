@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
@@ -8,6 +9,7 @@ import { login } from "@/lib/api"
 
 export default function Login() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -19,6 +21,7 @@ export default function Login() {
     setError(null)
     try {
       await login(username, password)
+      queryClient.clear()
       navigate("/")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed")

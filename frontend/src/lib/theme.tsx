@@ -7,9 +7,10 @@ const ThemeContext = createContext<{ theme: Theme; toggle: () => void }>({
 })
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem("theme") as Theme) ?? "light",
-  )
+  const [theme, setTheme] = useState<Theme>(() => {
+    const stored = localStorage.getItem("theme")
+    return stored === "light" || stored === "dark" ? stored : "light"
+  })
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.classList.toggle("dark", theme === "dark")

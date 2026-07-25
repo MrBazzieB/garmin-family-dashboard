@@ -42,6 +42,8 @@ describe("api client", () => {
       status: 422,
       json: async () => ({ detail: [{ loc: ["body", "metric"], msg: "Unknown metric" }] }),
     })
-    await expect(apiPost("/api/metrics/series", {})).rejects.toBeInstanceOf(ApiError)
+    const err = await apiPost("/api/metrics/series", {}).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).message).toBe("Unknown metric")
   })
 })

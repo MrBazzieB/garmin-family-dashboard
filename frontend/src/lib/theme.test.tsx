@@ -68,4 +68,16 @@ describe("ThemeProvider", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true)
     expect(screen.getByTestId("current-theme").textContent).toBe("dark")
   })
+
+  it("treats a junk localStorage value as light to avoid a broken half-themed palette", () => {
+    localStorage.setItem("theme", "blah")
+    render(
+      <ThemeProvider>
+        <ThemeProbe />
+      </ThemeProvider>,
+    )
+    expect(document.documentElement.dataset.theme).toBe("light")
+    expect(document.documentElement.classList.contains("dark")).toBe(false)
+    expect(screen.getByTestId("current-theme").textContent).toBe("light")
+  })
 })
