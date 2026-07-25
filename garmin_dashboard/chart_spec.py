@@ -119,6 +119,19 @@ class ChartSpec(BaseModel):
             )
         return value
 
+    @field_validator("start", "end")
+    @classmethod
+    def iso_date(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError:
+            raise ValueError(f"{value!r} is not a YYYY-MM-DD date") from None
+        # Normalise: fromisoformat also accepts "20260722" and week dates, which
+        # would compare wrongly against the DB's YYYY-MM-DD text dates.
+        return parsed.isoformat()
+
     @model_validator(mode="after")
     def custom_range_needs_bounds(self) -> ChartSpec:
         if self.range == "custom" and not (self.start and self.end):

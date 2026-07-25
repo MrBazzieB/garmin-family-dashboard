@@ -48,6 +48,16 @@ def test_custom_range_requires_start_and_end():
         chart_spec.ChartSpec(metric="steps", range="custom")
 
 
+@pytest.mark.parametrize("bad", ["not-a-date", "2026-7-1", "July 20", "x' OR 1=1--"])
+def test_malformed_custom_dates_are_rejected_not_silently_empty(bad):
+    """An LLM emitting a non-ISO date must get a validation error it can retry on;
+    a bound-but-nonsense date would otherwise return a silently blank chart."""
+    with pytest.raises(ValidationError):
+        chart_spec.ChartSpec(
+            metric="steps", range="custom", start=bad, end="2026-07-22"
+        )
+
+
 def test_spec_cannot_carry_a_user_id():
     """user_id must never be model-supplied — it comes from the session only."""
     spec = chart_spec.ChartSpec(metric="steps", user_id=99)
