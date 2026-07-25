@@ -106,7 +106,9 @@ def test_weekly_granularity_aggregates_by_week(two_users_with_data, conn):
     )
     series = chart_spec.execute(conn, mine, spec)
     assert len(series[0].points) == 1
-    assert series[0].points[0].value == pytest.approx(11000)
+    # steps is a "sum" metric, so a week bucket totals its days (10000+11000+12000)
+    # rather than averaging them.
+    assert series[0].points[0].value == pytest.approx(33000)
 
 
 def test_metric_from_the_sleep_table_is_queried_from_that_table(

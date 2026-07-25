@@ -146,15 +146,10 @@ def _query_series(
     granularity: str,
 ) -> Series:
     metric = METRICS[metric_name]
-    if granularity == "day":
-        bucket = "date"
-        agg_fn = metric.aggregation
-    else:
-        bucket = "strftime('%Y-W%W', date)"
-        agg_fn = "avg"
+    bucket = "date" if granularity == "day" else "strftime('%Y-W%W', date)"
     sql = (
         f"SELECT {bucket} AS bucket,"
-        f" {agg_fn}({metric.column}) AS value"
+        f" {metric.aggregation}({metric.column}) AS value"
         f" FROM {metric.table}"
         " WHERE user_id = ? AND date BETWEEN ? AND ?"
         f" AND {metric.column} IS NOT NULL"
