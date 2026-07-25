@@ -1,0 +1,33 @@
+[project]
+name = "garmin-dashboard"
+version = "0.1.0"
+description = "Self-hosted multi-user Garmin Connect dashboard"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.140.0",
+    "uvicorn[standard]>=0.51.0",
+    "pydantic>=2.13.0",
+    "garminconnect>=0.3.6",
+    "apscheduler>=3.11.3",
+    "bcrypt>=5.0.0",
+    "itsdangerous>=2.2.0",
+    "pyyaml>=6.0.3",
+    "python-multipart>=0.0.32",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.1.1", "pytest-asyncio>=1.4.0", "httpx>=0.28.1", "ruff>=0.16.0"]
+
+[project.scripts]
+garmin-dashboard = "garmin_dashboard.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.hatch.build.targets.wheel]
+packages = ["garmin_dashboard"]
