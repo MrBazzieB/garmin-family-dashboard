@@ -12,7 +12,22 @@ from garmin_dashboard.api import setup as setup_api
 from garmin_dashboard.api import sync as sync_api
 from garmin_dashboard.config import Settings
 
-FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+_PACKAGE_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
+
+def _find_frontend_dist() -> Path:
+    """Locate the built SPA.
+
+    In a source checkout the build sits beside the package. Installed (the Docker
+    image installs into site-packages) it sits under the working directory
+    instead, so fall back to that.
+    """
+    if _PACKAGE_DIST.exists():
+        return _PACKAGE_DIST
+    return Path.cwd() / "frontend" / "dist"
+
+
+FRONTEND_DIST = _find_frontend_dist()
 
 
 def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:

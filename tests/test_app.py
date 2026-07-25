@@ -18,6 +18,26 @@ def test_health_endpoint_reports_ok(client):
     assert body["status"] == "ok"
 
 
+def test_frontend_dist_falls_back_to_the_working_directory(tmp_path, monkeypatch):
+    """The Docker image installs the package into site-packages, so the build
+    is not beside the package — it sits under the working directory.
+
+    Without this fallback the image serves 404 for every non-API path: the API
+    works, the dashboard never loads, and no other test notices because they all
+    monkeypatch FRONTEND_DIST directly.
+    """
+    monkeypatch.setattr(
+        garmin_dashboard.app,
+        "_PACKAGE_DIST",
+        tmp_path / "site-packages" / "frontend" / "dist",
+    )
+    dist = tmp_path / "app" / "frontend" / "dist"
+    dist.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "app")
+
+    assert garmin_dashboard.app._find_frontend_dist() == dist
+
+
 def test_spa_serves_index_and_guards_api_paths(tmp_path, monkeypatch):
     """A catch-all that swallows /api paths turns API errors into silent HTML 200s.
 

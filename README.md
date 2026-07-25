@@ -1,0 +1,108 @@
+# Garmin Family Dashboard
+
+A self-hosted Garmin Connect dashboard for a household. Everyone gets their own
+account and their own private dashboard: steps, sleep, resting heart rate, Body
+Battery, training load, weight, and activities — synced daily from Garmin
+Connect, stored in SQLite, and browsable with adjustable time ranges and
+drill-down charts.
+
+FastAPI + SQLite backend, React SPA frontend, one Docker container.
+
+## Screenshots
+
+_Light theme ("Clean & Light") and dark theme ("Dark Cockpit") — screenshots to
+be added._
+
+## Quick start (Docker)
+
+```bash
+git clone <your-fork-url> garmin-dashboard
+cd garmin-dashboard
+docker compose up -d --build
+```
+
+Open <http://localhost:8000> and follow the setup wizard:
+
+1. **Create your dashboard account** — this is a local account, unrelated to Garmin.
+2. **Connect your Garmin account** — enter your Garmin Connect email and password.
+   They are used once to obtain an access token and are never stored.
+3. **Enter your verification code** if Garmin asks for one (MFA).
+4. The first sync runs in the background and pulls your history (365 days by
+   default), then you land on your dashboard.
+
+## Adding a second person
+
+While `allow_registration` is `true`, anyone on your LAN can create an account
+at <http://localhost:8000/setup> and link their own Garmin account. Each person
+sees only their own data.
+
+Once everyone has an account, set `allow_registration: false` in
+`<data_dir>/config.yaml` and restart. The very first account can always be
+created even with registration disabled, so a fresh install is never locked out.
+
+## Configuration
+
+Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `port` | `8000` | Port the server listens on |
+| `sync_hour` | `7` | Local hour (0–23) for the automatic daily sync |
+| `backfill_days` | `365` | Days of history pulled when an account is first linked |
+| `allow_registration` | `true` | Whether new accounts can be created |
+
+`GARMIN_DATA_DIR` (default `./data`, `/data` in the container) sets the data
+directory. It holds `garmin.db`, `tokens/`, `config.yaml`, and `session_secret`
+— back up that one directory and you have backed up everything.
+
+## Local development
+
+Backend:
+
+```bash
+uv venv && uv pip install -e ".[dev]"
+uv run garmin-dashboard serve      # http://localhost:8000
+uv run garmin-dashboard sync       # sync all linked users once and exit
+```
+
+Frontend (Vite dev server, proxies `/api` to port 8000):
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+## Tests
+
+```bash
+uv run pytest              # backend
+cd frontend && npm test    # frontend
+```
+
+## Privacy
+
+- **Each user sees only their own data.** Every row in the database is tagged
+  with a `user_id` and every query is scoped to the logged-in session's user.
+  There are no shared or cross-user views. The auth-scoping tests exist to keep
+  it that way.
+- **Garmin passwords are never stored.** They are used once during linking to
+  obtain an OAuth token; only the token files are persisted, under
+  `<data_dir>/tokens/<user_id>/` with `0600` permissions.
+- Dashboard account passwords are stored as bcrypt hashes. Sessions are signed
+  cookies.
+
+## LAN only — not hardened for the public internet
+
+This runs over plain HTTP with no rate limiting, no HTTPS, and no brute-force
+protection. It is designed for a trusted home network. Do not expose it to the
+internet.
+
+## Coming next
+
+An optional, provider-agnostic **AI Coach** that explains your charts, builds
+new charts on request, and answers training questions — with the model choosing
+from a validated chart-spec layer rather than writing SQL. Bring your own Claude
+or OpenAI key; it degrades gracefully when unconfigured.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
