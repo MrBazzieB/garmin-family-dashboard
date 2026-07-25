@@ -47,6 +47,22 @@ def test_short_password_is_rejected(client):
     assert response.status_code == 422
 
 
+def test_password_floor_is_eight_characters(client):
+    """Pins the boundary so the floor can't be quietly lowered to fit a fixture."""
+    assert (
+        client.post(
+            "/api/setup/account", json={"username": "a", "password": "pw12345"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/setup/account", json={"username": "a", "password": "pw123456"}
+        ).status_code
+        == 200
+    )
+
+
 def test_registration_can_be_disabled_after_the_first_user(app, client, conn):
     auth.create_user(conn, "first", "pw123456")
     app.state.settings.allow_registration = False
