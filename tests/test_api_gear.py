@@ -38,8 +38,18 @@ def test_gear_flags_items_past_their_replacement_threshold(client, conn):
     _seed_gear(conn, mine, "worn", "Worn Out", 900000.0, 800000.0)
     _seed_gear(conn, mine, "fresh", "Fresh", 100000.0, 800000.0)
     _seed_gear(conn, mine, "nothresh", "No Threshold", 900000.0, 0.0)
+    # NULL maximum_meters: sync stores whatever item.get("maximumMeters") returns;
+    # a missing key gives None. The `or 0` guard in gear.py handles it, but this
+    # test catches any regression that removes it.
+    conn.execute(
+        "INSERT INTO gear (user_id, gear_uuid, display_name, gear_type, status,"
+        " total_distance, total_activities, maximum_meters)"
+        " VALUES (?, 'nullthresh', 'Null Threshold', 'Shoes', 'active', 900000.0, 40, NULL)",
+        (mine,),
+    )
 
     items = {i["display_name"]: i for i in client.get("/api/gear").json()["gear"]}
     assert items["Worn Out"]["needs_replacement"] is True
     assert items["Fresh"]["needs_replacement"] is False
     assert items["No Threshold"]["needs_replacement"] is False
+    assert items["Null Threshold"]["needs_replacement"] is False

@@ -89,20 +89,112 @@ def test_summary_vo2_max_is_null_for_a_user_who_has_none(client, conn):
 
 
 def test_summary_snapshot_fields_are_scoped_to_the_session_user(client, conn):
+    """Every new user-scoped query in summary() must carry WHERE user_id = ?.
+    'theirs' rows are stamped tomorrow so they win any unscoped ORDER BY date DESC.
+    The test asserts all four scoped queries (readiness/hrv, vo2_max,
+    race_predictions) return mine's values, not theirs'."""
     client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
     mine = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
     theirs = auth.create_user(conn, "them", "pw123456")
-    # Theirs is stamped tomorrow, so it wins any unscoped ORDER BY date DESC.
+
+    # theirs: tomorrow-stamped rows win any unscoped ORDER BY date DESC LIMIT 1
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, readiness_score,"
+        " readiness_level, readiness_feedback, hrv_status)"
+        " VALUES (?, ?, 13, 'LOW', 'EXHAUSTED', 'UNBALANCED')",
+        (theirs, _day(-1)),
+    )
     conn.execute(
         "INSERT INTO performance_snapshot (user_id, date, kind, value, measured_on)"
         " VALUES (?, ?, 'vo2_max', 99.9, '2026-01-01')",
         (theirs, _day(-1)),
     )
     conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions', '{\"timeHalfMarathon\": 1}')",
+        (theirs, _day(-1)),
+    )
+
+    # mine: today's rows with unmistakably different values
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, readiness_score,"
+        " readiness_level, readiness_feedback, hrv_status)"
+        " VALUES (?, ?, 84, 'HIGH', 'RESTED_AND_READY', 'BALANCED')",
+        (mine, _day(0)),
+    )
+    conn.execute(
         "INSERT INTO performance_snapshot (user_id, date, kind, value, measured_on)"
         " VALUES (?, ?, 'vo2_max', 44.4, '2026-07-19')",
         (mine, _day(0)),
     )
+    conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions', '{\"timeHalfMarathon\": 7252}')",
+        (mine, _day(0)),
+    )
 
     body = client.get("/api/metrics/summary").json()
+    assert body["readiness_score"] == 84
+    assert body["readiness_level"] == "HIGH"
+    assert body["readiness_feedback"] == "RESTED_AND_READY"
+    assert body["hrv_status"] == "BALANCED"
     assert body["vo2_max"] == pytest.approx(44.4)
+    assert body["race_predictions"]["timeHalfMarathon"] == 7252
+
+
+def test_summary_hrv_status_is_returned_when_readiness_score_is_absent(client, conn):
+    """hrv_status comes from a separately guarded endpoint. On a day where
+    readiness fetch failed but hrv fetch succeeded, hrv_status must still be
+    returned — it must not be silently gated on readiness_score IS NOT NULL."""
+    client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
+    mine = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, hrv_status)"
+        " VALUES (?, ?, 'BALANCED')",
+        (mine, _day(0)),
+    )
+
+    body = client.get("/api/metrics/summary").json()
+    assert body["hrv_status"] == "BALANCED"
+    assert body["readiness_score"] is None
+
+
+def test_summary_malformed_race_predictions_json_returns_200_with_null(client, conn):
+    """A single malformed raw_json row must not 500 the summary endpoint and
+    take down steps, sleep, and resting HR. Missing data is a normal state."""
+    client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
+    mine = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps, step_goal)"
+        " VALUES (?, ?, 8000, 10000)",
+        (mine, _day(0)),
+    )
+    conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions', 'not json')",
+        (mine, _day(0)),
+    )
+
+    resp = client.get("/api/metrics/summary")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["race_predictions"] is None
+    assert body["steps"] == 8000
+
+
+def test_summary_race_predictions_whitelist_strips_junk_keys(client, conn):
+    """The whitelist stops arbitrary Garmin payload keys from leaking into the
+    API surface. A junk key present in raw_json must be absent from the response."""
+    client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
+    mine = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions',"
+        ' \'{"time5K": 1464, "timeHalfMarathon": 7252, "vo2MaxValue": "44"}\')',
+        (mine, _day(0)),
+    )
+
+    body = client.get("/api/metrics/summary").json()
+    assert body["race_predictions"]["time5K"] == 1464
+    assert body["race_predictions"]["timeHalfMarathon"] == 7252
+    assert "vo2MaxValue" not in body["race_predictions"]

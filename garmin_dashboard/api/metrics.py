@@ -117,9 +117,16 @@ def summary(
         delta = round((this_week - last_week) / last_week * 100, 1)
 
     perf = conn.execute(
-        "SELECT readiness_score, readiness_level, readiness_feedback, hrv_status"
+        "SELECT readiness_score, readiness_level, readiness_feedback"
         " FROM performance_daily WHERE user_id = ?"
         " AND readiness_score IS NOT NULL ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    # hrv_status is written by a separate guarded endpoint and can be present
+    # on days where readiness_score was not computed — query it independently.
+    hrv = conn.execute(
+        "SELECT hrv_status FROM performance_daily WHERE user_id = ?"
+        " AND hrv_status IS NOT NULL ORDER BY date DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     vo2 = conn.execute(
@@ -134,12 +141,16 @@ def summary(
     ).fetchone()
     predictions = None
     if predictions_row and predictions_row["raw_json"]:
-        payload = json.loads(predictions_row["raw_json"])
-        predictions = {
-            key: int(payload[key])
-            for key in ("time5K", "time10K", "timeHalfMarathon", "timeMarathon")
-            if isinstance(payload.get(key), (int, float))
-        } or None
+        try:
+            payload = json.loads(predictions_row["raw_json"])
+            if isinstance(payload, dict):
+                predictions = {
+                    key: int(payload[key])
+                    for key in ("time5K", "time10K", "timeHalfMarathon", "timeMarathon")
+                    if isinstance(payload.get(key), (int, float))
+                } or None
+        except ValueError, TypeError, AttributeError:
+            predictions = None
 
     return SummaryResponse(
         date=latest["date"] if latest else None,
@@ -157,7 +168,7 @@ def summary(
         readiness_feedback=perf["readiness_feedback"] if perf else None,
         vo2_max=vo2["value"] if vo2 else None,
         vo2_max_measured_on=vo2["measured_on"] if vo2 else None,
-        hrv_status=perf["hrv_status"] if perf else None,
+        hrv_status=hrv["hrv_status"] if hrv else None,
         race_predictions=predictions,
     )
 
