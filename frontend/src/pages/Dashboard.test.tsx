@@ -126,4 +126,20 @@ describe("Dashboard drill-down URL state", () => {
       expect(specs.every((s) => s.range === "90d")).toBe(true)
     })
   })
+
+  it("openDetail strips stale start/end from the URL", async () => {
+    // URL contract: start/end appear only alongside range=custom. A hand-edited
+    // or truncated shared link may carry orphan bounds with no detail param.
+    // When the user then clicks a card, openDetail must clean them out so the
+    // URL never reads ?detail=steps&range=30d&start=…&end=….
+    renderDashboard("/?start=2026-07-01&end=2026-07-09")
+    await userEvent.click(await screen.findByRole("button", { name: /Steps — last 30 days/ }))
+    await waitFor(() => {
+      const search = screen.getByTestId("search").textContent ?? ""
+      expect(search).toContain("detail=")
+      expect(search).toContain("range=")
+      expect(search).not.toContain("start")
+      expect(search).not.toContain("end")
+    })
+  })
 })
