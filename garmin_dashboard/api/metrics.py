@@ -151,7 +151,9 @@ def summary(
                 } or None
         # PEP 758 unparenthesized except tuple (Python 3.14+, which this project
         # requires). Not the Python 2 two-argument form; ruff format enforces it.
-        except ValueError, TypeError, AttributeError:
+        # OverflowError: json.loads accepts the non-standard literal Infinity,
+        # which passes the isinstance(float) filter and then blows up in int().
+        except ValueError, TypeError, AttributeError, OverflowError:
             predictions = None
 
     return SummaryResponse(

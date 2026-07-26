@@ -213,6 +213,39 @@ def test_hill_score_range_writes_one_performance_row_per_day(conn, settings):
     assert rows[days[-1]]["hill_score"] == 57
 
 
+def test_every_range_and_merge_write_actually_lands(conn, settings):
+    """Counting the calls proves the tiering; it does not prove the data was
+    stored. Without value assertions, deleting any one of these writes leaves
+    the suite green while the metric silently disappears from every chart."""
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    days = sync.dates_to_sync(5)
+    sync.sync_user(conn, settings, user_id, days=5, client=FakeSnapshotClient())
+
+    # endurance_score is keyed by the week-start date the groupMap uses, and
+    # running_tolerance by the week's calendarDate — both days[0] in the fake.
+    first = conn.execute(
+        "SELECT * FROM performance_daily WHERE user_id = ? AND date = ?",
+        (user_id, days[0]),
+    ).fetchone()
+    assert first["endurance_score"] == 5405
+    assert first["running_tolerance"] == pytest.approx(44000)
+
+    # fitness_age is merged onto today's row from the snapshot tier.
+    today = conn.execute(
+        "SELECT * FROM performance_daily WHERE user_id = ? AND date = ?",
+        (user_id, days[-1]),
+    ).fetchone()
+    assert today["fitness_age"] == pytest.approx(36.53)
+    assert today["chronological_age"] == 39
+
+    weigh_in = conn.execute(
+        "SELECT * FROM body_comp WHERE user_id = ? AND date = '2026-01-14'",
+        (user_id,),
+    ).fetchone()
+    assert weigh_in["weight_g"] == pytest.approx(73300.0)
+    assert weigh_in["bmi"] == pytest.approx(23.2)
+
+
 def test_snapshot_tier_stores_race_predictions_ftp_and_latest_vo2(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
     sync.sync_user(conn, settings, user_id, days=2, client=FakeSnapshotClient())
@@ -336,6 +369,29 @@ def test_vo2_falls_back_to_the_last_measured_day_when_today_has_no_status(
     # "measured 26 Jul", never implying it is a reading from today.
     assert row["measured_on"] == days[-2]
     assert row["date"] == days[-1]
+
+
+def test_the_vo2_fallback_never_reads_another_users_reading(conn, settings):
+    """The fallback queries performance_daily, so it must be user-scoped like
+    every other query in the project. Unscoped, one household member's VO2 max
+    appears on the other's dashboard tile — the exact cross-user leak the
+    private-dashboard requirement exists to prevent."""
+    other = auth.create_user(conn, "bob", "pw123456")
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, vo2_max)"
+        " VALUES (?, '2026-07-20', 55.5)",
+        (other,),
+    )
+    indoor = auth.create_user(conn, "indoor", "pw123456")
+    sync.sync_user(
+        conn, settings, indoor, days=2, client=FakeSnapshotClient(no_vo2=True)
+    )
+
+    row = conn.execute(
+        "SELECT * FROM performance_snapshot WHERE user_id = ? AND kind = 'vo2_max'",
+        (indoor,),
+    ).fetchone()
+    assert row is None, f"leaked another user's VO2 max: {row and row['value']}"
 
 
 def test_todays_status_wins_over_the_stored_fallback(conn, settings):

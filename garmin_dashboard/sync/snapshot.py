@@ -109,6 +109,11 @@ def _snapshot(
 ) -> None:
     from garmin_dashboard.sync import _upsert
 
+    # performance_snapshot.value_text exists in 002 but has no writer: every
+    # snapshot kind so far is numeric, and the text ones (hrv status, training
+    # status label) live on performance_daily. Left in place deliberately —
+    # dropping a column needs SQLite's 12-step table rebuild in a new migration,
+    # and 002 is applied so it can never be edited.
     if payload in (None, {}, []):
         return
     _upsert(

@@ -182,6 +182,30 @@ def test_summary_malformed_race_predictions_json_returns_200_with_null(client, c
     assert body["steps"] == 8000
 
 
+def test_summary_survives_a_non_finite_race_prediction(client, conn):
+    """json.loads accepts the non-standard literal Infinity, which passes the
+    isinstance(int, float) filter and then raises OverflowError in int() — not a
+    ValueError, so it escaped the guard and 500'd the whole summary, costing the
+    user their steps and Body Battery along with the predictions."""
+    client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
+    mine = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps, step_goal)"
+        " VALUES (?, ?, 8000, 10000)",
+        (mine, _day(0)),
+    )
+    conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions', '{\"time5K\": Infinity}')",
+        (mine, _day(0)),
+    )
+
+    resp = client.get("/api/metrics/summary")
+    assert resp.status_code == 200
+    assert resp.json()["race_predictions"] is None
+    assert resp.json()["steps"] == 8000
+
+
 def test_summary_race_predictions_whitelist_strips_junk_keys(client, conn):
     """The whitelist stops arbitrary Garmin payload keys from leaking into the
     API surface. A junk key present in raw_json must be absent from the response."""
