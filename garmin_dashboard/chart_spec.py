@@ -106,8 +106,15 @@ METRICS: dict[str, Metric] = {
     "hill_endurance_score": Metric(
         "performance_daily", "hill_endurance_score", "avg", "Hill endurance", "score"
     ),
+    # Garmin's readiness engine scores sleep on its own scale, so this is a
+    # different number from the sleep table's sleep_score. Distinct labels keep
+    # the two apart in the catalogue and on any card that renders one of them.
     "readiness_sleep_score": Metric(
-        "performance_daily", "readiness_sleep_score", "avg", "Sleep score", "score"
+        "performance_daily",
+        "readiness_sleep_score",
+        "avg",
+        "Sleep score (readiness)",
+        "score",
     ),
     "moderate_intensity_minutes": Metric(
         "performance_daily",
