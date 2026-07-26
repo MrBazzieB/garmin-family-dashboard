@@ -61,12 +61,11 @@ export function DetailDialog({
   }
 
   function handleSelect(next: DateRange | undefined) {
-    // react-day-picker v10: addToRange sets to=from on the very first click
-    // (when min=0), so {from, to} where from===to means "start chosen, waiting
-    // for end". Only emit once both ends are distinct.
+    // Range mode fires with only `from` on the first click (min={1} ensures
+    // to: undefined on the first click). Half a range is not a query — wait
+    // for both ends.
     setPendingRange(next)
     if (!next?.from || !next?.to) return
-    if (next.from.getTime() === next.to.getTime()) return
     onRangeChange({ range: "custom", start: toISODate(next.from), end: toISODate(next.to) })
     setPickerOpen(false)
   }
@@ -98,6 +97,7 @@ export function DetailDialog({
             <PopoverContent className="w-auto p-0" align="start">
               <Calendar
                 mode="range"
+                min={1}
                 numberOfMonths={2}
                 defaultMonth={custom?.from ?? (spec.end ? fromISODate(spec.end) : undefined)}
                 selected={pendingRange}

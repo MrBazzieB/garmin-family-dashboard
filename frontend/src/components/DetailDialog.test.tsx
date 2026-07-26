@@ -43,16 +43,14 @@ function renderDialog(
   return props
 }
 
-// CalendarDayButton sets data-day via toLocaleDateString(locale?.code).
-// In the jsdom/Node test environment (no explicit locale code) that yields
-// "M/D/YYYY" (e.g. "7/7/2026"), not ISO. Build the attribute value the same
-// way the component does so the selector stays in sync if the locale changes.
+// react-day-picker's gridcell carries data-day={isoDate}; the button inside
+// it is what receives the click. Targeting ISO avoids depending on locale
+// formatting, which the shadcn day button uses for its own data-day.
 function day(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number)
-  const localeStr = new Date(y, m - 1, d).toLocaleDateString()
-  const el = document.querySelector(`[data-day="${localeStr}"]`)
-  if (!el) throw new Error(`no day cell for ${iso} (looked for data-day="${localeStr}")`)
-  return el as HTMLElement
+  const cell = document.querySelector(`[role="gridcell"][data-day="${iso}"]`)
+  if (!cell) throw new Error(`no day cell for ${iso}`)
+  const button = cell.querySelector("button") ?? cell
+  return button as HTMLElement
 }
 
 afterEach(() => vi.clearAllMocks())
@@ -94,6 +92,17 @@ describe("DetailDialog", () => {
       spec: { metric: "steps", range: "30d", end: "2026-07-09" } as ChartSpec,
     })
     await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+    await userEvent.click(day("2026-07-07"))
+    expect(onRangeChange).not.toHaveBeenCalled()
+  })
+
+  it("ignores a same-day click so a range always spans real days", async () => {
+    // min={1} makes the first click report to: undefined. Without it,
+    // react-day-picker reports from === to and a half-finished selection
+    // would commit as a one-day chart.
+    const { onRangeChange } = renderDialog()
+    await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+    await userEvent.click(day("2026-07-07"))
     await userEvent.click(day("2026-07-07"))
     expect(onRangeChange).not.toHaveBeenCalled()
   })
