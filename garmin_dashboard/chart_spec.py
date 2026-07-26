@@ -70,6 +70,65 @@ METRICS: dict[str, Metric] = {
     "training_load": Metric(
         "activities", "training_load", "sum", "Training load", "load"
     ),
+    # --- Performance & readiness (milestone 8). Garmin computes these; we
+    # store and chart them. All live on performance_daily, keyed (user_id, date).
+    "training_readiness": Metric(
+        "performance_daily", "readiness_score", "avg", "Training readiness", "score"
+    ),
+    # Garmin returns recoveryTime in minutes (probed values 1 and 338), so the
+    # unit is min and there is no scale.
+    "readiness_recovery_time": Metric(
+        "performance_daily", "readiness_recovery_time", "avg", "Recovery time", "min"
+    ),
+    "readiness_acute_load": Metric(
+        "performance_daily", "readiness_acute_load", "avg", "Acute load", "load"
+    ),
+    # Sparse by design: only present on dates Garmin recomputed it.
+    "vo2_max": Metric("performance_daily", "vo2_max", "max", "VO2 max", "ml/kg/min"),
+    "hrv_last_night": Metric(
+        "performance_daily", "hrv_last_night_avg", "avg", "HRV overnight", "ms"
+    ),
+    "hrv_weekly": Metric(
+        "performance_daily", "hrv_weekly_avg", "avg", "HRV weekly average", "ms"
+    ),
+    "endurance_score": Metric(
+        "performance_daily", "endurance_score", "avg", "Endurance score", "score"
+    ),
+    "hrv_5min_high": Metric(
+        "performance_daily", "hrv_last_night_5min_high", "max", "HRV 5-min high", "ms"
+    ),
+    "hill_score": Metric(
+        "performance_daily", "hill_score", "avg", "Hill score", "score"
+    ),
+    "hill_strength_score": Metric(
+        "performance_daily", "hill_strength_score", "avg", "Hill strength", "score"
+    ),
+    "hill_endurance_score": Metric(
+        "performance_daily", "hill_endurance_score", "avg", "Hill endurance", "score"
+    ),
+    "readiness_sleep_score": Metric(
+        "performance_daily", "readiness_sleep_score", "avg", "Sleep score", "score"
+    ),
+    "moderate_intensity_minutes": Metric(
+        "performance_daily",
+        "moderate_intensity_minutes",
+        "sum",
+        "Moderate intensity",
+        "min",
+    ),
+    "vigorous_intensity_minutes": Metric(
+        "performance_daily",
+        "vigorous_intensity_minutes",
+        "sum",
+        "Vigorous intensity",
+        "min",
+    ),
+    "fitness_age": Metric(
+        "performance_daily", "fitness_age", "avg", "Fitness age", "years"
+    ),
+    "running_tolerance": Metric(
+        "performance_daily", "running_tolerance", "avg", "Running tolerance", "load"
+    ),
 }
 
 SLEEP_STAGE_METRICS: list[str] = [
