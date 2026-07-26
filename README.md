@@ -98,9 +98,9 @@ internet.
 
 ## Project status
 
-Milestones 1–4 and 7 are complete — this is a working dashboard. The AI Coach
-(milestones 5–6) is not built yet. See [docs/STATUS.md](docs/STATUS.md) for the
-detail, including known gaps.
+Milestones 1–4 and 7 are complete — this is a working dashboard. Deeper Garmin
+data (milestones 8–11) and the AI Coach (milestones 12–13) are not built yet.
+See [docs/STATUS.md](docs/STATUS.md) for the detail, including known gaps.
 
 ## Deploying it for real
 
