@@ -1,0 +1,43 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { GearCard } from "./GearCard"
+import type { GearItem } from "@/lib/api"
+
+const shoe = (over: Partial<GearItem>): GearItem => ({
+  gear_uuid: "u1",
+  display_name: "OnCloud Flow",
+  gear_type: "Shoes",
+  status: "active",
+  date_begin: "2025-01-01",
+  date_end: null,
+  total_distance: 494579,
+  total_activities: 52,
+  maximum_meters: 800000,
+  needs_replacement: false,
+  ...over,
+})
+
+describe("GearCard", () => {
+  it("shows accumulated distance in kilometres, not metres", () => {
+    render(<GearCard gear={[shoe({})]} />)
+    expect(screen.getByText(/495 km/)).toBeInTheDocument()
+    expect(screen.getByText(/52 activities/)).toBeInTheDocument()
+  })
+
+  it("flags gear the API marked as past its replacement threshold", () => {
+    render(<GearCard gear={[shoe({ needs_replacement: true })]} />)
+    expect(screen.getByText(/replace/i)).toBeInTheDocument()
+  })
+
+  it("does not flag gear with no threshold set", () => {
+    // Garmin leaves maximumMeters at 0 when unset; the API already resolves
+    // this to needs_replacement=false, and the card must trust that.
+    render(<GearCard gear={[shoe({ maximum_meters: 0, needs_replacement: false })]} />)
+    expect(screen.queryByText(/replace/i)).not.toBeInTheDocument()
+  })
+
+  it("renders nothing when the user has no gear registered", () => {
+    const { container } = render(<GearCard gear={[]} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+})
