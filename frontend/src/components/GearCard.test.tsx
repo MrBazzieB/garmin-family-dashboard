@@ -45,6 +45,15 @@ describe("GearCard", () => {
     expect(screen.queryByText(/0 km/)).not.toBeInTheDocument()
   })
 
+  it("omits only the missing half when one stat column synced and the other did not", () => {
+    // sync writes total_distance and total_activities independently, so a
+    // partial stats payload leaves one NULL. "495 km · 0 activities" reads as
+    // fact for a shoe with 52 runs on it.
+    render(<GearCard gear={[shoe({ total_activities: null })]} />)
+    expect(screen.getByText(/495 km/)).toBeInTheDocument()
+    expect(screen.queryByText(/activities/)).not.toBeInTheDocument()
+  })
+
   it("renders nothing when the user has no gear registered", () => {
     const { container } = render(<GearCard gear={[]} />)
     expect(container).toBeEmptyDOMElement()

@@ -17,8 +17,14 @@ export function GearCard({ gear }: { gear: GearItem[] }) {
               ) : null}
             </span>
             <span className="ml-2 shrink-0 tabular-nums text-[var(--color-ink-secondary)]">
+              {/* sync writes the two stat columns independently, so either can be
+                  NULL on its own. Omit the clause rather than print a 0 the user
+                  would read as fact. */}
               {item.total_distance != null
-                ? `${Math.round(item.total_distance / 1000).toLocaleString()} km · ${item.total_activities ?? 0} activities`
+                ? `${Math.round(item.total_distance / 1000).toLocaleString()} km`
+                : null}
+              {item.total_activities != null
+                ? `${item.total_distance != null ? " · " : ""}${item.total_activities} activities`
                 : null}
               {/* --color-series-3 is the amber in both themes' palettes.
                   index.css defines no warning token; do not invent one. */}
