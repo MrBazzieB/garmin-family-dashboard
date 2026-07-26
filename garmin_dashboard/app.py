@@ -32,8 +32,10 @@ FRONTEND_DIST = _find_frontend_dist()
 
 def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    conn = db.connect(settings.db_path)
-    db.migrate(conn)
+    migration_conn = db.connect(settings.db_path)
+    db.migrate(migration_conn)
+    migration_conn.close()
+    conn = db.PerThreadConnection(settings.db_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

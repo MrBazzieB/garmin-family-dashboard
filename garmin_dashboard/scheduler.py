@@ -1,17 +1,15 @@
 import logging
-import sqlite3
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from garmin_dashboard.config import Settings
+from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync import sync_all
 
 logger = logging.getLogger(__name__)
 
 
-def build_scheduler(
-    conn: sqlite3.Connection, settings: Settings
-) -> BackgroundScheduler:
+def build_scheduler(conn: ConnectionLike, settings: Settings) -> BackgroundScheduler:
     scheduler = BackgroundScheduler()
 
     def job() -> None:

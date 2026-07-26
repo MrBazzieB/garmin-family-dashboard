@@ -6,6 +6,8 @@ import bcrypt
 from fastapi import HTTPException, Request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
+from garmin_dashboard.db import ConnectionLike
+
 SESSION_COOKIE = "garmin_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 30
 _SALT = "garmin-dashboard-session"
@@ -26,7 +28,7 @@ _DUMMY_HASH = hash_password("unknown-user-timing-equalizer")
 
 
 def create_user(
-    conn: sqlite3.Connection,
+    conn: ConnectionLike,
     username: str,
     password: str,
     display_name: str | None = None,
@@ -39,7 +41,7 @@ def create_user(
     return int(cur.fetchone()["id"])
 
 
-def authenticate(conn: sqlite3.Connection, username: str, password: str) -> int | None:
+def authenticate(conn: ConnectionLike, username: str, password: str) -> int | None:
     row = conn.execute(
         "SELECT id, password_hash FROM users WHERE username = ?", (username,)
     ).fetchone()
@@ -51,11 +53,11 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> int 
     return int(row["id"])
 
 
-def user_count(conn: sqlite3.Connection) -> int:
+def user_count(conn: ConnectionLike) -> int:
     return int(conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"])
 
 
-def get_user(conn: sqlite3.Connection, user_id: int) -> sqlite3.Row | None:
+def get_user(conn: ConnectionLike, user_id: int) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
 
 
