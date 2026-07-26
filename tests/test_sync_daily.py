@@ -159,6 +159,48 @@ def test_vo2_max_stores_the_precise_value_not_the_rounded_one(conn, settings):
     assert value == pytest.approx(44.5)
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"generic": {"vo2MaxPreciseValue": 44.5}},  # the annotated -> dict shape
+        [None],
+        ["unexpected"],
+        [{"generic": None}],
+        {},
+    ],
+    ids=["dict", "list-of-none", "list-of-str", "generic-null", "empty-dict"],
+)
+def test_a_malformed_max_metrics_payload_still_writes_the_days_other_metrics(
+    conn, settings, payload
+):
+    """garminconnect annotates get_max_metrics -> dict but the live payload is a
+    list, so neither shape can be trusted. A dict raises KeyError: 0 and a
+    [None] raises AttributeError — both after guarded() has returned, so the
+    per-day handler in sync_user swallows them and the user loses that day's
+    readiness, HRV, and intensity minutes as well as the VO2 max."""
+
+    class MalformedMetricsClient(FakePerfClient):
+        def get_max_metrics(self, cdate):
+            self._check("get_max_metrics", cdate)
+            return payload
+
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    result = sync.sync_user(
+        conn, settings, user_id, days=2, client=MalformedMetricsClient()
+    )
+
+    assert result.error is None
+    rows = conn.execute(
+        "SELECT * FROM performance_daily WHERE user_id = ?", (user_id,)
+    ).fetchall()
+    assert len(rows) == 2, "the malformed payload cost the day its whole perf row"
+    assert rows[0]["readiness_score"] == 75
+    assert rows[0]["hrv_status"] == "BALANCED"
+    assert rows[0]["moderate_intensity_minutes"] == 32
+    # Unparseable means "no reading", never a guessed value.
+    assert rows[0]["vo2_max"] is None
+
+
 def test_one_failing_endpoint_does_not_cost_the_day_its_other_metrics(conn, settings):
     """Per-endpoint isolation. Before this, an HRV 500 aborted the whole day
     and the user silently lost their step count."""

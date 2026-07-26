@@ -125,13 +125,13 @@ def _sync_performance_day(
     # Sparse by design: Garmin recomputes VO2 max only after a qualifying
     # outdoor GPS activity with heart rate. An empty list means "no reading
     # today", never "carry yesterday's forward".
-    # garminconnect annotates this -> dict but the live payload is a list. A
-    # dict would raise KeyError: 0 outside guarded(), costing the day its whole
-    # performance row, so check the shape rather than trusting either.
+    # garminconnect annotates this -> dict but the live payload is a list, so
+    # trust neither: a dict raises KeyError: 0 and a [None] raises
+    # AttributeError, both outside guarded() and both costing the day its whole
+    # performance row via the per-day handler in sync_user.
     metrics = guarded(client, "get_max_metrics", day) or []
-    if not isinstance(metrics, list):
-        metrics = []
-    generic = (metrics[0].get("generic") or {}) if metrics else {}
+    first = metrics[0] if isinstance(metrics, list) and metrics else None
+    generic = (first.get("generic") or {}) if isinstance(first, dict) else {}
     if generic.get("vo2MaxPreciseValue") is not None:
         values["vo2_max"] = generic["vo2MaxPreciseValue"]
         raw["max_metrics"] = generic
