@@ -95,8 +95,8 @@ def sync_user(
     day_list = dates_to_sync(days)
     for day in day_list:
         try:
-            daily.sync_day(conn, user_id, client, day)
-            result.days += 1
+            if daily.sync_day(conn, user_id, client, day):
+                result.days += 1
         except Exception as exc:
             logger.warning(
                 "sync failed for user %s on %s: %s", user_id, day, exc, exc_info=True
