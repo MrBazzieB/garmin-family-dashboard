@@ -1,10 +1,7 @@
 import json
-import logging
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
-
-logger = logging.getLogger(__name__)
 
 
 def _merge_performance(
@@ -42,7 +39,9 @@ def sync_ranges(
 
     start, end = days[0], days[-1]
 
-    body = guarded(client, "get_body_composition", start, end) or {}
+    body = guarded(client, "get_body_composition", start, end)
+    if not isinstance(body, dict):
+        body = {}
     for entry in body.get("dateWeightList") or []:
         if not entry.get("calendarDate"):
             continue
@@ -63,7 +62,9 @@ def sync_ranges(
             },
         )
 
-    hill = guarded(client, "get_hill_score", start, end) or {}
+    hill = guarded(client, "get_hill_score", start, end)
+    if not isinstance(hill, dict):
+        hill = {}
     for row in hill.get("hillScoreDTOList") or []:
         day = row.get("calendarDate")
         if not day:
@@ -80,7 +81,9 @@ def sync_ranges(
         )
 
     # groupMap is keyed by week-start date, not by day.
-    endurance = guarded(client, "get_endurance_score", start, end) or {}
+    endurance = guarded(client, "get_endurance_score", start, end)
+    if not isinstance(endurance, dict):
+        endurance = {}
     for day, group in (endurance.get("groupMap") or {}).items():
         _merge_performance(
             conn, user_id, day, {"endurance_score": (group or {}).get("groupAverage")}
@@ -102,7 +105,6 @@ def _snapshot(
     kind: str,
     payload: Any,
     value: float | None = None,
-    value_text: str | None = None,
     measured_on: str | None = None,
 ) -> None:
     from garmin_dashboard.sync import _upsert
@@ -119,7 +121,6 @@ def _snapshot(
             "kind": kind,
             "measured_on": measured_on,
             "value": value,
-            "value_text": value_text,
             "raw_json": json.dumps(payload),
         },
     )
@@ -134,7 +135,9 @@ def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -
     """
     from garmin_dashboard.sync import guarded
 
-    status = guarded(client, "get_training_status", today) or {}
+    status = guarded(client, "get_training_status", today)
+    if not isinstance(status, dict):
+        status = {}
     generic = ((status.get("mostRecentVO2Max") or {}).get("generic")) or {}
     # generic is None for a user Garmin has never computed VO2 max for — a
     # normal state (indoor training only), so no row rather than a zero.
@@ -212,7 +215,9 @@ def _sync_gear(conn: ConnectionLike, user_id: int, client: Any) -> None:
         uuid = item.get("uuid")
         if not uuid:
             continue
-        stats = guarded(client, "get_gear_stats", uuid) or {}
+        stats = guarded(client, "get_gear_stats", uuid)
+        if not isinstance(stats, dict):
+            stats = {}
         # displayName is "" on real payloads; customMakeModel carries the name
         # the user actually typed, so prefer it and fall back to make/model.
         name = (
@@ -222,23 +227,23 @@ def _sync_gear(conn: ConnectionLike, user_id: int, client: Any) -> None:
                 p for p in (item.get("gearMakeName"), item.get("gearModelName")) if p
             )
         )
-        _upsert(
-            conn,
-            "gear",
-            ["user_id", "gear_uuid"],
-            {
-                "user_id": user_id,
-                "gear_uuid": uuid,
-                "display_name": name or None,
-                "make": item.get("gearMakeName"),
-                "model": item.get("gearModelName"),
-                "gear_type": item.get("gearTypeName"),
-                "status": item.get("gearStatusName"),
-                "date_begin": (item.get("dateBegin") or "")[:10] or None,
-                "date_end": (item.get("dateEnd") or "")[:10] or None,
-                "maximum_meters": item.get("maximumMeters"),
-                "total_distance": stats.get("totalDistance"),
-                "total_activities": stats.get("totalActivities"),
-                "raw_json": json.dumps({"gear": item, "stats": stats}),
-            },
-        )
+        gear_values: dict[str, Any] = {
+            "user_id": user_id,
+            "gear_uuid": uuid,
+            "display_name": name or None,
+            "make": item.get("gearMakeName"),
+            "model": item.get("gearModelName"),
+            "gear_type": item.get("gearTypeName"),
+            "status": item.get("gearStatusName"),
+            "date_begin": (item.get("dateBegin") or "")[:10] or None,
+            "date_end": (item.get("dateEnd") or "")[:10] or None,
+            "maximum_meters": item.get("maximumMeters"),
+            "raw_json": json.dumps({"gear": item, "stats": stats}),
+        }
+        # Only include stats columns when the endpoint succeeded; a transient
+        # 500 from get_gear_stats must not null-out last sync's good values.
+        if stats.get("totalDistance") is not None:
+            gear_values["total_distance"] = stats["totalDistance"]
+        if stats.get("totalActivities") is not None:
+            gear_values["total_activities"] = stats["totalActivities"]
+        _upsert(conn, "gear", ["user_id", "gear_uuid"], gear_values)

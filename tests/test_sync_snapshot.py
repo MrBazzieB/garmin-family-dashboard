@@ -5,12 +5,44 @@ import pytest
 
 from garmin_dashboard import auth, sync
 
+# Every endpoint this client intentionally exposes. Any attribute access
+# outside this set is recorded and will fail the read-only assertion.
+_READ_ONLY_ENDPOINTS = frozenset(
+    {
+        "get_stats_and_body",
+        "get_sleep_data",
+        "get_body_composition",
+        "get_training_readiness",
+        "get_hrv_data",
+        "get_max_metrics",
+        "get_activities_by_date",
+        "get_hill_score",
+        "get_endurance_score",
+        "get_running_tolerance",
+        "get_training_status",
+        "get_race_predictions",
+        "get_cycling_ftp",
+        "get_fitnessage_data",
+        "get_lactate_threshold",
+        "get_user_profile",
+        "get_gear",
+        "get_gear_stats",
+    }
+)
+
 
 class FakeSnapshotClient:
     def __init__(self, no_vo2: bool = False, fail_endpoints: set[str] | None = None):
         self.no_vo2 = no_vo2
         self.fail_endpoints = fail_endpoints or set()
         self.calls: list[str] = []
+
+    def __getattr__(self, name: str):
+        # Reached only for attributes not defined on the class. Records the
+        # access so the read-only assertion can catch any write method call,
+        # including ones nobody thought to name in the allowlist.
+        self.calls.append(name)
+        raise AttributeError(name)
 
     def _check(self, name):
         self.calls.append(name)
@@ -234,8 +266,12 @@ def test_gear_is_stored_with_mileage_and_never_written_back(conn, settings):
     assert row["total_distance"] == pytest.approx(494579.46)
     assert row["total_activities"] == 52
     assert row["maximum_meters"] == pytest.approx(644000.0)
-    # Read-only: no gear write method may ever be called.
-    assert not any("set_gear" in c or "add_gear" in c for c in client.calls)
+    # Read-only invariant: every attribute touched must be in the read-only
+    # allowlist. __getattr__ fires for any unknown attribute and records it,
+    # so this catches any write call including ones not explicitly named.
+    assert set(client.calls) <= _READ_ONLY_ENDPOINTS, (
+        f"Non-read endpoints called: {set(client.calls) - _READ_ONLY_ENDPOINTS}"
+    )
 
 
 def test_a_user_with_no_vo2_max_gets_no_snapshot_row_for_it(conn, settings):
@@ -276,6 +312,13 @@ def test_a_failing_snapshot_endpoint_does_not_block_the_others(conn, settings):
     }
     assert "race_predictions" not in kinds
     assert {"cycling_ftp", "fitness_age", "vo2_max"} <= kinds
+    # get_gear failed, so no gear row must exist for this user.
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) AS c FROM gear WHERE user_id = ?", (user_id,)
+        ).fetchone()["c"]
+        == 0
+    )
 
 
 def test_snapshot_and_range_failures_do_not_fail_the_whole_sync(conn, settings):
