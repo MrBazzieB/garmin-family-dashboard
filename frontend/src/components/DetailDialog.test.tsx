@@ -109,6 +109,33 @@ describe("DetailDialog", () => {
     expect(onRangeChange).not.toHaveBeenCalled()
   })
 
+  it("never shows a month that is entirely in the future", async () => {
+    // With numberOfMonths={2} and no endMonth, the calendar anchors on the
+    // current month and pairs it with the NEXT one — every day of which is
+    // future-dated and therefore disabled, so half the popover is dead space.
+    // endMonth caps paging at today, shifting the pair to [previous, current].
+    // Only Date is faked; real timers keep userEvent working.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 6, 26))
+    try {
+      renderDialog()
+      await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+      const months = [...document.querySelectorAll("[role=grid]")]
+      expect(months).toHaveLength(2)
+      for (const month of months) {
+        // :not([data-outside]) matters — a grid for an all-future month still
+        // renders the previous month's trailing days as enabled outside cells,
+        // so counting every enabled button would never reach zero.
+        expect(
+          month.querySelectorAll("[role=gridcell]:not([data-outside]) button:not([disabled])")
+            .length,
+        ).toBeGreaterThan(0)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("labels the control with the active custom range", async () => {
     renderDialog({ spec: { metric: "steps", range: "custom", start: "2026-07-07", end: "2026-07-09" } })
     expect(await screen.findByRole("button", { name: /Jul 7\s*–\s*Jul 9/ })).toBeInTheDocument()

@@ -42,6 +42,10 @@ export function DetailDialog({
   // in spec / the URL (Task 4 wires that up).
   const [pendingRange, setPendingRange] = useState<DateRange | undefined>()
 
+  // One clock reading per render, shared by endMonth and disabled: two separate
+  // new Date() calls could straddle midnight and disagree.
+  const today = new Date()
+
   const custom =
     spec.range === "custom" && spec.start && spec.end
       ? { from: fromISODate(spec.start), to: fromISODate(spec.end) }
@@ -101,10 +105,15 @@ export function DetailDialog({
                 mode="range"
                 min={1}
                 numberOfMonths={2}
+                // endMonth caps paging at the current month, which also anchors
+                // the two-month view to [previous, current] rather than
+                // [current, next] — the next month is entirely in the future
+                // and would render as a fully disabled, dead panel.
+                endMonth={today}
                 defaultMonth={custom?.from ?? (spec.end ? fromISODate(spec.end) : undefined)}
                 selected={pendingRange}
                 onSelect={handleSelect}
-                disabled={{ after: new Date() }}
+                disabled={{ after: today }}
                 autoFocus
               />
             </PopoverContent>
