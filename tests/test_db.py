@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 1
+    assert first == second == 2
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -65,6 +65,62 @@ def test_duplicate_username_rejected(tmp_path):
     conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h')")
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h2')")
+
+
+def test_migration_002_creates_performance_tables(tmp_path):
+    """Every new table must carry user_id — the project's core privacy
+    invariant. A table without it cannot be scoped to a session user."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+
+    for table in ("performance_daily", "performance_snapshot", "gear", "user_settings"):
+        columns = {
+            row["name"]
+            for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        assert "user_id" in columns, f"{table} is not user-scoped"
+
+    daily = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(performance_daily)").fetchall()
+    }
+    assert {
+        "readiness_score",
+        "readiness_level",
+        "readiness_feedback",
+        "vo2_max",
+        "hrv_last_night_avg",
+        "hrv_status",
+        "endurance_score",
+        "hill_score",
+        "moderate_intensity_minutes",
+        "vigorous_intensity_minutes",
+        "fitness_age",
+        "running_tolerance",
+    } <= daily
+
+    activities = {
+        row["name"] for row in conn.execute("PRAGMA table_info(activities)").fetchall()
+    }
+    assert "detail_synced_at" in activities
+
+
+def test_migration_002_snapshot_is_keyed_by_kind(tmp_path):
+    """One row per (user, date, kind) so race predictions and FTP coexist for
+    the same day instead of overwriting each other."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'x')")
+    for kind in ("race_predictions", "cycling_ftp"):
+        conn.execute(
+            "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+            " VALUES (1, '2026-07-26', ?, '{}')",
+            (kind,),
+        )
+    count = conn.execute("SELECT COUNT(*) AS c FROM performance_snapshot").fetchone()[
+        "c"
+    ]
+    assert count == 2
 
 
 def test_per_thread_connection_no_interleaving(tmp_path):
