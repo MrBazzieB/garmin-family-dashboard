@@ -298,6 +298,66 @@ def test_a_user_with_no_vo2_max_gets_no_snapshot_row_for_it(conn, settings):
     )
 
 
+def test_vo2_falls_back_to_the_last_measured_day_when_today_has_no_status(
+    conn, settings
+):
+    """Garmin has not computed today's training status until later in the day,
+    so mostRecentVO2Max is null every morning — verified live 2026-07-26 on an
+    account with a 44.6 reading the day before. Without the fallback no
+    snapshot row is ever written and the tile shows "no VO2 max yet" for a
+    user who has one."""
+
+    class YesterdayOnlyClient(FakeSnapshotClient):
+        def __init__(self, measured_on: str):
+            super().__init__(no_vo2=True)
+            self.measured_on = measured_on
+
+        def get_max_metrics(self, cdate):
+            self._check("get_max_metrics")
+            if cdate != self.measured_on:
+                return []
+            return [{"generic": {"vo2MaxPreciseValue": 44.6, "calendarDate": cdate}}]
+
+    days = sync.dates_to_sync(3)
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    sync.sync_user(
+        conn, settings, user_id, days=3, client=YesterdayOnlyClient(days[-2])
+    )
+
+    row = conn.execute(
+        "SELECT * FROM performance_snapshot WHERE user_id = ? AND kind = 'vo2_max'",
+        (user_id,),
+    ).fetchone()
+    assert row is not None, (
+        "no snapshot row, so /api/metrics/summary reports no VO2 max"
+    )
+    assert row["value"] == pytest.approx(44.6)
+    # Stamped with the day it was measured, not today — the tile says
+    # "measured 26 Jul", never implying it is a reading from today.
+    assert row["measured_on"] == days[-2]
+    assert row["date"] == days[-1]
+
+
+def test_todays_status_wins_over_the_stored_fallback(conn, settings):
+    """Once Garmin computes today's status its reading is authoritative; the
+    fallback must not shadow a fresher value."""
+
+    class FreshStatusClient(FakeSnapshotClient):
+        def get_max_metrics(self, cdate):
+            self._check("get_max_metrics")
+            return [{"generic": {"vo2MaxPreciseValue": 40.0, "calendarDate": cdate}}]
+
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    sync.sync_user(conn, settings, user_id, days=2, client=FreshStatusClient())
+
+    row = conn.execute(
+        "SELECT * FROM performance_snapshot WHERE user_id = ? AND kind = 'vo2_max'",
+        (user_id,),
+    ).fetchone()
+    assert row["value"] == pytest.approx(44.4)
+    assert row["measured_on"] == "2026-07-19"
+
+
 def test_a_failing_snapshot_endpoint_does_not_block_the_others(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
     client = FakeSnapshotClient(fail_endpoints={"get_race_predictions", "get_gear"})

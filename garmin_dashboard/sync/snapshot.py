@@ -126,6 +126,34 @@ def _snapshot(
     )
 
 
+def _snapshot_latest_stored_vo2(conn: ConnectionLike, user_id: int, today: str) -> None:
+    """Fall back to the newest reading the per-day tier already stored.
+
+    get_max_metrics gives a reading on the days Garmin actually measured one,
+    so performance_daily holds the real measurement history. This is the same
+    value with its own measured_on date, not a carried-forward series — the
+    snapshot tier's whole purpose is "current value, as of when it was taken".
+    A user with no reading anywhere gets no row, which is the tile's empty
+    state.
+    """
+    row = conn.execute(
+        "SELECT date, vo2_max FROM performance_daily"
+        " WHERE user_id = ? AND vo2_max IS NOT NULL ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        return
+    _snapshot(
+        conn,
+        user_id,
+        today,
+        "vo2_max",
+        {"vo2MaxPreciseValue": row["vo2_max"], "calendarDate": row["date"]},
+        value=row["vo2_max"],
+        measured_on=row["date"],
+    )
+
+
 def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -> None:
     """Current-value-only endpoints, stamped with today's date.
 
@@ -140,7 +168,10 @@ def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -
         status = {}
     generic = ((status.get("mostRecentVO2Max") or {}).get("generic")) or {}
     # generic is None for a user Garmin has never computed VO2 max for — a
-    # normal state (indoor training only), so no row rather than a zero.
+    # normal state (indoor training only) — but also, every day, until Garmin
+    # computes today's training status. Verified live 2026-07-26: an account
+    # with a 44.6 reading yesterday had generic=None for today, so trusting
+    # this endpoint alone left the tile empty for a user who has VO2 max.
     if generic.get("vo2MaxPreciseValue") is not None:
         _snapshot(
             conn,
@@ -151,6 +182,8 @@ def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -
             value=generic["vo2MaxPreciseValue"],
             measured_on=(generic.get("calendarDate") or "")[:10] or None,
         )
+    else:
+        _snapshot_latest_stored_vo2(conn, user_id, today)
     if status:
         _snapshot(conn, user_id, today, "training_status", status)
 
