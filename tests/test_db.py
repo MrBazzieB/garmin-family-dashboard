@@ -34,14 +34,28 @@ def test_connection_uses_wal_and_row_factory(tmp_path):
 
 def test_every_data_table_has_user_id_foreign_key(tmp_path):
     """The privacy invariant: data rows must be attributable to one user and
-    must not survive that user's deletion."""
+    must not survive that user's deletion.
+
+    Discovered from the schema rather than listed, so a table added by a future
+    migration is covered without anyone remembering to extend this test."""
     conn = db.connect(tmp_path / "test.db")
     db.migrate(conn)
-    for table in ("daily_summary", "sleep", "activities", "body_comp"):
+    # users owns the rows; schema_version is migration bookkeeping; sqlite_sequence
+    # is SQLite's own AUTOINCREMENT counter table.
+    exempt = {"users", "schema_version", "sqlite_sequence"}
+    tables = {
+        row["name"]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    } - exempt
+    assert len(tables) >= 8, f"expected the known data tables, found {sorted(tables)}"
+    for table in sorted(tables):
         columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         assert "user_id" in columns, f"{table} is missing user_id"
         fks = list(conn.execute(f"PRAGMA foreign_key_list({table})"))
         assert any(fk["table"] == "users" for fk in fks), f"{table} lacks users FK"
+        assert all(
+            fk["on_delete"] == "CASCADE" for fk in fks if fk["table"] == "users"
+        ), f"{table} keeps rows after its user is deleted"
 
 
 def test_user_deletion_cascades_to_data(tmp_path):
