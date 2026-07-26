@@ -109,6 +109,18 @@ def sync_user(
             "activity sync failed for user %s: %s", user_id, exc, exc_info=True
         )
 
+    try:
+        snapshot.sync_ranges(conn, user_id, client, day_list)
+    except Exception as exc:
+        logger.warning("range sync failed for user %s: %s", user_id, exc, exc_info=True)
+
+    try:
+        snapshot.sync_snapshot(conn, user_id, client, day_list[-1])
+    except Exception as exc:
+        logger.warning(
+            "snapshot sync failed for user %s: %s", user_id, exc, exc_info=True
+        )
+
     conn.execute(
         "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = NULL,"
         " garmin_status = 'ok' WHERE id = ?",
