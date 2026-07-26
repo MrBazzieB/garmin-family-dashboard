@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -147,3 +147,100 @@ def test_every_registered_metric_executes(two_users_with_data, conn):
     for name in chart_spec.METRICS:
         spec = chart_spec.ChartSpec(metric=name, range="30d")
         chart_spec.execute(conn, mine, spec)
+
+
+def test_performance_metrics_are_in_the_catalogue():
+    """New metrics must register in METRICS rather than getting bespoke
+    endpoints — that is what earns them cards and drill-downs for free."""
+    expected = {
+        "training_readiness",
+        "readiness_recovery_time",
+        "readiness_acute_load",
+        "readiness_sleep_score",
+        "vo2_max",
+        "hrv_last_night",
+        "hrv_weekly",
+        "hrv_5min_high",
+        "endurance_score",
+        "hill_score",
+        "hill_strength_score",
+        "hill_endurance_score",
+        "moderate_intensity_minutes",
+        "vigorous_intensity_minutes",
+        "fitness_age",
+        "running_tolerance",
+    }
+    assert expected <= set(chart_spec.METRICS)
+    for name in expected:
+        assert chart_spec.METRICS[name].table == "performance_daily"
+        assert chart_spec.METRICS[name].label
+        # A text column charted as a series would break _query_series's
+        # aggregation, so status/level/feedback are deliberately not metrics.
+        assert not chart_spec.METRICS[name].column.endswith(
+            ("_status", "_level", "_feedback")
+        )
+
+
+def test_performance_series_reads_performance_daily(conn):
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    today = datetime.now().astimezone().date()
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, readiness_score, vo2_max)"
+        " VALUES (?, ?, 75, 44.5)",
+        (user_id, today.isoformat()),
+    )
+    series = chart_spec.execute(
+        conn, user_id, chart_spec.ChartSpec(metric="training_readiness", range="7d")
+    )
+    assert series[0].points[-1].value == 75
+    assert series[0].unit == "score"
+
+
+def test_vo2_max_gaps_are_omitted_not_zero_filled(conn):
+    """A sparse measurement series must render as gaps. _query_series already
+    filters NULLs; this pins that behaviour for the metric it matters most for."""
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    today = datetime.now().astimezone().date()
+    for offset, vo2 in ((3, 44.5), (2, None), (1, None), (0, 44.8)):
+        conn.execute(
+            "INSERT INTO performance_daily (user_id, date, vo2_max) VALUES (?, ?, ?)",
+            (user_id, (today - timedelta(days=offset)).isoformat(), vo2),
+        )
+    series = chart_spec.execute(
+        conn, user_id, chart_spec.ChartSpec(metric="vo2_max", range="7d")
+    )
+    assert len(series[0].points) == 2
+    assert [p.value for p in series[0].points] == pytest.approx([44.5, 44.8])
+
+
+def test_performance_daily_is_scoped_to_session_user(conn):
+    """Auth invariant: performance_daily rows must never leak across users.
+
+    Two users share the same date with different readiness_score values.
+    execute() for user A must return only A's value; user B's value must
+    never appear in A's series.
+    """
+    user_a = auth.create_user(conn, "user_a", "pw123456")
+    user_b = auth.create_user(conn, "user_b", "pw123456")
+    today = datetime.now().astimezone().date()
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, readiness_score)"
+        " VALUES (?, ?, 80)",
+        (user_a, today.isoformat()),
+    )
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, readiness_score)"
+        " VALUES (?, ?, 30)",
+        (user_b, today.isoformat()),
+    )
+    spec = chart_spec.ChartSpec(metric="training_readiness", range="7d")
+
+    series_a = chart_spec.execute(conn, user_a, spec)
+    values_a = [p.value for p in series_a[0].points]
+    assert values_a == [80]
+    assert 30 not in values_a
+
+    series_b = chart_spec.execute(conn, user_b, spec)
+    values_b = [p.value for p in series_b[0].points]
+    assert values_b == [30]
+    assert 80 not in values_b

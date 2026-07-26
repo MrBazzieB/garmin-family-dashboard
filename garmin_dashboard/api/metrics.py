@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from typing import Annotated
 
@@ -33,6 +34,13 @@ class SummaryResponse(BaseModel):
     body_battery: int | None
     body_battery_sparkline: list[chart_spec.SeriesPoint]
     steps_delta_pct: float | None
+    readiness_score: int | None = None
+    readiness_level: str | None = None
+    readiness_feedback: str | None = None
+    vo2_max: float | None = None
+    vo2_max_measured_on: str | None = None
+    hrv_status: str | None = None
+    race_predictions: dict[str, int] | None = None
 
 
 class ActivityItem(BaseModel):
@@ -108,6 +116,46 @@ def summary(
     if this_week and last_week:
         delta = round((this_week - last_week) / last_week * 100, 1)
 
+    perf = conn.execute(
+        "SELECT readiness_score, readiness_level, readiness_feedback"
+        " FROM performance_daily WHERE user_id = ?"
+        " AND readiness_score IS NOT NULL ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    # hrv_status is written by a separate guarded endpoint and can be present
+    # on days where readiness_score was not computed — query it independently.
+    hrv = conn.execute(
+        "SELECT hrv_status FROM performance_daily WHERE user_id = ?"
+        " AND hrv_status IS NOT NULL ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    vo2 = conn.execute(
+        "SELECT value, measured_on FROM performance_snapshot"
+        " WHERE user_id = ? AND kind = 'vo2_max' ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    predictions_row = conn.execute(
+        "SELECT raw_json FROM performance_snapshot WHERE user_id = ?"
+        " AND kind = 'race_predictions' ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    predictions = None
+    if predictions_row and predictions_row["raw_json"]:
+        try:
+            payload = json.loads(predictions_row["raw_json"])
+            if isinstance(payload, dict):
+                predictions = {
+                    key: int(payload[key])
+                    for key in ("time5K", "time10K", "timeHalfMarathon", "timeMarathon")
+                    if isinstance(payload.get(key), (int, float))
+                } or None
+        # PEP 758 unparenthesized except tuple (Python 3.14+, which this project
+        # requires). Not the Python 2 two-argument form; ruff format enforces it.
+        # OverflowError: json.loads accepts the non-standard literal Infinity,
+        # which passes the isinstance(float) filter and then blows up in int().
+        except ValueError, TypeError, AttributeError, OverflowError:
+            predictions = None
+
     return SummaryResponse(
         date=latest["date"] if latest else None,
         steps=latest["steps"] if latest else None,
@@ -119,6 +167,13 @@ def summary(
         body_battery=latest["body_battery_current"] if latest else None,
         body_battery_sparkline=sparkline,
         steps_delta_pct=delta,
+        readiness_score=perf["readiness_score"] if perf else None,
+        readiness_level=perf["readiness_level"] if perf else None,
+        readiness_feedback=perf["readiness_feedback"] if perf else None,
+        vo2_max=vo2["value"] if vo2 else None,
+        vo2_max_measured_on=vo2["measured_on"] if vo2 else None,
+        hrv_status=hrv["hrv_status"] if hrv else None,
+        race_predictions=predictions,
     )
 
 

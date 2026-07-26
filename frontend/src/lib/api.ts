@@ -69,6 +69,13 @@ export type Summary = {
   body_battery: number | null
   body_battery_sparkline: SeriesPoint[]
   steps_delta_pct: number | null
+  readiness_score: number | null
+  readiness_level: string | null
+  readiness_feedback: string | null
+  vo2_max: number | null
+  vo2_max_measured_on: string | null
+  hrv_status: string | null
+  race_predictions: Record<string, number> | null
 }
 
 export type Activity = {
@@ -96,3 +103,18 @@ export const login = (username: string, password: string) =>
 export const logout = () => apiPost<{ ok: boolean }>("/api/auth/logout")
 export const runSync = () =>
   apiPost<{ days: number; activities: number; error: string | null }>("/api/sync")
+
+export type GearItem = {
+  gear_uuid: string
+  display_name: string | null
+  gear_type: string | null
+  status: string | null
+  date_begin: string | null
+  date_end: string | null
+  total_distance: number | null
+  total_activities: number | null
+  maximum_meters: number | null
+  needs_replacement: boolean
+}
+
+export const fetchGear = () => apiGet<{ gear: GearItem[] }>("/api/gear")

@@ -5,10 +5,14 @@ import { ActivityList } from "@/components/ActivityList"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
 import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
+import { GearCard } from "@/components/GearCard"
+import { RacePredictions } from "@/components/RacePredictions"
 import { StatTile } from "@/components/StatTile"
+import { Vo2MaxTile } from "@/components/Vo2MaxTile"
 import { Button } from "@/components/ui/button"
 import {
   fetchActivities,
+  fetchGear,
   fetchSummary,
   logout,
   runSync,
@@ -28,6 +32,19 @@ const CARDS: { title: string; spec: ChartSpec }[] = [
   {
     title: "Training load — 30 days",
     spec: { metric: "training_load", range: "30d", chart: "bar" },
+  },
+  {
+    title: "Training readiness — 30 days",
+    spec: { metric: "training_readiness", range: "30d", chart: "line" },
+  },
+  { title: "VO2 max — 1 year", spec: { metric: "vo2_max", range: "1y", chart: "line" } },
+  {
+    title: "HRV overnight — 30 days",
+    spec: { metric: "hrv_last_night", range: "30d", chart: "line" },
+  },
+  {
+    title: "Endurance score — 90 days",
+    spec: { metric: "endurance_score", range: "90d", chart: "line" },
   },
 ]
 
@@ -89,6 +106,7 @@ export default function Dashboard({ user }: { user: User }) {
 
   const summary = useQuery({ queryKey: ["summary"], queryFn: fetchSummary })
   const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities(10) })
+  const gear = useQuery({ queryKey: ["gear"], queryFn: fetchGear })
 
   async function doSync() {
     setSyncing(true)
@@ -153,6 +171,7 @@ export default function Dashboard({ user }: { user: User }) {
             value={summary.data?.resting_hr ?? null}
             unit="bpm"
           />
+          {summary.data ? <Vo2MaxTile summary={summary.data} /> : null}
         </div>
 
         <div className="grid gap-3 lg:grid-cols-2">
@@ -165,6 +184,13 @@ export default function Dashboard({ user }: { user: User }) {
             />
           ))}
         </div>
+
+        {(summary.data?.race_predictions || (gear.data?.gear?.length ?? 0) > 0) ? (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <RacePredictions predictions={summary.data?.race_predictions ?? null} />
+            <GearCard gear={gear.data?.gear ?? []} />
+          </div>
+        ) : null}
 
         <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
           <h2 className="mb-2 text-xs font-semibold">Recent activities</h2>

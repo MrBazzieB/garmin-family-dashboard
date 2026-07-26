@@ -193,3 +193,48 @@ def test_sync_all_isolates_failures_between_users(conn, settings, monkeypatch):
 def test_sync_all_skips_users_without_a_linked_garmin_account(conn, settings):
     auth.create_user(conn, "unlinked", "pw123456")
     assert sync.sync_all(conn, settings) == []
+
+
+def test_package_split_preserves_the_public_import_surface():
+    """cli.py, scheduler.py, api/sync.py and api/setup.py all import these
+    names directly. The package split must not break any of them."""
+    from garmin_dashboard import sync as sync_pkg
+
+    for name in ("sync_user", "sync_all", "SyncResult", "dates_to_sync", "_upsert"):
+        assert hasattr(sync_pkg, name), f"sync.{name} disappeared in the split"
+
+    from garmin_dashboard.sync import sync_all, sync_user  # noqa: F401
+
+    assert callable(sync_pkg.guarded)
+
+
+def test_guarded_swallows_endpoint_failures_and_returns_none(caplog):
+    """Per-endpoint isolation: HRV failing must not cost that day its steps.
+    guarded() is the primitive that makes that possible."""
+    from garmin_dashboard import sync as sync_pkg
+
+    class Client:
+        def boom(self):
+            raise RuntimeError("garmin 500")
+
+        def ok(self, value):
+            return value + 1
+
+    client = Client()
+    assert sync_pkg.guarded(client, "boom") is None
+    assert "boom" in caplog.text
+    assert sync_pkg.guarded(client, "ok", 1) == 2
+
+
+def test_guarded_treats_a_missing_endpoint_as_a_failure(caplog):
+    """The method is resolved by name INSIDE the try. Binding it at the call
+    site (`guarded(client.get_hrv_data, ...)`) would raise AttributeError
+    outside the guard, and every existing test fake — which has none of the new
+    performance endpoints — would lose its whole day."""
+    from garmin_dashboard import sync as sync_pkg
+
+    class Bare:
+        pass
+
+    assert sync_pkg.guarded(Bare(), "get_hrv_data") is None
+    assert "get_hrv_data" in caplog.text
