@@ -1,35 +1,80 @@
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
+import type { DateRange } from "react-day-picker"
 import { DataTable } from "@/components/DataTable"
 import { MetricChart } from "@/components/MetricChart"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetchSeries, type ChartSpec } from "@/lib/api"
+import { fromISODate, toISODate } from "@/lib/dates"
 
-const RANGES = ["7d", "30d", "90d", "1y"] as const
+export const PRESETS = ["7d", "30d", "90d", "1y"] as const
+// Pinned to en-US so the rendered label ("Jul 7 – Jul 9") is stable across
+// environments and testable. The UI is English throughout.
+const LABEL = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
+
+export type RangePatch = {
+  range: ChartSpec["range"]
+  start?: string
+  end?: string
+}
 
 export function DetailDialog({
   open,
   title,
   spec,
+  onRangeChange,
   onClose,
 }: {
   open: boolean
   title: string
   spec: ChartSpec
+  onRangeChange: (patch: RangePatch) => void
   onClose: () => void
 }) {
-  const [range, setRange] = useState<(typeof RANGES)[number]>(
-    (spec.range as (typeof RANGES)[number]) ?? "30d",
-  )
-  const activeSpec: ChartSpec = { ...spec, range }
+  const [pickerOpen, setPickerOpen] = useState(false)
+  // pendingRange holds the in-progress calendar selection while the picker
+  // is open. It is transient UI state only — the committed range always lives
+  // in spec / the URL (Task 4 wires that up).
+  const [pendingRange, setPendingRange] = useState<DateRange | undefined>()
+
+  // One clock reading per render, shared by endMonth and disabled: two separate
+  // new Date() calls could straddle midnight and disagree.
+  const today = new Date()
+
+  const custom =
+    spec.range === "custom" && spec.start && spec.end
+      ? { from: fromISODate(spec.start), to: fromISODate(spec.end) }
+      : undefined
+
   const { data, isLoading } = useQuery({
-    queryKey: ["series", activeSpec],
-    queryFn: () => fetchSeries(activeSpec),
+    queryKey: ["series", spec],
+    queryFn: () => fetchSeries(spec),
     enabled: open,
   })
+
+  function handlePickerOpenChange(next: boolean) {
+    if (next) {
+      // Seed the pending selection from the committed custom range so the
+      // calendar opens with the correct highlighting.
+      setPendingRange(custom)
+    }
+    setPickerOpen(next)
+  }
+
+  function handleSelect(next: DateRange | undefined) {
+    // Range mode fires with only `from` on the first click (min={1} ensures
+    // to: undefined on the first click). Half a range is not a query — wait
+    // for both ends.
+    setPendingRange(next)
+    if (!next?.from || !next?.to) return
+    onRangeChange({ range: "custom", start: toISODate(next.from), end: toISODate(next.to) })
+    setPickerOpen(false)
+  }
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -39,16 +84,40 @@ export function DetailDialog({
         </DialogHeader>
 
         <div className="flex gap-1">
-          {RANGES.map((option) => (
+          {PRESETS.map((option) => (
             <Button
               key={option}
               size="sm"
-              variant={option === range ? "default" : "outline"}
-              onClick={() => setRange(option)}
+              variant={option === spec.range ? "default" : "outline"}
+              onClick={() => onRangeChange({ range: option })}
             >
               {option}
             </Button>
           ))}
+          <Popover open={pickerOpen} onOpenChange={handlePickerOpenChange}>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant={custom ? "default" : "outline"}>
+                {custom ? `${LABEL.format(custom.from)} – ${LABEL.format(custom.to)}` : "Custom"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="range"
+                min={1}
+                numberOfMonths={2}
+                // endMonth caps paging at the current month, which also anchors
+                // the two-month view to [previous, current] rather than
+                // [current, next] — the next month is entirely in the future
+                // and would render as a fully disabled, dead panel.
+                endMonth={today}
+                defaultMonth={custom?.from ?? (spec.end ? fromISODate(spec.end) : undefined)}
+                selected={pendingRange}
+                onSelect={handleSelect}
+                disabled={{ after: today }}
+                autoFocus
+              />
+            </PopoverContent>
+          </Popover>
         </div>
 
         <Tabs defaultValue="chart">

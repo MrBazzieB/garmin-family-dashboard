@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import type { ChartSpec } from "@/lib/api"
 import { DetailDialog } from "./DetailDialog"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -24,13 +25,32 @@ vi.mock("@/lib/api", async (importOriginal) => {
   }
 })
 
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(
+  overrides: { spec?: ChartSpec; onRangeChange?: () => void; onClose?: () => void } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const props = {
+    spec: { metric: "steps", range: "30d" } as ChartSpec,
+    onRangeChange: vi.fn(),
+    onClose: vi.fn(),
+    ...overrides,
+  }
+  render(
     <QueryClientProvider client={client}>
-      <DetailDialog open title="Steps" spec={{ metric: "steps", range: "30d" }} onClose={onClose} />
+      <DetailDialog open title="Steps" {...props} />
     </QueryClientProvider>,
   )
+  return props
+}
+
+// react-day-picker's gridcell carries data-day={isoDate}; the button inside
+// it is what receives the click. Targeting ISO avoids depending on locale
+// formatting, which the shadcn day button uses for its own data-day.
+function day(iso: string) {
+  const cell = document.querySelector(`[role="gridcell"][data-day="${iso}"]`)
+  if (!cell) throw new Error(`no day cell for ${iso}`)
+  const button = cell.querySelector("button") ?? cell
+  return button as HTMLElement
 }
 
 afterEach(() => vi.clearAllMocks())
@@ -43,13 +63,106 @@ describe("DetailDialog", () => {
     }
   })
 
-  it("refetches with the new range when the user changes it", async () => {
-    const { fetchSeries } = await import("@/lib/api")
-    renderDialog()
+  it("reports a preset change to the caller instead of holding it locally", async () => {
+    // The URL is the source of truth for drill-down state (STATUS.md), so the
+    // dialog must not silently own a range the URL doesn't know about.
+    const { onRangeChange } = renderDialog()
     await userEvent.click(await screen.findByRole("button", { name: "90d" }))
-    await waitFor(() =>
-      expect(fetchSeries).toHaveBeenCalledWith(expect.objectContaining({ range: "90d" })),
-    )
+    expect(onRangeChange).toHaveBeenCalledWith({ range: "90d" })
+  })
+
+  it("requests a custom range once both ends are chosen", async () => {
+    const { onRangeChange } = renderDialog({
+      spec: { metric: "steps", range: "30d", end: "2026-07-09" } as ChartSpec,
+    })
+    await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+    await userEvent.click(day("2026-07-07"))
+    await userEvent.click(day("2026-07-09"))
+    expect(onRangeChange).toHaveBeenCalledWith({
+      range: "custom",
+      start: "2026-07-07",
+      end: "2026-07-09",
+    })
+  })
+
+  it("does not request anything from half a range", async () => {
+    // react-day-picker fires onSelect on the first click with only `from`
+    // set. Forwarding that would query a range with no end — the guard at
+    // DetailDialog.tsx:74 checks both `from` and `to` before committing.
+    const { onRangeChange } = renderDialog({
+      spec: { metric: "steps", range: "30d", end: "2026-07-09" } as ChartSpec,
+    })
+    await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+    await userEvent.click(day("2026-07-07"))
+    expect(onRangeChange).not.toHaveBeenCalled()
+    // Nothing was committed: popover stays open and trigger still reads "Custom"
+    // (not a formatted range label). Dropping the !next?.to guard causes
+    // toISODate(undefined) to throw, crashing the handler without a named
+    // assertion ever failing — these two checks make the contract explicit.
+    expect(screen.getByRole("button", { name: /^Custom$/i })).toBeInTheDocument()
+    expect(document.querySelector("[data-state='open']")).not.toBeNull()
+  })
+
+  it("ignores a same-day click so a range always spans real days", async () => {
+    // min={1} makes the first click report to: undefined. Without it,
+    // react-day-picker reports from === to and a half-finished selection
+    // would commit as a one-day chart.
+    const { onRangeChange } = renderDialog({
+      spec: { metric: "steps", range: "30d", end: "2026-07-09" } as ChartSpec,
+    })
+    await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+    await userEvent.click(day("2026-07-07"))
+    await userEvent.click(day("2026-07-07"))
+    expect(onRangeChange).not.toHaveBeenCalled()
+  })
+
+  it("never shows a month that is entirely in the future", async () => {
+    // With numberOfMonths={2} and no endMonth, the calendar anchors on the
+    // current month and pairs it with the NEXT one — every day of which is
+    // future-dated and therefore disabled, so half the popover is dead space.
+    // endMonth caps paging at today, shifting the pair to [previous, current].
+    // Only Date is faked; real timers keep userEvent working.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 6, 26))
+    try {
+      renderDialog()
+      await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+      const months = [...document.querySelectorAll("[role=grid]")]
+      expect(months).toHaveLength(2)
+      for (const month of months) {
+        // :not([data-outside]) matters — a grid for an all-future month still
+        // renders the previous month's trailing days as enabled outside cells,
+        // so counting every enabled button would never reach zero.
+        expect(
+          month.querySelectorAll("[role=gridcell]:not([data-outside]) button:not([disabled])")
+            .length,
+        ).toBeGreaterThan(0)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("disables future days so a user cannot pick a range with no data", async () => {
+    // disabled={{ after: today }} on the Calendar prevents silent empty charts:
+    // a future range passes readRange and chart_spec.py validation and returns
+    // zero points with no error. Only today must be enabled; tomorrow must not.
+    // System time mid-month keeps both days in the same rendered grid.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 6, 15))
+    try {
+      renderDialog()
+      await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+      expect(day("2026-07-15")).not.toBeDisabled()
+      expect(day("2026-07-16")).toBeDisabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("labels the control with the active custom range", async () => {
+    renderDialog({ spec: { metric: "steps", range: "custom", start: "2026-07-07", end: "2026-07-09" } })
+    expect(await screen.findByRole("button", { name: /Jul 7\s*–\s*Jul 9/ })).toBeInTheDocument()
   })
 
   it("exposes the same values in a table so data is never chart-only", async () => {
@@ -62,8 +175,7 @@ describe("DetailDialog", () => {
   })
 
   it("calls onClose so the caller can clear the URL parameters", async () => {
-    const onClose = vi.fn()
-    renderDialog(onClose)
+    const { onClose } = renderDialog()
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })

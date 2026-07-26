@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router"
 import { ActivityList } from "@/components/ActivityList"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
-import { DetailDialog } from "@/components/DetailDialog"
+import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
 import { StatTile } from "@/components/StatTile"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,6 +15,7 @@ import {
   type ChartSpec,
   type User,
 } from "@/lib/api"
+import { isISODate } from "@/lib/dates"
 import { useTheme } from "@/lib/theme"
 
 const CARDS: { title: string; spec: ChartSpec }[] = [
@@ -30,6 +31,26 @@ const CARDS: { title: string; spec: ChartSpec }[] = [
   },
 ]
 
+// The URL is user-editable and shareable, so nothing here is trusted. An
+// invalid value degrades to the card's own default rather than reaching the
+// API, which would answer 422. chart_spec.py validates again server-side.
+function readRange(
+  params: URLSearchParams,
+  fallback: ChartSpec,
+): Pick<ChartSpec, "range" | "start" | "end"> {
+  const raw = params.get("range")
+  if (raw === "custom") {
+    const start = params.get("start")
+    const end = params.get("end")
+    if (isISODate(start) && isISODate(end) && start <= end) {
+      return { range: "custom", start, end }
+    }
+    return { range: fallback.range }
+  }
+  if (raw && (PRESETS as readonly string[]).includes(raw)) return { range: raw as ChartSpec["range"] }
+  return { range: fallback.range }
+}
+
 export default function Dashboard({ user }: { user: User }) {
   const queryClient = useQueryClient()
   const { theme, toggle } = useTheme()
@@ -42,13 +63,27 @@ export default function Dashboard({ user }: { user: User }) {
     const next = new URLSearchParams(searchParams)
     next.set("detail", card.spec.metric)
     next.set("range", card.spec.range ?? "30d")
+    next.delete("start")
+    next.delete("end")
     setSearchParams(next)
   }
 
   function closeDetail() {
     const next = new URLSearchParams(searchParams)
-    next.delete("detail")
-    next.delete("range")
+    for (const key of ["detail", "range", "start", "end"]) next.delete(key)
+    setSearchParams(next)
+  }
+
+  function setDetailRange(patch: RangePatch) {
+    const next = new URLSearchParams(searchParams)
+    next.set("range", patch.range ?? "30d")
+    if (patch.range === "custom" && patch.start && patch.end) {
+      next.set("start", patch.start)
+      next.set("end", patch.end)
+    } else {
+      next.delete("start")
+      next.delete("end")
+    }
     setSearchParams(next)
   }
 
@@ -141,10 +176,8 @@ export default function Dashboard({ user }: { user: User }) {
         <DetailDialog
           open
           title={detailCard.title}
-          spec={{
-            ...detailCard.spec,
-            range: (searchParams.get("range") as ChartSpec["range"]) ?? detailCard.spec.range,
-          }}
+          spec={{ ...detailCard.spec, ...readRange(searchParams, detailCard.spec) }}
+          onRangeChange={setDetailRange}
           onClose={closeDetail}
         />
       ) : null}
