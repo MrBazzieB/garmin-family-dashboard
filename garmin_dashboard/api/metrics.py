@@ -149,6 +149,8 @@ def summary(
                     for key in ("time5K", "time10K", "timeHalfMarathon", "timeMarathon")
                     if isinstance(payload.get(key), (int, float))
                 } or None
+        # PEP 758 unparenthesized except tuple (Python 3.14+, which this project
+        # requires). Not the Python 2 two-argument form; ruff format enforces it.
         except ValueError, TypeError, AttributeError:
             predictions = None
 
