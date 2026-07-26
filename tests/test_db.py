@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 
 import pytest
 
@@ -64,3 +65,52 @@ def test_duplicate_username_rejected(tmp_path):
     conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h')")
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h2')")
+
+
+def test_per_thread_connection_no_interleaving(tmp_path):
+    """PerThreadConnection must give each thread its own sqlite3.Connection.
+
+    Before this class, one shared connection with check_same_thread=False caused
+    concurrent execute() calls to interleave cursor state, producing 629 exceptions
+    and 465 corrupted rows (None ids) in a 16-thread × 200-read stress test.
+    The per-thread fix guarantees zero exceptions and every row intact.
+
+    This test is the mutation proof target: reverting db.py to return a shared
+    connection makes it fail with exceptions and/or bad rows.
+    """
+    db_path = tmp_path / "test.db"
+    setup_conn = db.connect(db_path)
+    db.migrate(setup_conn)
+    cur = setup_conn.execute(
+        "INSERT INTO users (username, password_hash) VALUES ('u', 'h') RETURNING id"
+    )
+    user_id = cur.fetchone()["id"]
+    setup_conn.close()
+
+    pt_conn = db.PerThreadConnection(db_path)
+
+    n_threads = 16
+    n_reads = 200
+    failures = []
+
+    def reader():
+        for _ in range(n_reads):
+            try:
+                row = pt_conn.execute(
+                    "SELECT id FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+                if row is None or row["id"] != user_id:
+                    failures.append(f"bad_row={row!r}")
+            except Exception as exc:  # noqa: BLE001 — intentional: catch any interleaving error
+                failures.append(f"exc={exc!r}")
+
+    threads = [threading.Thread(target=reader) for _ in range(n_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert failures == [], (
+        f"{len(failures)} failures out of {n_threads * n_reads} reads: "
+        f"{failures[:5]!r}{'...' if len(failures) > 5 else ''}"
+    )

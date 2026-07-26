@@ -1,9 +1,10 @@
-import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+
+from garmin_dashboard.db import ConnectionLike
 
 Aggregation = Literal["avg", "sum", "max"]
 
@@ -151,7 +152,7 @@ def resolve_range(spec: ChartSpec, today: date | None = None) -> tuple[str, str]
 
 
 def _query_series(
-    conn: sqlite3.Connection,
+    conn: ConnectionLike,
     user_id: int,
     metric_name: str,
     start: str,
@@ -182,7 +183,7 @@ def _query_series(
 
 
 def execute(
-    conn: sqlite3.Connection,
+    conn: ConnectionLike,
     user_id: int,
     spec: ChartSpec,
     today: date | None = None,

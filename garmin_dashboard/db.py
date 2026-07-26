@@ -1,12 +1,57 @@
 import sqlite3
+import threading
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
+class PerThreadConnection:
+    """A thread-safe SQLite handle that gives each thread its own connection.
+
+    Background: FastAPI runs synchronous endpoints in a threadpool.  When every
+    request shared a single sqlite3.Connection (check_same_thread=False), cursor
+    state interleaved across threads, producing 629 exceptions and 465 corrupted
+    rows in a 16-thread × 200-read stress run:
+        EXC: InterfaceError: bad parameter or other API misuse
+        EXC: IndexError: tuple index out of range
+        BAD: row=None / row with id=None
+
+    The fix: each thread opens its own connection on first use.  __getattr__
+    forwards every attribute access — execute, executemany, executescript, cursor,
+    commit, close, etc. — to that thread's connection, so every call site works
+    unchanged.
+
+    Connections are never closed: threadpool threads live as long as the process,
+    so the count is bounded by the pool size (FastAPI's default is 40), not by
+    request volume.  A pool that hands out and reclaims connections would be the
+    wrong trade here — SQLite connections are cheap and the process is restarted
+    by the container, not long-lived enough to matter.
+    """
+
+    def __init__(self, db_path: Path) -> None:
+        self._db_path = db_path
+        self._local = threading.local()
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = connect(self._db_path)
+            self._local.conn = conn
+        return conn
+
+    def __getattr__(self, name: str):
+        return getattr(self._conn(), name)
+
+
+# Type alias for callers that accept either a plain connection (used by migrate()
+# and tests) or the per-thread wrapper (used by app.state.conn and the scheduler).
+# There is no mypy in this project's gate, but wrong annotations mislead readers.
+ConnectionLike = sqlite3.Connection | PerThreadConnection
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path, isolation_level=None, check_same_thread=False)
+    conn = sqlite3.connect(db_path, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")

@@ -1,12 +1,12 @@
 import json
 import logging
-import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from garmin_dashboard import garmin_client
 from garmin_dashboard.config import Settings
+from garmin_dashboard.db import ConnectionLike
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def dates_to_sync(days: int, today: date | None = None) -> list[str]:
 
 
 def _upsert(
-    conn: sqlite3.Connection, table: str, keys: list[str], values: dict[str, Any]
+    conn: ConnectionLike, table: str, keys: list[str], values: dict[str, Any]
 ) -> None:
     columns = list(values)
     placeholders = ", ".join("?" for _ in columns)
@@ -42,7 +42,7 @@ def _upsert(
     )
 
 
-def _sync_day(conn: sqlite3.Connection, user_id: int, client: Any, day: str) -> None:
+def _sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> None:
     stats = client.get_stats_and_body(day) or {}
     _upsert(
         conn,
@@ -113,7 +113,7 @@ def _sync_day(conn: sqlite3.Connection, user_id: int, client: Any, day: str) -> 
 
 
 def _sync_activities(
-    conn: sqlite3.Connection, user_id: int, client: Any, days: list[str]
+    conn: ConnectionLike, user_id: int, client: Any, days: list[str]
 ) -> int:
     activities = client.get_activities_by_date(days[0], days[-1]) or []
     for item in activities:
@@ -144,7 +144,7 @@ def _sync_activities(
 
 
 def sync_user(
-    conn: sqlite3.Connection,
+    conn: ConnectionLike,
     settings: Settings,
     user_id: int,
     days: int | None = None,
@@ -189,7 +189,7 @@ def sync_user(
     return result
 
 
-def sync_all(conn: sqlite3.Connection, settings: Settings) -> list[SyncResult]:
+def sync_all(conn: ConnectionLike, settings: Settings) -> list[SyncResult]:
     rows = conn.execute("SELECT id FROM users WHERE garmin_linked = 1").fetchall()
     results = []
     for row in rows:
