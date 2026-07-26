@@ -100,7 +100,9 @@ describe("DetailDialog", () => {
     // min={1} makes the first click report to: undefined. Without it,
     // react-day-picker reports from === to and a half-finished selection
     // would commit as a one-day chart.
-    const { onRangeChange } = renderDialog()
+    const { onRangeChange } = renderDialog({
+      spec: { metric: "steps", range: "30d", end: "2026-07-09" } as ChartSpec,
+    })
     await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
     await userEvent.click(day("2026-07-07"))
     await userEvent.click(day("2026-07-07"))

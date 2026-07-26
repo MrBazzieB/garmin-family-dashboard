@@ -13,7 +13,9 @@ import { fetchSeries, type ChartSpec } from "@/lib/api"
 import { fromISODate, toISODate } from "@/lib/dates"
 
 const PRESETS = ["7d", "30d", "90d", "1y"] as const
-const LABEL = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })
+// Pinned to en-US so the rendered label ("Jul 7 – Jul 9") is stable across
+// environments and testable. The UI is English throughout.
+const LABEL = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
 
 export type RangePatch = {
   range: ChartSpec["range"]
