@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { User } from "@/lib/api"
+import { fetchGear, fetchSummary, type User } from "@/lib/api"
 import Dashboard from "./Dashboard"
 
 const fetchSeries = vi.fn(async () => ({
@@ -141,6 +141,53 @@ describe("Dashboard drill-down URL state", () => {
       expect(search).toContain("range=")
       expect(search).not.toContain("start")
       expect(search).not.toContain("end")
+    })
+  })
+})
+
+describe("Dashboard wiring — performance tiles", () => {
+  it("renders gear name, race prediction time and VO2 max from live query data", async () => {
+    // Covers: the gear/predictions grid row exists; gear.data?.gear is passed
+    // (not gear=[]); summary.data?.race_predictions is passed (not null);
+    // Vo2MaxTile receives summary.data (not undefined).
+    vi.mocked(fetchSummary).mockResolvedValueOnce({
+      date: "2026-07-25",
+      steps: 1000,
+      step_goal: null,
+      sleep_hours: null,
+      resting_hr: null,
+      body_battery: null,
+      body_battery_sparkline: [],
+      steps_delta_pct: null,
+      readiness_score: null,
+      readiness_level: null,
+      readiness_feedback: null,
+      vo2_max: 48.5,
+      vo2_max_measured_on: null,
+      hrv_status: null,
+      race_predictions: { timeHalfMarathon: 7252 },
+    })
+    vi.mocked(fetchGear).mockResolvedValueOnce({
+      gear: [
+        {
+          gear_uuid: "g1",
+          display_name: "OnCloud Flow",
+          gear_type: "Shoes",
+          status: "active",
+          date_begin: "2025-01-01",
+          date_end: null,
+          total_distance: 494579,
+          total_activities: 52,
+          maximum_meters: 800000,
+          needs_replacement: false,
+        },
+      ],
+    })
+    renderDashboard("/")
+    await waitFor(() => {
+      expect(screen.getByText("OnCloud Flow")).toBeInTheDocument()
+      expect(screen.getByText("2:00:52")).toBeInTheDocument()
+      expect(screen.getByText("48.5")).toBeInTheDocument()
     })
   })
 })

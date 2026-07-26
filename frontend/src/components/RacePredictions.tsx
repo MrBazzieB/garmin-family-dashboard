@@ -1,4 +1,7 @@
-const DISTANCES: { key: string; label: string }[] = [
+// Local type — not exported. A typo'd key (e.g. "time21K") is a compile error.
+type PredictionKey = "time5K" | "time10K" | "timeHalfMarathon" | "timeMarathon"
+
+const DISTANCES: { key: PredictionKey; label: string }[] = [
   { key: "time5K", label: "5K" },
   { key: "time10K", label: "10K" },
   { key: "timeHalfMarathon", label: "Half marathon" },

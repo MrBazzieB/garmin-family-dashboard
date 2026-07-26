@@ -185,10 +185,12 @@ export default function Dashboard({ user }: { user: User }) {
           ))}
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-2">
-          <RacePredictions predictions={summary.data?.race_predictions ?? null} />
-          <GearCard gear={gear.data?.gear ?? []} />
-        </div>
+        {(summary.data?.race_predictions || (gear.data?.gear?.length ?? 0) > 0) ? (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <RacePredictions predictions={summary.data?.race_predictions ?? null} />
+            <GearCard gear={gear.data?.gear ?? []} />
+          </div>
+        ) : null}
 
         <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
           <h2 className="mb-2 text-xs font-semibold">Recent activities</h2>

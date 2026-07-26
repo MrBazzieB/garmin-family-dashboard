@@ -17,8 +17,9 @@ export function GearCard({ gear }: { gear: GearItem[] }) {
               ) : null}
             </span>
             <span className="ml-2 shrink-0 tabular-nums text-[var(--color-ink-secondary)]">
-              {Math.round((item.total_distance ?? 0) / 1000).toLocaleString()} km ·{" "}
-              {item.total_activities ?? 0} activities
+              {item.total_distance != null
+                ? `${Math.round(item.total_distance / 1000).toLocaleString()} km · ${item.total_activities ?? 0} activities`
+                : null}
               {/* --color-series-3 is the amber in both themes' palettes.
                   index.css defines no warning token; do not invent one. */}
               {item.needs_replacement ? (

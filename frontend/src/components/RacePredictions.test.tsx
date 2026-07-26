@@ -15,6 +15,10 @@ describe("RacePredictions", () => {
     expect(screen.getByText("51:55")).toBeInTheDocument()
     expect(screen.getByText("2:00:52")).toBeInTheDocument()
     expect(screen.getByText("4:43:02")).toBeInTheDocument()
+    // Label↔time pairing: a label-swap bug renders the right times but under
+    // the wrong distances. Assert the wrapper div contains both.
+    expect(screen.getByText("Half marathon").closest("div")!).toHaveTextContent("2:00:52")
+    expect(screen.getByText("Marathon").closest("div")!).toHaveTextContent("4:43:02")
   })
 
   it("renders nothing when Garmin has no predictions", () => {

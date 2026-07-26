@@ -36,6 +36,15 @@ describe("GearCard", () => {
     expect(screen.queryByText(/replace/i)).not.toBeInTheDocument()
   })
 
+  it("suppresses stats when the API returned null distance rather than showing 0 km", () => {
+    // sync/snapshot.py omits both stat columns when get_gear_stats fails, so a
+    // first-seen item can have NULL total_distance. The un-fixed code renders
+    // "0 km · 0 activities", which the user reads as a fact.
+    render(<GearCard gear={[shoe({ total_distance: null, total_activities: null })]} />)
+    expect(screen.getByText("OnCloud Flow")).toBeInTheDocument()
+    expect(screen.queryByText(/0 km/)).not.toBeInTheDocument()
+  })
+
   it("renders nothing when the user has no gear registered", () => {
     const { container } = render(<GearCard gear={[]} />)
     expect(container).toBeEmptyDOMElement()
