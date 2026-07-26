@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router"
 import { ActivityList } from "@/components/ActivityList"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
-import { DetailDialog, type RangePatch } from "@/components/DetailDialog"
+import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
 import { StatTile } from "@/components/StatTile"
 import { Button } from "@/components/ui/button"
 import {
@@ -31,8 +31,6 @@ const CARDS: { title: string; spec: ChartSpec }[] = [
   },
 ]
 
-const PRESETS: readonly string[] = ["7d", "30d", "90d", "1y"]
-
 // The URL is user-editable and shareable, so nothing here is trusted. An
 // invalid value degrades to the card's own default rather than reaching the
 // API, which would answer 422. chart_spec.py validates again server-side.
@@ -49,7 +47,7 @@ function readRange(
     }
     return { range: fallback.range }
   }
-  if (raw && PRESETS.includes(raw)) return { range: raw as ChartSpec["range"] }
+  if (raw && (PRESETS as readonly string[]).includes(raw)) return { range: raw as ChartSpec["range"] }
   return { range: fallback.range }
 }
 
@@ -65,6 +63,8 @@ export default function Dashboard({ user }: { user: User }) {
     const next = new URLSearchParams(searchParams)
     next.set("detail", card.spec.metric)
     next.set("range", card.spec.range ?? "30d")
+    next.delete("start")
+    next.delete("end")
     setSearchParams(next)
   }
 

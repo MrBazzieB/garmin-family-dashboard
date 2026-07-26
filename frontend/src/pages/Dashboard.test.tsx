@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { User } from "@/lib/api"
 import Dashboard from "./Dashboard"
@@ -22,21 +22,31 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const USER = { id: 1, username: "alice", garmin_linked: true } as User
 
+// Renders the current URL search string into a data-testid so tests can assert
+// the URL state directly, not just the query cache.
+function LocationDisplay() {
+  const { search } = useLocation()
+  return <div data-testid="search">{search}</div>
+}
+
 function renderDashboard(url: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
         <Dashboard user={USER} />
+        <LocationDisplay />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
-function lastSpec() {
+function allSpecsForMetric(metric: string): Record<string, unknown>[] {
   // mock.calls is typed as [][] (no params inferred), cast before indexing
   const calls = fetchSeries.mock.calls as unknown[][]
-  return calls.at(-1)?.[0] as Record<string, unknown>
+  return calls
+    .map((c) => c[0] as Record<string, unknown>)
+    .filter((s) => s?.metric === metric)
 }
 
 afterEach(() => vi.clearAllMocks())
@@ -45,36 +55,51 @@ describe("Dashboard drill-down URL state", () => {
   it("executes a custom range taken from the URL", async () => {
     // Shareable and reload-safe is the whole point of putting it in the URL.
     renderDashboard("/?detail=steps&range=custom&start=2026-07-01&end=2026-07-09")
-    await waitFor(() =>
-      expect(lastSpec()).toMatchObject({
-        metric: "steps",
-        range: "custom",
-        start: "2026-07-01",
-        end: "2026-07-09",
-      }),
-    )
+    await waitFor(() => {
+      const specs = allSpecsForMetric("steps")
+      expect(
+        specs.some((s) => s.range === "custom" && s.start === "2026-07-01" && s.end === "2026-07-09"),
+      ).toBe(true)
+    })
   })
 
   it("drops custom bounds when the user picks a preset", async () => {
-    // A stale start/end left beside range=7d would be sent to the API and
-    // silently widen the window.
+    // The URL is the contract: start/end must not survive next to range=7d.
+    // Observing the query cache is insufficient here — readRange's preset branch
+    // also omits them, so only URL inspection proves setDetailRange deleted them.
     renderDashboard("/?detail=steps&range=custom&start=2026-07-01&end=2026-07-09")
     await userEvent.click(await screen.findByRole("button", { name: "7d" }))
-    await waitFor(() => expect(lastSpec()).toMatchObject({ range: "7d" }))
-    expect(lastSpec().start).toBeUndefined()
-    expect(lastSpec().end).toBeUndefined()
+    await waitFor(() => {
+      const search = screen.getByTestId("search").textContent ?? ""
+      expect(search).toContain("range=7d")
+      expect(search).not.toContain("start")
+      expect(search).not.toContain("end")
+    })
   })
 
   it("falls back to the card default when custom bounds are missing or malformed", async () => {
-    // A truncated or hand-edited shared link must not 422 the dashboard.
-    renderDashboard("/?detail=steps&range=custom&start=banana")
-    await waitFor(() => expect(lastSpec()).toMatchObject({ range: "30d" }))
-    expect(lastSpec().start).toBeUndefined()
+    // Use resting_hr (default 90d) so the dialog's fallback spec is
+    // distinguishable from every other card. When the code is correct the dialog
+    // spec dedupes with the resting_hr ChartCard (both 90d) → one call. With a
+    // broken fallback the dialog issues a separate call with a different range,
+    // making every(range === "90d") false.
+    renderDashboard("/?detail=resting_hr&range=custom&start=banana")
+    await waitFor(() => {
+      const specs = allSpecsForMetric("resting_hr")
+      expect(specs.length).toBeGreaterThan(0)
+      expect(specs.every((s) => s.range === "90d")).toBe(true)
+    })
   })
 
   it("ignores an unknown range value", async () => {
-    renderDashboard("/?detail=steps&range=banana")
-    await waitFor(() => expect(lastSpec()).toMatchObject({ range: "30d" }))
+    // Use resting_hr (default 90d) for the same mutation-resistance reason as
+    // the malformed-bounds test above.
+    renderDashboard("/?detail=resting_hr&range=banana")
+    await waitFor(() => {
+      const specs = allSpecsForMetric("resting_hr")
+      expect(specs.length).toBeGreaterThan(0)
+      expect(specs.every((s) => s.range === "90d")).toBe(true)
+    })
   })
 
   it("refetches when a preset is chosen inside the dialog", async () => {
@@ -83,6 +108,22 @@ describe("Dashboard drill-down URL state", () => {
     renderDashboard("/?detail=steps&range=30d")
     await waitFor(() => expect(fetchSeries).toHaveBeenCalled())
     await userEvent.click(await screen.findByRole("button", { name: "90d" }))
-    await waitFor(() => expect(lastSpec()).toMatchObject({ range: "90d" }))
+    await waitFor(() => {
+      const specs = allSpecsForMetric("steps")
+      expect(specs.some((s) => s.range === "90d")).toBe(true)
+    })
+  })
+
+  it("falls back when start is after end (inverted range)", async () => {
+    // The backend's custom_range_needs_bounds only checks both bounds are
+    // present; an inverted range passes validation and returns a silently empty
+    // chart. The start <= end guard must reject it. Use resting_hr (default 90d)
+    // so a broken guard (passing range:custom through) produces a distinct call.
+    renderDashboard("/?detail=resting_hr&range=custom&start=2026-07-09&end=2026-07-01")
+    await waitFor(() => {
+      const specs = allSpecsForMetric("resting_hr")
+      expect(specs.length).toBeGreaterThan(0)
+      expect(specs.every((s) => s.range === "90d")).toBe(true)
+    })
   })
 })
