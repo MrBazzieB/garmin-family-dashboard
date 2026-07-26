@@ -11,7 +11,9 @@ def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
     """Fetch and store one calendar day.
 
     Each endpoint is guarded individually: HRV returning a 500 must not cost
-    this day its step count. Returns True if any endpoint succeeded.
+    this day its step count. Returns True only if the primary stats payload
+    (get_stats_and_body) was fetched — that is the "day completed" signal.
+    Sleep and performance data write when available regardless.
     """
     from garmin_dashboard.sync import _upsert, guarded
 
