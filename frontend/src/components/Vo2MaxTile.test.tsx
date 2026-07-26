@@ -36,7 +36,14 @@ describe("Vo2MaxTile", () => {
     render(<Vo2MaxTile summary={base} />)
     expect(screen.getByText(/no vo2 max yet/i)).toBeInTheDocument()
     expect(screen.getByText(/outdoor run or ride with heart rate/i)).toBeInTheDocument()
-    expect(screen.queryByText("0")).not.toBeInTheDocument()
+  })
+
+  it("treats a zero reading as a value, not as missing data", () => {
+    // The guard must test the type, not the truthiness: a falsy check would
+    // send a real 0 down the "no reading yet" path and hide it.
+    render(<Vo2MaxTile summary={{ ...base, vo2_max: 0 }} />)
+    expect(screen.getByText("0.0")).toBeInTheDocument()
+    expect(screen.queryByText(/no vo2 max yet/i)).not.toBeInTheDocument()
   })
 
   it("keeps the tenths that the rounded Garmin value would hide", () => {
