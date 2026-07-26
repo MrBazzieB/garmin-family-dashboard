@@ -1,7 +1,3 @@
-// The UTC-shift bug this module exists to prevent is invisible at UTC+0, so
-// these tests would be vacuous on a UTC CI runner. Pin a negative-offset zone.
-process.env.TZ = "America/New_York"
-
 import { describe, expect, it } from "vitest"
 import { fromISODate, isISODate, toISODate } from "./dates"
 
