@@ -3,10 +3,12 @@ import { fromISODate, isISODate, toISODate } from "./dates"
 
 describe("toISODate", () => {
   it("reads local calendar fields so a date never slips a day", () => {
-    // 00:30 local on 1 Jul. toISOString() would yield "2026-06-30" anywhere
-    // west of UTC. Dailies are keyed by local calendar date (e271366), so a
-    // shift here would silently query the wrong day.
-    expect(toISODate(new Date(2026, 6, 1, 0, 30))).toBe("2026-07-01")
+    // 21:30 local on 1 Jul. In America/New_York (UTC-4, pinned in vite.config.ts)
+    // that is 01:30 UTC on 2 Jul, so toISOString().slice(0,10) would yield
+    // "2026-07-02". Dailies are keyed by local calendar date (e271366), so a
+    // shift here would silently query the wrong day. The evening hour matters:
+    // a 00:30 fixture shifts the opposite way and passes even when broken.
+    expect(toISODate(new Date(2026, 6, 1, 21, 30))).toBe("2026-07-01")
   })
 
   it("zero-pads month and day so the API always gets YYYY-MM-DD", () => {

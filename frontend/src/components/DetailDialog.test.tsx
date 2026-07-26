@@ -87,13 +87,20 @@ describe("DetailDialog", () => {
 
   it("does not request anything from half a range", async () => {
     // react-day-picker fires onSelect on the first click with only `from`
-    // set. Forwarding that would query a range with no end.
+    // set. Forwarding that would query a range with no end — the guard at
+    // DetailDialog.tsx:74 checks both `from` and `to` before committing.
     const { onRangeChange } = renderDialog({
       spec: { metric: "steps", range: "30d", end: "2026-07-09" } as ChartSpec,
     })
     await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
     await userEvent.click(day("2026-07-07"))
     expect(onRangeChange).not.toHaveBeenCalled()
+    // Nothing was committed: popover stays open and trigger still reads "Custom"
+    // (not a formatted range label). Dropping the !next?.to guard causes
+    // toISODate(undefined) to throw, crashing the handler without a named
+    // assertion ever failing — these two checks make the contract explicit.
+    expect(screen.getByRole("button", { name: /^Custom$/i })).toBeInTheDocument()
+    expect(document.querySelector("[data-state='open']")).not.toBeNull()
   })
 
   it("ignores a same-day click so a range always spans real days", async () => {
@@ -131,6 +138,23 @@ describe("DetailDialog", () => {
             .length,
         ).toBeGreaterThan(0)
       }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("disables future days so a user cannot pick a range with no data", async () => {
+    // disabled={{ after: today }} on the Calendar prevents silent empty charts:
+    // a future range passes readRange and chart_spec.py validation and returns
+    // zero points with no error. Only today must be enabled; tomorrow must not.
+    // System time mid-month keeps both days in the same rendered grid.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 6, 15))
+    try {
+      renderDialog()
+      await userEvent.click(await screen.findByRole("button", { name: /custom/i }))
+      expect(day("2026-07-15")).not.toBeDisabled()
+      expect(day("2026-07-16")).toBeDisabled()
     } finally {
       vi.useRealTimers()
     }
