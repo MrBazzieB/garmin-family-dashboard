@@ -129,13 +129,20 @@ def sync_user(
     return result
 
 
-def sync_all(conn: ConnectionLike, settings: Settings) -> list[SyncResult]:
+def sync_all(
+    conn: ConnectionLike, settings: Settings, days: int = 7
+) -> list[SyncResult]:
+    """Sync every linked user. Defaults to 7 days — the scheduled daily run only
+    needs to catch up recent days, and a 365-day window every morning would cost
+    thousands of Garmin calls to rewrite rows that never change. Backfills pass
+    an explicit larger window from the CLI.
+    """
     rows = conn.execute("SELECT id FROM users WHERE garmin_linked = 1").fetchall()
     results = []
     for row in rows:
         user_id = int(row["id"])
         try:
-            results.append(sync_user(conn, settings, user_id, days=7))
+            results.append(sync_user(conn, settings, user_id, days=days))
         except Exception as exc:
             logger.exception("sync_all failed for user %s", user_id)
             conn.execute(

@@ -13,7 +13,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="garmin-dashboard")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve", help="Run the web server")
-    sub.add_parser("sync", help="Sync all linked users once and exit")
+    sync_parser = sub.add_parser("sync", help="Sync all linked users once and exit")
+    sync_parser.add_argument(
+        "--days",
+        type=int,
+        default=7,
+        help="How many days back to sync (default: 7). Use a larger window to"
+        " backfill history; 365 days costs roughly 1,850 Garmin calls per user.",
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -27,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     app = create_app(settings)
-    results = sync_all(app.state.conn, settings)
+    results = sync_all(app.state.conn, settings, days=args.days)
     failures = [r for r in results if r.error]
     for result in results:
         status = result.error or f"{result.days} days, {result.activities} activities"
