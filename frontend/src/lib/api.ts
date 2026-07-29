@@ -118,3 +118,62 @@ export type GearItem = {
 }
 
 export const fetchGear = () => apiGet<{ gear: GearItem[] }>("/api/gear")
+
+export type SplitRow = {
+  split_index: number
+  distance_m: number | null
+  duration_seconds: number | null
+  moving_duration_seconds: number | null
+  elevation_gain_m: number | null
+  elevation_loss_m: number | null
+  avg_speed_mps: number | null
+  max_speed_mps: number | null
+  avg_hr: number | null
+  max_hr: number | null
+  avg_power: number | null
+  calories: number | null
+}
+
+export type ZoneRow = {
+  zone_number: number
+  secs_in_zone: number | null
+  zone_low_boundary: number | null
+}
+
+export type ActivityWeather = {
+  temp_f: number | null
+  apparent_temp_f: number | null
+  humidity_pct: number | null
+  wind_mph: number | null
+  description: string | null
+}
+
+export type GearRef = { uuid: string | null; name: string | null }
+
+export type ExerciseSet = {
+  exercises: { category: string | null; name: string | null; probability: number | null }[]
+  duration: number | null
+  repetitionCount: number | null
+  weight: number | null
+  setType: string | null
+}
+
+export type ActivityFull = Activity & {
+  max_hr: number | null
+  avg_speed_mps: number | null
+  elevation_gain_m: number | null
+  training_load: number | null
+}
+
+export type ActivityDetail = {
+  activity: ActivityFull
+  splits: SplitRow[]
+  hr_zones: ZoneRow[]
+  power_zones: ZoneRow[]
+  weather: ActivityWeather | null
+  exercise_sets: ExerciseSet[] | null
+  gear: GearRef[]
+}
+
+export const fetchActivityDetail = (id: string) =>
+  apiGet<ActivityDetail>(`/api/activities/${encodeURIComponent(id)}`)
