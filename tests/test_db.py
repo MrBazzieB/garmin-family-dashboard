@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 2
+    assert first == second == 3
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -135,6 +135,59 @@ def test_migration_002_snapshot_is_keyed_by_kind(tmp_path):
         "c"
     ]
     assert count == 2
+
+
+def test_migration_003_creates_activity_depth_tables(tmp_path):
+    """Every new table must carry user_id — the project's core privacy
+    invariant. A table without it cannot be scoped to a session user."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+
+    for table in ("activity_split", "activity_zone", "activity_detail"):
+        columns = {
+            row["name"]
+            for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        assert "user_id" in columns, f"{table} is missing user_id"
+
+    split_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(activity_split)").fetchall()
+    }
+    assert {
+        "activity_id",
+        "split_index",
+        "distance_m",
+        "duration_seconds",
+        "avg_hr",
+        "avg_power",
+        "elevation_gain_m",
+    } <= split_cols
+
+    zone_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(activity_zone)").fetchall()
+    }
+    assert {
+        "activity_id",
+        "kind",
+        "zone_number",
+        "secs_in_zone",
+        "zone_low_boundary",
+    } <= zone_cols
+
+    detail_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(activity_detail)").fetchall()
+    }
+    assert {
+        "activity_id",
+        "weather_temp_f",
+        "weather_desc",
+        "gear_json",
+        "exercise_sets_json",
+        "raw_json",
+    } <= detail_cols
 
 
 def test_per_thread_connection_no_interleaving(tmp_path):
