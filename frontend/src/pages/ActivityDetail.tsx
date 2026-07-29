@@ -1,0 +1,142 @@
+import { useQuery } from "@tanstack/react-query"
+import { Link, Navigate, useParams } from "react-router"
+import { SplitsTable } from "@/components/SplitsTable"
+import { ZoneBars } from "@/components/ZoneBars"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ApiError, fetchActivityDetail, type ActivityWeather, type ExerciseSet } from "@/lib/api"
+
+function duration(seconds: number | null) {
+  if (!seconds) return "—"
+  const h = Math.floor(seconds / 3600)
+  const m = Math.round((seconds % 3600) / 60)
+  return h ? `${h}h ${m}m` : `${m}m`
+}
+
+function pace(avgSpeedMps: number | null) {
+  if (!avgSpeedMps || avgSpeedMps <= 0) return null
+  const secondsPerKm = 1000 / avgSpeedMps
+  const m = Math.floor(secondsPerKm / 60)
+  const s = Math.round(secondsPerKm % 60)
+  return `${m}:${String(s).padStart(2, "0")} /km`
+}
+
+const toCelsius = (f: number) => Math.round(((f - 32) * 5) / 9)
+
+// "LATERAL_RAISE" → "Lateral raise"
+function exerciseName(set: ExerciseSet) {
+  const best = set.exercises[0]?.name ?? set.exercises[0]?.category
+  if (!best) return "Unknown exercise"
+  const words = best.toLowerCase().replaceAll("_", " ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function WeatherLine({ weather }: { weather: ActivityWeather }) {
+  if (weather.temp_f == null) return null
+  const parts = [`${toCelsius(weather.temp_f)}°C`]
+  if (weather.description) parts.push(weather.description)
+  if (weather.humidity_pct != null) parts.push(`${weather.humidity_pct}% humidity`)
+  if (weather.wind_mph != null) parts.push(`wind ${Math.round(weather.wind_mph * 1.609)} km/h`)
+  return (
+    <p className="text-sm text-[var(--color-ink-secondary)]">{parts.join(" · ")}</p>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs text-[var(--color-ink-muted)]">{label}</p>
+      <p className="text-lg font-semibold tabular-nums">{value}</p>
+    </div>
+  )
+}
+
+export default function ActivityDetail() {
+  const { id } = useParams<{ id: string }>()
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["activity", id],
+    queryFn: () => fetchActivityDetail(id!),
+    enabled: Boolean(id),
+  })
+
+  if (error instanceof ApiError && error.status === 401) {
+    return <Navigate to="/login" replace />
+  }
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <main className="mx-auto max-w-3xl p-6">
+        <p className="text-sm text-[var(--color-ink-muted)]">Activity not found.</p>
+        <Link className="text-sm underline" to="/">
+          Back to dashboard
+        </Link>
+      </main>
+    )
+  }
+  if (isLoading || !data) {
+    return (
+      <main className="mx-auto max-w-3xl space-y-4 p-6">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-[200px] w-full" />
+      </main>
+    )
+  }
+
+  const { activity, splits, hr_zones, power_zones, weather, exercise_sets, gear } = data
+  const activeSets = (exercise_sets ?? []).filter((s) => s.setType === "ACTIVE")
+
+  return (
+    <main className="mx-auto max-w-3xl space-y-6 p-6">
+      <header className="space-y-1">
+        <Link className="text-xs text-[var(--color-ink-muted)] underline" to="/">
+          ← Dashboard
+        </Link>
+        <h1 className="text-xl font-semibold">{activity.name ?? activity.activity_type}</h1>
+        <p className="text-sm text-[var(--color-ink-muted)]">
+          {activity.date}
+          {activity.activity_type ? ` · ${activity.activity_type.replaceAll("_", " ")}` : ""}
+        </p>
+        {weather && <WeatherLine weather={weather} />}
+        {gear.length > 0 && (
+          <p className="text-sm text-[var(--color-ink-secondary)]">
+            Gear: {gear.map((g) => g.name ?? g.uuid).join(", ")}
+          </p>
+        )}
+      </header>
+
+      <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-6">
+        {activity.distance_m != null && activity.distance_m > 0 && (
+          <Stat label="Distance" value={`${(activity.distance_m / 1000).toFixed(2)} km`} />
+        )}
+        <Stat label="Time" value={duration(activity.duration_seconds)} />
+        {pace(activity.avg_speed_mps) && <Stat label="Pace" value={pace(activity.avg_speed_mps)!} />}
+        {activity.avg_hr != null && <Stat label="Avg HR" value={String(activity.avg_hr)} />}
+        {activity.max_hr != null && <Stat label="Max HR" value={String(activity.max_hr)} />}
+        {activity.calories != null && <Stat label="Calories" value={String(activity.calories)} />}
+        {activity.elevation_gain_m != null && activity.elevation_gain_m > 0 && (
+          <Stat label="Climb" value={`${Math.round(activity.elevation_gain_m)} m`} />
+        )}
+      </section>
+
+      <ZoneBars title="Heart rate zones" zones={hr_zones} color="var(--color-series-1)" />
+      <ZoneBars title="Power zones" zones={power_zones} color="var(--color-series-2)" />
+      <SplitsTable splits={splits} />
+
+      {activeSets.length > 0 && (
+        <section>
+          <p className="mb-2 text-xs font-semibold">Exercise sets</p>
+          <ul className="divide-y divide-[var(--color-hairline)] text-sm">
+            {activeSets.map((set, index) => (
+              <li key={index} className="flex items-baseline justify-between py-2">
+                <span>{exerciseName(set)}</span>
+                <span className="text-xs text-[var(--color-ink-secondary)]">
+                  {set.repetitionCount != null ? `${set.repetitionCount} reps` : ""}
+                  {set.repetitionCount != null && set.duration != null ? " · " : ""}
+                  {set.duration != null ? duration(set.duration) : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  )
+}
