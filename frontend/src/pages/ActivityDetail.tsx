@@ -7,16 +7,17 @@ import { ApiError, fetchActivityDetail, type ActivityWeather, type ExerciseSet }
 
 function duration(seconds: number | null) {
   if (!seconds) return "—"
-  const h = Math.floor(seconds / 3600)
-  const m = Math.round((seconds % 3600) / 60)
+  const totalMinutes = Math.round(seconds / 60)
+  const h = Math.floor(totalMinutes / 60)
+  const m = totalMinutes % 60
   return h ? `${h}h ${m}m` : `${m}m`
 }
 
 function pace(avgSpeedMps: number | null) {
   if (!avgSpeedMps || avgSpeedMps <= 0) return null
-  const secondsPerKm = 1000 / avgSpeedMps
-  const m = Math.floor(secondsPerKm / 60)
-  const s = Math.round(secondsPerKm % 60)
+  const total = Math.round(1000 / avgSpeedMps)
+  const m = Math.floor(total / 60)
+  const s = total % 60
   return `${m}:${String(s).padStart(2, "0")} /km`
 }
 
@@ -68,6 +69,14 @@ export default function ActivityDetail() {
         <Link className="text-sm underline" to="/">
           Back to dashboard
         </Link>
+      </main>
+    )
+  }
+  if (error) {
+    return (
+      <main className="mx-auto max-w-3xl p-6">
+        <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this activity.</p>
+        <Link className="text-sm underline" to="/">Back to dashboard</Link>
       </main>
     )
   }

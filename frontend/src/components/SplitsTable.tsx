@@ -10,16 +10,17 @@ import type { SplitRow } from "@/lib/api"
 
 function pace(avgSpeedMps: number | null) {
   if (!avgSpeedMps || avgSpeedMps <= 0) return "—"
-  const secondsPerKm = 1000 / avgSpeedMps
-  const m = Math.floor(secondsPerKm / 60)
-  const s = Math.round(secondsPerKm % 60)
+  const total = Math.round(1000 / avgSpeedMps)
+  const m = Math.floor(total / 60)
+  const s = total % 60
   return `${m}:${String(s).padStart(2, "0")}`
 }
 
 function splitTime(seconds: number | null) {
   if (!seconds) return "—"
-  const m = Math.floor(seconds / 60)
-  const s = Math.round(seconds % 60)
+  const total = Math.round(seconds)
+  const m = Math.floor(total / 60)
+  const s = total % 60
   return `${m}:${String(s).padStart(2, "0")}`
 }
 

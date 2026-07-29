@@ -143,4 +143,11 @@ describe("ActivityDetail", () => {
     renderPage()
     expect(await screen.findByText("login page")).toBeInTheDocument()
   })
+
+  it("shows a generic error message for non-401/404 errors instead of infinite skeleton", async () => {
+    vi.mocked(fetchActivityDetail).mockRejectedValueOnce(new ApiError(500, "boom"))
+    renderPage()
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument()
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
 })

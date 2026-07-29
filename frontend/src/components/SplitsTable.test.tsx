@@ -32,6 +32,13 @@ describe("SplitsTable", () => {
     expect(screen.queryByText(/Infinity|NaN/)).not.toBeInTheDocument()
   })
 
+  it("rounds pace to 7:00 instead of 6:60 when fractional seconds round up to 60", () => {
+    // 1000 / 2.3826 ≈ 419.73s → rounds to 420s → 7:00, not 6:60
+    render(<SplitsTable splits={[split({ avg_speed_mps: 2.3826 })]} />)
+    expect(screen.getByText("7:00")).toBeInTheDocument()
+    expect(screen.queryByText("6:60")).not.toBeInTheDocument()
+  })
+
   it("renders nothing when no split covers any distance", () => {
     // Indoor activities have one 0-distance lap; a one-row all-dash table
     // is noise, and raw_json still holds everything for later features.
