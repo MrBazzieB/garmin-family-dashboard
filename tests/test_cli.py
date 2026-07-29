@@ -84,3 +84,18 @@ def test_sync_days_is_parsed_off_the_sync_subcommand(monkeypatch):
         cli.main(["serve", "--days", "90"])
     with pytest.raises(SystemExit):
         cli.main(["--days", "90", "sync"])
+
+
+def test_sync_output_reports_detail_count(
+    conn, settings, monkeypatch, capsys, _linked_user
+):
+    """The CLI is the only surface a backfill operator sees. A detail backfill
+    that reports nothing looks hung for ~2,400 calls."""
+    from garmin_dashboard import cli, sync
+
+    def fake_sync_user(conn, settings, user_id, days=None, client=None):
+        return sync.SyncResult(user_id=user_id, days=2, activities=3, details=3)
+
+    monkeypatch.setattr(sync, "sync_user", fake_sync_user)
+    cli.main(["sync"])
+    assert "3 details" in capsys.readouterr().out

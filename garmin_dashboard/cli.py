@@ -37,7 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     results = sync_all(app.state.conn, settings, days=args.days)
     failures = [r for r in results if r.error]
     for result in results:
-        status = result.error or f"{result.days} days, {result.activities} activities"
+        status = result.error or (
+            f"{result.days} days, {result.activities} activities,"
+            f" {result.details} details"
+        )
         print(f"user {result.user_id}: {status}")
     return 1 if failures else 0
 

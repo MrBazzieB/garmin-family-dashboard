@@ -15,6 +15,7 @@ class SyncResult:
     user_id: int
     days: int = 0
     activities: int = 0
+    details: int = 0
     error: str | None = None
 
 
@@ -107,6 +108,13 @@ def sync_user(
     except Exception as exc:
         logger.warning(
             "activity sync failed for user %s: %s", user_id, exc, exc_info=True
+        )
+
+    try:
+        result.details = activity.sync_activity_details(conn, user_id, client)
+    except Exception as exc:
+        logger.warning(
+            "activity detail sync failed for user %s: %s", user_id, exc, exc_info=True
         )
 
     try:
