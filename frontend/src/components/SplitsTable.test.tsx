@@ -26,8 +26,19 @@ describe("SplitsTable", () => {
     expect(screen.getByText("6:45")).toBeInTheDocument()
   })
 
-  it("shows a dash for pace on a zero-distance split rather than Infinity", () => {
-    render(<SplitsTable splits={[split({ distance_m: 0, avg_speed_mps: 0 })]} />)
+  it("shows a dash for pace on a zero-distance split within a multi-split run rather than Infinity", () => {
+    // Real runs can have a paused/odd lap with distance_m:0 alongside normal laps.
+    // The table must render (because distance-bearing splits exist), and the
+    // zero-distance row must show "—" for pace — never Infinity or NaN.
+    render(
+      <SplitsTable
+        splits={[
+          split({}),
+          split({ split_index: 2, distance_m: 0, avg_speed_mps: 0 }),
+        ]}
+      />,
+    )
+    expect(screen.getByText("Splits")).toBeInTheDocument()
     expect(screen.getAllByText("—").length).toBeGreaterThan(0)
     expect(screen.queryByText(/Infinity|NaN/)).not.toBeInTheDocument()
   })
@@ -40,16 +51,16 @@ describe("SplitsTable", () => {
   })
 
   it("renders nothing when no split covers any distance", () => {
-    // Indoor activities have one 0-distance lap; a one-row all-dash table
-    // is noise, and raw_json still holds everything for later features.
-    const { container } = render(
-      <SplitsTable splits={[split({ distance_m: 0, avg_speed_mps: 0 })].slice(0, 1)} />,
+    // Real strength laps carry a recorded 0.0 speed (not null). A single split
+    // with distance_m:0 and avg_speed_mps:0 is exactly the strength-activity
+    // shape and must produce an empty DOM, not a one-row all-dash table.
+    const { container: strengthContainer } = render(
+      <SplitsTable splits={[split({ distance_m: 0, avg_speed_mps: 0 })]} />,
     )
-    expect(screen.queryByText("Split")).toBeInTheDocument() // single split WITH distance renders
-    const empty = render(
-      <SplitsTable splits={[{ ...split({}), distance_m: 0, avg_speed_mps: null }]} />,
-    )
-    expect(empty.container).toBeEmptyDOMElement()
-    expect(container).not.toBe(empty.container)
+    expect(strengthContainer).toBeEmptyDOMElement()
+
+    // A distance-bearing split must still render the table.
+    render(<SplitsTable splits={[split({})]} />)
+    expect(screen.getByText("Splits")).toBeInTheDocument()
   })
 })

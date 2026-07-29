@@ -25,11 +25,10 @@ function splitTime(seconds: number | null) {
 }
 
 export function SplitsTable({ splits }: { splits: SplitRow[] }) {
-  // Indoor activities carry one 0-distance lap; a one-row all-dash table is
-  // noise. Render only when at least one split covers distance OR has a
-  // recorded speed (strength splits with HR but no GPS still have speed=0,
-  // not null; a null speed means truly no movement data).
-  if (!splits.some((s) => (s.distance_m ?? 0) > 0) && splits.every((s) => s.avg_speed_mps == null)) return null
+  // Indoor/strength activities carry a recorded 0.0 speed (not null), so any
+  // zero-distance-only split set is suppressed — a one-row all-dash table is
+  // noise and the raw_json still holds everything for later features.
+  if (!splits.some((s) => (s.distance_m ?? 0) > 0)) return null
   const hasPower = splits.some((s) => s.avg_power != null)
   return (
     <section>
