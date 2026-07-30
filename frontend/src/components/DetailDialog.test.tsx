@@ -1,11 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { ChartSpec, Series } from "@/lib/api"
-import { isISODate } from "@/lib/dates"
-import { MetricChart } from "./MetricChart"
+import { fetchSeries } from "@/lib/api"
+import type { ChartSpec } from "@/lib/api"
 import { DetailDialog } from "./DetailDialog"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -186,49 +185,93 @@ describe("DetailDialog", () => {
   })
 })
 
-// MetricChart onDateClick navigation — tested via Bar path (activeDot clicks
-// are not reliable in jsdom; Bar onClick fires synchronously via fireEvent).
-// The selector is .recharts-bar-rectangle (the group), not its inner <rect>.
-const barSeries: Series[] = [
-  {
-    metric: "steps",
-    label: "Steps",
-    unit: "steps",
-    points: [
-      { date: "2026-07-29", value: 8000 },
-      { date: "2026-W30", value: 5000 },
-    ],
-  },
-]
+// DetailDialog chart click → navigate tests.
+// Uses chart="bar" so bar clicks fire synchronously via fireEvent (activeDot
+// clicks require hover state and are unreliable in jsdom).
+// Each test renders inside a MemoryRouter with a /day/:date probe route so we
+// can assert whether navigation actually happened.
 
-function renderChart(onDateClick: (date: string) => void) {
+function renderDialogWithRouter(spec: ChartSpec) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const { container } = render(
-    <MemoryRouter>
-      <MetricChart series={barSeries} chart="bar" onDateClick={onDateClick} />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <DetailDialog
+                open
+                title="Steps"
+                spec={spec}
+                onRangeChange={vi.fn()}
+                onClose={vi.fn()}
+              />
+            }
+          />
+          <Route path="/day/:date" element={<p>day page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
   return container
 }
 
-describe("MetricChart onDateClick", () => {
-  it("calls onDateClick with the bar's date when a bar is clicked", () => {
-    const handler = vi.fn()
-    const container = renderChart(handler)
-    // Recharts 3 renders a .recharts-bar-rectangle group per data point.
-    // Clicking the group triggers the Bar's onClick prop.
-    const barEls = container.querySelectorAll(".recharts-bar-rectangle")
+// Waits for the skeleton placeholder to disappear, meaning the chart has loaded.
+async function waitForChart() {
+  await waitFor(() => {
+    if (document.querySelector("[data-slot='skeleton']")) throw new Error("still loading")
+  })
+}
+
+describe("DetailDialog chart click → navigation guard", () => {
+  it("navigates to /day/:date when a day-granularity bar is clicked", async () => {
+    vi.mocked(fetchSeries).mockResolvedValueOnce({
+      series: [
+        {
+          metric: "steps",
+          label: "Steps",
+          unit: "steps",
+          points: [{ date: "2026-07-29", value: 8000 }],
+        },
+      ],
+    })
+    renderDialogWithRouter({ metric: "steps", range: "7d", chart: "bar" })
+    await waitForChart()
+    const barEls = document.querySelectorAll(".recharts-bar-rectangle")
     expect(barEls.length).toBeGreaterThan(0)
     fireEvent.click(barEls[0] as HTMLElement)
-    expect(handler).toHaveBeenCalledWith("2026-07-29")
+    expect(await screen.findByText("day page")).toBeInTheDocument()
   })
 
-  it("isISODate guard: navigates for a day date but not a week bucket", () => {
-    // This test MUST fail if isISODate is inverted (always-navigate).
-    // Week buckets like "2026-W30" must not trigger navigation.
-    // isISODate is the guard used in DetailDialog's onDateClick callback.
-    expect(isISODate("2026-07-29")).toBe(true)
-    expect(isISODate("2026-W30")).toBe(false)
-    // Mutation check: if isISODate guard were inverted, "2026-W30" would return
-    // true and "2026-07-29" false — both assertions above would fail.
+  it("does NOT navigate when a week-bucket bar is clicked — guard blocks it", async () => {
+    // This test MUST fail if the isISODate guard in DetailDialog's onDateClick
+    // callback is removed or inverted (navigate unconditionally).
+    vi.mocked(fetchSeries).mockResolvedValueOnce({
+      series: [
+        {
+          metric: "steps",
+          label: "Steps",
+          unit: "steps",
+          points: [
+            { date: "2026-W29", value: 9000 },
+            { date: "2026-W30", value: 5000 },
+          ],
+        },
+      ],
+    })
+    renderDialogWithRouter({
+      metric: "steps",
+      range: "30d",
+      granularity: "week",
+      chart: "bar",
+    })
+    await waitForChart()
+    const barEls = document.querySelectorAll(".recharts-bar-rectangle")
+    expect(barEls.length).toBeGreaterThan(0)
+    fireEvent.click(barEls[0] as HTMLElement)
+    // Guard blocks navigation — dialog stays, day probe page must NOT render.
+    expect(screen.queryByText("day page")).not.toBeInTheDocument()
+    expect(screen.getByText("Steps")).toBeInTheDocument()
   })
 })

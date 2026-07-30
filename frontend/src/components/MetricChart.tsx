@@ -36,6 +36,26 @@ function toRows(series: Series[]): Row[] {
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
 }
 
+function makeActiveDot(onDateClick?: (date: string) => void) {
+  return (dotProps: ActiveDotProps) => {
+    const date = (dotProps.payload as { date?: string } | undefined)?.date
+    return (
+      <circle
+        cx={dotProps.cx}
+        cy={dotProps.cy}
+        r={4}
+        strokeWidth={2}
+        stroke="var(--color-surface)"
+        fill={dotProps.fill}
+        style={{ cursor: onDateClick && date ? "pointer" : undefined }}
+        onClick={() => {
+          if (onDateClick && date) onDateClick(date)
+        }}
+      />
+    )
+  }
+}
+
 export function MetricChart({
   series,
   chart,
@@ -102,23 +122,7 @@ export function MetricChart({
               stroke={COLORS[i % COLORS.length]}
               strokeWidth={2}
               dot={false}
-              activeDot={(dotProps: ActiveDotProps) => {
-                const date = (dotProps.payload as { date?: string } | undefined)?.date
-                return (
-                  <circle
-                    cx={dotProps.cx}
-                    cy={dotProps.cy}
-                    r={4}
-                    strokeWidth={2}
-                    stroke="var(--color-surface)"
-                    fill={dotProps.fill}
-                    style={{ cursor: onDateClick && date ? "pointer" : undefined }}
-                    onClick={() => {
-                      if (onDateClick && date) onDateClick(date)
-                    }}
-                  />
-                )
-              }}
+              activeDot={makeActiveDot(onDateClick)}
             />
           ))}
         </LineChart>
@@ -135,23 +139,7 @@ export function MetricChart({
               strokeWidth={2}
               fill={COLORS[i % COLORS.length]}
               fillOpacity={0.1}
-              activeDot={(dotProps: ActiveDotProps) => {
-                const date = (dotProps.payload as { date?: string } | undefined)?.date
-                return (
-                  <circle
-                    cx={dotProps.cx}
-                    cy={dotProps.cy}
-                    r={4}
-                    strokeWidth={2}
-                    stroke="var(--color-surface)"
-                    fill={dotProps.fill}
-                    style={{ cursor: onDateClick && date ? "pointer" : undefined }}
-                    onClick={() => {
-                      if (onDateClick && date) onDateClick(date)
-                    }}
-                  />
-                )
-              }}
+              activeDot={makeActiveDot(onDateClick)}
             />
           ))}
         </AreaChart>

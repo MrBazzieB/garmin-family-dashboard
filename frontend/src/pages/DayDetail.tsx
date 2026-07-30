@@ -127,7 +127,11 @@ export default function DayDetail() {
         {aggregates.body_battery_high != null && (
           <Stat
             label="Body Battery"
-            value={`${aggregates.body_battery_low ?? "–"}–${aggregates.body_battery_high}`}
+            value={
+              aggregates.body_battery_low != null
+                ? `${aggregates.body_battery_low}–${aggregates.body_battery_high}`
+                : String(aggregates.body_battery_high)
+            }
           />
         )}
       </section>
