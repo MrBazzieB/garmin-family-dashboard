@@ -87,3 +87,12 @@ def test_test_connection_uses_stored_key_when_omitted(client, conn, monkeypatch)
     client.post("/api/coach/settings/test", json={
         "provider": "anthropic", "api_url": "https://a", "model": "m"})
     assert seen["key"] == "sk-stored"
+
+
+def test_test_connection_does_not_save(client, conn, monkeypatch):
+    uid = _login(client, conn)
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: llm.LLMReply(text="OK", stop="end"))
+    client.post("/api/coach/settings/test", json={
+        "provider": "anthropic", "api_url": "https://a", "model": "m",
+        "api_key": "sk-test"})
+    assert coach.stored_coach_settings(conn, uid) is None
