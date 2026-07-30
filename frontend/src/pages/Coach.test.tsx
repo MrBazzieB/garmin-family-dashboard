@@ -77,12 +77,60 @@ describe("Coach", () => {
 
   it("sends a message and renders the reply", async () => {
     vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null })
+    // After the send succeeds the query is invalidated; simulate the refetch returning
+    // the full updated history so the reply comes from the server, not extra state.
+    vi.mocked(fetchCoachChat)
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+        ],
+      })
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+          { role: "user", content: "ping", created_at: "2026-07-31T10:01:00Z" },
+          { role: "assistant", content: "pong", created_at: "2026-07-31T10:01:01Z" },
+        ],
+      })
     renderPage()
     await screen.findByText("q") // wait for history to load
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "ping")
     await userEvent.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.getByText("pong")).toBeInTheDocument())
     expect(vi.mocked(sendCoachChat).mock.calls[0][0]).toBe("ping")
+  })
+
+  it("does not duplicate bubbles after history refetch", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null })
+    // The refetched history contains the same messages that were briefly in extra;
+    // each message must appear exactly once — no duplicates.
+    vi.mocked(fetchCoachChat)
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+        ],
+      })
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+          { role: "user", content: "ping", created_at: "2026-07-31T10:01:00Z" },
+          { role: "assistant", content: "pong", created_at: "2026-07-31T10:01:01Z" },
+        ],
+      })
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "ping")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    // Wait for the reply to appear, then confirm nothing is duplicated.
+    await waitFor(() => expect(screen.getByText("pong")).toBeInTheDocument())
+    expect(screen.getAllByText("ping")).toHaveLength(1)
+    expect(screen.getAllByText("pong")).toHaveLength(1)
+    expect(screen.getAllByText("q")).toHaveLength(1)
+    expect(screen.getAllByText("a")).toHaveLength(1)
   })
 
   it("shows proposal notice when a goal was proposed", async () => {

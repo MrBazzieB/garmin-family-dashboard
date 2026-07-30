@@ -32,7 +32,8 @@ export default function Coach() {
       setDraft("")
     },
     onSuccess: (r) => {
-      setExtra((prev) => [...prev, { role: "assistant", content: r.reply }])
+      setExtra([])
+      queryClient.invalidateQueries({ queryKey: ["coachChat"] })
       if (r.proposed_goal_id != null) {
         setProposed(true)
         queryClient.invalidateQueries({ queryKey: ["goals"] })
