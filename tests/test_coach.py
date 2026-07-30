@@ -59,3 +59,54 @@ def test_settings_are_per_user(conn, settings):
     a, b = _user(conn, "a"), _user(conn, "b")
     coach.save_coach_settings(conn, a, "anthropic", "https://a", "m", "sk-a")
     assert coach.load_coach_config(conn, b, settings) is None
+
+
+from datetime import datetime, timedelta
+
+
+def _day(offset: int) -> str:
+    return (datetime.now().astimezone().date() - timedelta(days=offset)).isoformat()
+
+
+def test_snapshot_empty_user_says_no_data(conn, settings):
+    uid = _user(conn)
+    text = coach.build_snapshot(conn, uid)
+    assert "no data" in text.lower()
+
+
+def test_snapshot_includes_latest_metrics_and_goals(conn, settings):
+    uid = _user(conn)
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps, resting_hr,"
+        " body_battery_current) VALUES (?, ?, 12345, 51, 68)",
+        (uid, _day(0)),
+    )
+    conn.execute(
+        "INSERT INTO sleep (user_id, date, total_seconds) VALUES (?, ?, 27000)",
+        (uid, _day(0)),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type,"
+        " name, duration_seconds, distance_m, avg_hr)"
+        " VALUES (?, 'a1', ?, 'running', 'Morning Run', 1800, 5000, 150)",
+        (uid, _day(1)),
+    )
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period)"
+        " VALUES (?, 'steps', 70000, 'at_least', 'week')",
+        (uid,),
+    )
+    text = coach.build_snapshot(conn, uid)
+    assert "12345" in text or "12,345" in text
+    assert "Morning Run" in text
+    assert "steps" in text
+    assert "7.5" in text  # sleep hours
+
+
+def test_snapshot_is_scoped_to_the_user(conn, settings):
+    a, b = _user(conn, "a"), _user(conn, "b")
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 99999)",
+        (b, _day(0)),
+    )
+    assert "99999" not in coach.build_snapshot(conn, a)
