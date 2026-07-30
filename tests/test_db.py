@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 4
+    assert first == second == 5
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -256,3 +256,37 @@ def test_migration_creates_intraday_tables(tmp_path):
     ]
     assert {"user_id", "date", "series", "point_count", "raw_json"} <= set(day_cols)
     assert {"user_id", "date", "series", "offset_seconds", "value"} <= set(point_cols)
+
+
+def test_migration_005_creates_goals_table(tmp_path):
+    """Goals carry source/state from day one so M12's coach-proposed goals
+    don't need a retrofit, and archived_at so DELETE preserves history."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(goals)")}
+    assert {
+        "id",
+        "user_id",
+        "metric",
+        "target",
+        "comparison",
+        "period",
+        "start_date",
+        "end_date",
+        "source",
+        "state",
+        "created_at",
+        "archived_at",
+    } <= cols
+    # CHECK constraints hold the state machine's vocabulary at the schema level.
+    conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h')")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO goals (user_id, metric, target, comparison, period)"
+            " VALUES (1, 'steps', 10000, 'roughly', 'week')"
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO goals (user_id, metric, target, comparison, period, state)"
+            " VALUES (1, 'steps', 10000, 'at_least', 'week', 'done')"
+        )
