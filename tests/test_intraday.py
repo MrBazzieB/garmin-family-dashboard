@@ -87,6 +87,17 @@ def test_execute_scopes_to_user(conn):
     assert series.points == []
 
 
+def test_execute_scopes_to_user_aggregate_path(conn):
+    # Forces the aggregate branch (720 points > TARGET_POINTS=180) and confirms
+    # that user_a cannot see user_b's data even when the downsampling path is taken.
+    user_a = auth.create_user(conn, "a", "pw123456")
+    user_b = auth.create_user(conn, "b", "pw123456")
+    _seed(conn, user_b, points=[(i * 120, 99.0) for i in range(720)])
+    spec = intraday.IntradaySpec(date="2026-07-29", series=["heart_rate"])
+    [series] = intraday.execute(conn, user_a, spec)
+    assert series.points == []
+
+
 def test_spec_has_no_user_id_field():
     # Scoping is injected by execute() from the session. A user_id field on the
     # spec would let a caller (or, in M13, a model) pick whose data to read.
