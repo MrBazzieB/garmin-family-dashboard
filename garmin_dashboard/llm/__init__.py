@@ -53,6 +53,28 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=120)
 
 
+def post_json(url: str, headers: dict, payload: dict) -> dict:
+    last_error: Exception | None = None
+    for attempt in range(2):
+        try:
+            with _client() as client:
+                response = client.post(url, headers=headers, json=payload)
+        except httpx.HTTPError as exc:
+            last_error = exc
+            continue
+        if response.status_code >= 500:
+            last_error = LLMError(
+                f"{response.status_code}: {response.text[:200]}", retryable=True
+            )
+            continue
+        if response.status_code >= 400:
+            raise LLMError(f"{response.status_code}: {response.text[:200]}")
+        return response.json()
+    if isinstance(last_error, LLMError):
+        raise last_error
+    raise LLMError(f"connection failed: {last_error}", retryable=True) from last_error
+
+
 def chat(
     config: LLMConfig,
     system: str,

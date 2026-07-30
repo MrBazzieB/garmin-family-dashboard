@@ -209,3 +209,127 @@ def test_openai_length_stop(monkeypatch):
     )
     reply = llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
     assert reply.stop == "length"
+
+
+def _anthropic_config():
+    return llm.LLMConfig(
+        provider="anthropic",
+        api_url="https://api.test",
+        model="claude-opus-5",
+        api_key="sk-test",
+    )
+
+
+def test_anthropic_plain_text_roundtrip(monkeypatch):
+    import json
+
+    captured = {}
+
+    def handler(request):
+        captured["url"] = str(request.url)
+        captured["key"] = request.headers.get("x-api-key")
+        captured["version"] = request.headers.get("anthropic-version")
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "hello"}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    _mock(monkeypatch, handler)
+    reply = llm.chat(_anthropic_config(), "sys", [{"role": "user", "content": "hi"}])
+    assert reply.text == "hello"
+    assert reply.stop == "end"
+    assert captured["url"] == "https://api.test/v1/messages"
+    assert captured["key"] == "sk-test"
+    assert captured["version"] == "2023-06-01"
+    assert captured["body"]["system"] == "sys"
+    for banned in ("temperature", "top_p", "top_k"):
+        assert banned not in captured["body"]
+
+
+def test_anthropic_tool_use_roundtrip(monkeypatch):
+    import json
+
+    calls = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        if len(calls) == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "content": [
+                        {"type": "text", "text": "checking"},
+                        {
+                            "type": "tool_use",
+                            "id": "tu1",
+                            "name": "get_metric_series",
+                            "input": {"metric": "steps"},
+                        },
+                    ],
+                    "stop_reason": "tool_use",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "done"}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    _mock(monkeypatch, handler)
+    tools = [
+        llm.ToolSpec("get_metric_series", "d", {"type": "object", "properties": {}})
+    ]
+    config = _anthropic_config()
+    reply = llm.chat(config, "sys", [{"role": "user", "content": "hi"}], tools)
+    assert reply.stop == "tool_use"
+    assert reply.tool_calls[0].arguments == {"metric": "steps"}
+    assert calls[0]["tools"][0]["input_schema"] == {"type": "object", "properties": {}}
+
+    messages = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "checking", "tool_calls": reply.tool_calls},
+        {"role": "tool", "tool_call_id": "tu1", "content": '{"points": []}'},
+    ]
+    reply2 = llm.chat(config, "sys", messages, tools)
+    assert reply2.text == "done"
+    sent = calls[1]["messages"]
+    # assistant turn echoes text + tool_use blocks; tool results ride a user turn
+    assert sent[1]["role"] == "assistant"
+    assert {b["type"] for b in sent[1]["content"]} == {"text", "tool_use"}
+    assert sent[2]["role"] == "user"
+    assert sent[2]["content"][0] == {
+        "type": "tool_result",
+        "tool_use_id": "tu1",
+        "content": '{"points": []}',
+    }
+
+
+def test_anthropic_refusal_stop(monkeypatch):
+    _mock(
+        monkeypatch,
+        lambda r: httpx.Response(200, json={"content": [], "stop_reason": "refusal"}),
+    )
+    reply = llm.chat(_anthropic_config(), "s", [{"role": "user", "content": "x"}])
+    assert reply.stop == "refusal"
+
+
+def test_anthropic_max_tokens_stop(monkeypatch):
+    _mock(
+        monkeypatch,
+        lambda r: httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "tr"}],
+                "stop_reason": "max_tokens",
+            },
+        ),
+    )
+    reply = llm.chat(_anthropic_config(), "s", [{"role": "user", "content": "x"}])
+    assert reply.stop == "length"

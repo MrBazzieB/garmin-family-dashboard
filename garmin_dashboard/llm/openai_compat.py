@@ -4,8 +4,6 @@ provider choices."""
 
 import json
 
-import httpx
-
 from garmin_dashboard import llm
 
 
@@ -94,7 +92,7 @@ def chat(
     if config.api_key:
         headers["Authorization"] = f"Bearer {config.api_key}"
     url = config.api_url.rstrip("/") + "/chat/completions"
-    data = _request(url, headers, payload)
+    data = llm.post_json(url, headers, payload)
     message = data["choices"][0]["message"]
     finish = data["choices"][0].get("finish_reason", "stop")
     tool_calls = _parse_tool_calls(message.get("tool_calls") or [])
@@ -103,27 +101,3 @@ def chat(
         tool_calls=tool_calls,
         stop="tool_use" if tool_calls else _STOP.get(finish, "end"),
     )
-
-
-def _request(url: str, headers: dict, payload: dict) -> dict:
-    last_error: Exception | None = None
-    for attempt in range(2):
-        try:
-            with llm._client() as client:
-                response = client.post(url, headers=headers, json=payload)
-        except httpx.HTTPError as exc:
-            last_error = exc
-            continue
-        if response.status_code >= 500:
-            last_error = llm.LLMError(
-                f"{response.status_code}: {response.text[:200]}", retryable=True
-            )
-            continue
-        if response.status_code >= 400:
-            raise llm.LLMError(f"{response.status_code}: {response.text[:200]}")
-        return response.json()
-    if isinstance(last_error, llm.LLMError):
-        raise last_error
-    raise llm.LLMError(
-        f"connection failed: {last_error}", retryable=True
-    ) from last_error
