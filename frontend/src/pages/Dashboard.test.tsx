@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { fetchGear, fetchSummary, type User } from "@/lib/api"
+import { fetchCoachSettings, fetchGear, fetchSummary, type User } from "@/lib/api"
 import Dashboard from "./Dashboard"
 
 const fetchSeries = vi.fn(async () => ({
@@ -20,6 +20,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchGear: vi.fn(async () => ({ gear: [] })),
     fetchGoals: vi.fn(async () => ({ goals: [] })),
     fetchCatalog: vi.fn(async () => ({ metrics: [] })),
+    fetchCoachSettings: vi.fn(async () => ({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })),
   }
 })
 
@@ -191,5 +197,36 @@ describe("Dashboard wiring — performance tiles", () => {
       expect(screen.getByText("2:00:52")).toBeInTheDocument()
       expect(screen.getByText("48.5")).toBeInTheDocument()
     })
+  })
+})
+
+describe("Dashboard nav links", () => {
+  it("Settings link is always present", async () => {
+    renderDashboard("/")
+    expect(await screen.findByRole("link", { name: /settings/i })).toBeInTheDocument()
+  })
+
+  it("Coach link is present when coach is configured", async () => {
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      provider: "anthropic",
+      api_url: "https://api.anthropic.com",
+      model: "claude-opus-5",
+      configured: true,
+    })
+    renderDashboard("/")
+    expect(await screen.findByRole("link", { name: /coach/i })).toBeInTheDocument()
+  })
+
+  it("Coach link is absent when coach is unconfigured", async () => {
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })
+    renderDashboard("/")
+    // Wait for the Settings link to appear (coach query settled), then verify no Coach link.
+    await screen.findByRole("link", { name: /settings/i })
+    expect(screen.queryByRole("link", { name: /coach/i })).not.toBeInTheDocument()
   })
 })

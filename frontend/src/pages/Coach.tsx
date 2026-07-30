@@ -1,0 +1,124 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { Link } from "react-router"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  clearCoachChat,
+  fetchCoachChat,
+  fetchCoachSettings,
+  sendCoachChat,
+} from "@/lib/api"
+
+type Bubble = { role: string; content: string }
+
+export default function Coach() {
+  const queryClient = useQueryClient()
+  const settings = useQuery({ queryKey: ["coachSettings"], queryFn: fetchCoachSettings })
+  const history = useQuery({
+    queryKey: ["coachChat"],
+    queryFn: fetchCoachChat,
+    enabled: settings.data?.configured === true,
+  })
+  const [draft, setDraft] = useState("")
+  // Bubbles appended this session on top of the persisted history.
+  const [extra, setExtra] = useState<Bubble[]>([])
+  const [proposed, setProposed] = useState(false)
+
+  const send = useMutation({
+    mutationFn: sendCoachChat,
+    onMutate: (message) => {
+      setExtra((prev) => [...prev, { role: "user", content: message }])
+      setDraft("")
+    },
+    onSuccess: (r) => {
+      setExtra((prev) => [...prev, { role: "assistant", content: r.reply }])
+      if (r.proposed_goal_id != null) {
+        setProposed(true)
+        queryClient.invalidateQueries({ queryKey: ["goals"] })
+      }
+    },
+    onError: (e) => {
+      const message = e instanceof Error ? e.message : "request failed"
+      setExtra((prev) => [...prev, { role: "error", content: `coach offline: ${message}` }])
+    },
+  })
+
+  const clear = useMutation({
+    mutationFn: clearCoachChat,
+    onSuccess: () => {
+      setExtra([])
+      setProposed(false)
+      queryClient.invalidateQueries({ queryKey: ["coachChat"] })
+    },
+  })
+
+  if (settings.data && !settings.data.configured) {
+    return (
+      <div className="mx-auto max-w-2xl p-6">
+        <p>
+          The coach isn't configured yet.{" "}
+          <Link to="/settings" className="underline">Configure it in Settings</Link>.
+        </p>
+      </div>
+    )
+  }
+
+  const bubbles: Bubble[] = [
+    ...(history.data?.messages ?? []).map((m) => ({ role: m.role, content: m.content })),
+    ...extra,
+  ]
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-2xl flex-col p-6">
+      <header className="mb-4 flex items-center justify-between">
+        <h1 className="text-lg font-bold">AI Coach</h1>
+        <div className="flex gap-2">
+          <Button variant="ghost" size="sm" onClick={() => clear.mutate()}>
+            Clear chat
+          </Button>
+          <Link to="/" className="text-sm underline">Dashboard</Link>
+        </div>
+      </header>
+      <div className="flex-1 space-y-3">
+        {bubbles.map((b, i) => (
+          <div
+            key={i}
+            className={
+              b.role === "user"
+                ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
+                : b.role === "error"
+                  ? "mr-12 rounded-lg border border-red-500/40 p-3 text-sm"
+                  : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3 text-sm whitespace-pre-wrap"
+            }
+          >
+            {b.content}
+          </div>
+        ))}
+        {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
+        {proposed && (
+          <p className="text-sm">
+            The coach proposed a goal —{" "}
+            <Link to="/" className="underline">review it on your dashboard</Link>.
+          </p>
+        )}
+      </div>
+      <form
+        className="mt-4 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (draft.trim() && !send.isPending) send.mutate(draft.trim())
+        }}
+      >
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Ask your coach…"
+        />
+        <Button type="submit" disabled={send.isPending || !draft.trim()}>
+          Send
+        </Button>
+      </form>
+    </div>
+  )
+}

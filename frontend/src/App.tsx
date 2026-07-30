@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 import ActivityDetail from "@/pages/ActivityDetail"
+import Coach from "@/pages/Coach"
 import DayDetail from "@/pages/DayDetail"
 import Dashboard from "@/pages/Dashboard"
 import Login from "@/pages/Login"
@@ -34,6 +35,7 @@ export default function App() {
             <Route path="/activity/:id" element={<ActivityDetail />} />
             <Route path="/day/:date" element={<DayDetail />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/coach" element={<Coach />} />
             <Route path="/" element={<Gate />} />
           </Routes>
         </BrowserRouter>
