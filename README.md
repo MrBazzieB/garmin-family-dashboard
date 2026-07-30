@@ -76,7 +76,7 @@ Each user enters their provider, endpoint, API key (if applicable), and model na
 in Settings. Click **Test connection** to verify the endpoint before saving.
 
 For instance-wide seed defaults, add these optional keys to `config.yaml`:
-- `llm_provider` — provider type (`anthropic`, `openai`, or `local`)
+- `llm_provider` — provider type (`anthropic`, `openai_compatible`, or `local`)
 - `llm_api_url` — endpoint URL
 - `llm_model` — model name or identifier
 - `llm_api_key` — API key (if applicable)
