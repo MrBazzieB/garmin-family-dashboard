@@ -127,30 +127,29 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
     ).fetchone()
 
     if latest is None:
-        lines.append("No synced data yet (no data).")
-        return "\n".join(lines)
-
-    lines.append(f"Latest daily summary ({latest['date']}):")
-    lines.append(f"- steps: {_fmt(latest['steps'])}")
-    lines.append(f"- resting HR: {_fmt(latest['resting_hr'], ' bpm')}")
-    lines.append(f"- body battery: {_fmt(latest['body_battery_current'], '%')}")
-    if sleep_row and sleep_row["total_seconds"]:
-        hours = round(sleep_row["total_seconds"] / 3600, 1)
-        lines.append(f"- last sleep ({sleep_row['date']}): {hours} h")
+        lines.append("Latest daily summary: no data")
     else:
-        lines.append("- sleep: no data")
-    if perf:
-        lines.append(
-            f"- training readiness: {_fmt(perf['readiness_score'])}"
-            f" ({perf['readiness_level'] or 'n/a'})"
-        )
-        lines.append(
-            f"- HRV last night: {_fmt(perf['hrv_last_night_avg'], ' ms')}"
-            f" ({perf['hrv_status'] or 'n/a'})"
-        )
-        lines.append(f"- endurance score: {_fmt(perf['endurance_score'])}")
-    if vo2:
-        lines.append(f"- VO2 max: {vo2['value']} (measured {vo2['measured_on']})")
+        lines.append(f"Latest daily summary ({latest['date']}):")
+        lines.append(f"- steps: {_fmt(latest['steps'])}")
+        lines.append(f"- resting HR: {_fmt(latest['resting_hr'], ' bpm')}")
+        lines.append(f"- body battery: {_fmt(latest['body_battery_current'], '%')}")
+        if sleep_row and sleep_row["total_seconds"]:
+            hours = round(sleep_row["total_seconds"] / 3600, 1)
+            lines.append(f"- last sleep ({sleep_row['date']}): {hours} h")
+        else:
+            lines.append("- sleep: no data")
+        if perf:
+            lines.append(
+                f"- training readiness: {_fmt(perf['readiness_score'])}"
+                f" ({perf['readiness_level'] or 'n/a'})"
+            )
+            lines.append(
+                f"- HRV last night: {_fmt(perf['hrv_last_night_avg'], ' ms')}"
+                f" ({perf['hrv_status'] or 'n/a'})"
+            )
+            lines.append(f"- endurance score: {_fmt(perf['endurance_score'])}")
+        if vo2:
+            lines.append(f"- VO2 max: {vo2['value']} (measured {vo2['measured_on']})")
 
     week = conn.execute(
         "SELECT AVG(steps) AS steps, COUNT(*) AS days FROM daily_summary"

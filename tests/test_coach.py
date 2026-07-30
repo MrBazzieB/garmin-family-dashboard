@@ -110,3 +110,56 @@ def test_snapshot_is_scoped_to_the_user(conn, settings):
         (b, _day(0)),
     )
     assert "99999" not in coach.build_snapshot(conn, a)
+
+
+def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings):
+    """A user with activities + goals but no daily_summary rows must see that
+    data in the snapshot — the early-return bug would hide it."""
+    uid = _user(conn, "partial")
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type,"
+        " name, duration_seconds, distance_m, avg_hr)"
+        " VALUES (?, 'b1', ?, 'cycling', 'Evening Ride', 3600, 30000, 140)",
+        (uid, _day(1)),
+    )
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period)"
+        " VALUES (?, 'steps', 50000, 'at_least', 'week')",
+        (uid,),
+    )
+    text = coach.build_snapshot(conn, uid)
+    assert "no data" in text.lower()  # daily_summary absent
+    assert "Evening Ride" in text
+    assert "steps" in text
+
+
+def test_snapshot_proposed_goals_separated_from_active(conn, settings):
+    """Active goals appear under 'Active goals'; proposed ones appear only
+    under 'Pending coach proposals' and NOT in the active section."""
+    uid = _user(conn, "pg")
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 8000)",
+        (uid, _day(0)),
+    )
+    # Active goal (default state='active')
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period)"
+        " VALUES (?, 'steps', 60000, 'at_least', 'week')",
+        (uid,),
+    )
+    # Proposed goal from coach
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period,"
+        " source, state) VALUES (?, 'resting_hr', 55, 'at_most', 'week',"
+        " 'coach', 'proposed')",
+        (uid,),
+    )
+    text = coach.build_snapshot(conn, uid)
+    # Active section lists the active goal
+    assert "steps" in text
+    # Pending section lists the proposed goal
+    assert "Pending coach proposals" in text
+    assert "resting_hr" in text
+    # The proposed goal must NOT appear in the Active goals section
+    active_section = text.split("Pending coach proposals")[0]
+    assert "resting_hr" not in active_section
