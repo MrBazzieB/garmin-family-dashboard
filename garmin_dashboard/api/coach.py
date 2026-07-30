@@ -1,10 +1,10 @@
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from garmin_dashboard import auth, coach, llm
+from garmin_dashboard import auth, chart_spec, coach, llm
 
 router = APIRouter(prefix="/api/coach", tags=["coach"])
 
@@ -93,3 +93,106 @@ def test_connection(
     except llm.LLMError as exc:
         return TestResult(ok=False, error=str(exc))
     return TestResult(ok=True)
+
+
+class ChatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str
+
+
+class ChatOut(BaseModel):
+    reply: str
+    proposed_goal_id: int | None
+
+
+class ChatHistoryItem(BaseModel):
+    role: str
+    content: str
+    created_at: str
+
+
+class ChatHistory(BaseModel):
+    messages: list[ChatHistoryItem]
+
+
+class ExplainOut(BaseModel):
+    explanation: str
+
+
+def _require_config(request: Request, user_id: int) -> llm.LLMConfig:
+    config = coach.load_coach_config(
+        request.app.state.conn, user_id, request.app.state.settings
+    )
+    if config is None:
+        raise HTTPException(status_code=503, detail="coach not configured")
+    return config
+
+
+@router.post("/chat", response_model=ChatOut)
+def chat(
+    payload: ChatIn,
+    request: Request,
+    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+) -> ChatOut:
+    conn = request.app.state.conn
+    user_id = int(user["id"])
+    config = _require_config(request, user_id)
+    rows = conn.execute(
+        "SELECT role, content FROM chat_messages WHERE user_id = ?"
+        " ORDER BY id DESC LIMIT 20",
+        (user_id,),
+    ).fetchall()
+    history = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+    try:
+        result = coach.run_chat(conn, user_id, config, history, payload.message)
+    except llm.LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    conn.execute(
+        "INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'user', ?)",
+        (user_id, payload.message),
+    )
+    conn.execute(
+        "INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'assistant', ?)",
+        (user_id, result.reply),
+    )
+    return ChatOut(reply=result.reply, proposed_goal_id=result.proposed_goal_id)
+
+
+@router.get("/chat", response_model=ChatHistory)
+def chat_history(
+    request: Request, user: Annotated[sqlite3.Row, Depends(auth.current_user)]
+) -> ChatHistory:
+    rows = request.app.state.conn.execute(
+        "SELECT role, content, created_at FROM chat_messages WHERE user_id = ?"
+        " ORDER BY id DESC LIMIT 50",
+        (int(user["id"]),),
+    ).fetchall()
+    return ChatHistory(
+        messages=[ChatHistoryItem(**dict(r)) for r in reversed(rows)]
+    )
+
+
+@router.delete("/chat")
+def clear_chat(
+    request: Request, user: Annotated[sqlite3.Row, Depends(auth.current_user)]
+) -> dict[str, bool]:
+    request.app.state.conn.execute(
+        "DELETE FROM chat_messages WHERE user_id = ?", (int(user["id"]),)
+    )
+    return {"ok": True}
+
+
+@router.post("/explain", response_model=ExplainOut)
+def explain(
+    spec: chart_spec.ChartSpec,
+    request: Request,
+    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+) -> ExplainOut:
+    user_id = int(user["id"])
+    config = _require_config(request, user_id)
+    try:
+        text = coach.run_explain(request.app.state.conn, user_id, config, spec)
+    except llm.LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return ExplainOut(explanation=text)
