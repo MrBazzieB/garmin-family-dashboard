@@ -18,6 +18,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchSummary: vi.fn(async () => ({ date: "2026-07-25", steps: 1000 })),
     fetchActivities: vi.fn(async () => ({ activities: [] })),
     fetchGear: vi.fn(async () => ({ gear: [] })),
+    fetchGoals: vi.fn(async () => ({ goals: [] })),
+    fetchCatalog: vi.fn(async () => ({ metrics: [] })),
   }
 })
 

@@ -6,6 +6,7 @@ import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
 import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
 import { GearCard } from "@/components/GearCard"
+import { GoalsCard } from "@/components/GoalsCard"
 import { RacePredictions } from "@/components/RacePredictions"
 import { StatTile } from "@/components/StatTile"
 import { Vo2MaxTile } from "@/components/Vo2MaxTile"
@@ -185,12 +186,11 @@ export default function Dashboard({ user }: { user: User }) {
           ))}
         </div>
 
-        {(summary.data?.race_predictions || (gear.data?.gear?.length ?? 0) > 0) ? (
-          <div className="grid gap-3 lg:grid-cols-2">
-            <RacePredictions predictions={summary.data?.race_predictions ?? null} />
-            <GearCard gear={gear.data?.gear ?? []} />
-          </div>
-        ) : null}
+        <div className="grid gap-3 lg:grid-cols-2">
+          <GoalsCard />
+          <RacePredictions predictions={summary.data?.race_predictions ?? null} />
+          <GearCard gear={gear.data?.gear ?? []} />
+        </div>
 
         <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
           <h2 className="mb-2 text-xs font-semibold">Recent activities</h2>
