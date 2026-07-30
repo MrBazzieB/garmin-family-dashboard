@@ -103,6 +103,8 @@ describe("Coach", () => {
     await waitFor(() =>
       expect(screen.getByText(/coach offline: connection failed/i)).toBeInTheDocument(),
     )
+    // The optimistic user bubble (onMutate append) must still be visible alongside the error.
+    expect(screen.getByText("hello")).toBeInTheDocument()
   })
 
   it("points to settings when unconfigured", async () => {

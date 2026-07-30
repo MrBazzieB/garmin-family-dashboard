@@ -74,7 +74,7 @@ export default function Coach() {
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-lg font-bold">AI Coach</h1>
         <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => clear.mutate()}>
+          <Button variant="ghost" size="sm" disabled={send.isPending} onClick={() => clear.mutate()}>
             Clear chat
           </Button>
           <Link to="/" className="text-sm underline">Dashboard</Link>

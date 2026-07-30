@@ -229,4 +229,12 @@ describe("Dashboard nav links", () => {
     await screen.findByRole("link", { name: /settings/i })
     expect(screen.queryByRole("link", { name: /coach/i })).not.toBeInTheDocument()
   })
+
+  it("Coach link is absent and Settings link is present when fetchCoachSettings rejects", async () => {
+    vi.mocked(fetchCoachSettings).mockRejectedValue(new Error("network error"))
+    renderDashboard("/")
+    // Settings link must always appear even when the coach query errors.
+    await screen.findByRole("link", { name: /settings/i })
+    expect(screen.queryByRole("link", { name: /coach/i })).not.toBeInTheDocument()
+  })
 })
