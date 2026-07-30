@@ -100,7 +100,9 @@ export default function ActivityDetail() {
         </Link>
         <h1 className="text-xl font-semibold">{activity.name ?? activity.activity_type}</h1>
         <p className="text-sm text-[var(--color-ink-muted)]">
-          {activity.date}
+          <Link className="underline" to={`/day/${activity.date}`}>
+            {activity.date}
+          </Link>
           {activity.activity_type ? ` · ${activity.activity_type.replaceAll("_", " ")}` : ""}
         </p>
         {weather && <WeatherLine weather={weather} />}

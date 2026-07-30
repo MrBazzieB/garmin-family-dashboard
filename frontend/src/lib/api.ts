@@ -177,3 +177,48 @@ export type ActivityDetail = {
 
 export const fetchActivityDetail = (id: string) =>
   apiGet<ActivityDetail>(`/api/activities/${encodeURIComponent(id)}`)
+
+export type IntradayPoint = { offset_seconds: number; value: number | null }
+
+export type IntradaySeries = {
+  series: string
+  label: string
+  unit: string
+  points: IntradayPoint[]
+}
+
+export type DayAggregates = {
+  steps: number | null
+  resting_hr: number | null
+  avg_stress: number | null
+  body_battery_high: number | null
+  body_battery_low: number | null
+  sleep_hours: number | null
+  sleep_score: number | null
+  readiness_score: number | null
+}
+
+export type DayActivity = {
+  activity_id: string
+  name: string | null
+  activity_type: string | null
+  start_time_local: string | null
+  duration_seconds: number | null
+}
+
+export type DayResponse = {
+  date: string
+  retention_days: number
+  aged_out: boolean
+  has_intraday: boolean
+  series: IntradaySeries[]
+  aggregates: DayAggregates
+  activities: DayActivity[]
+}
+
+export const fetchDay = (date: string) =>
+  apiPost<DayResponse>("/api/intraday/day", { date })
+export const fetchIntradayAvailable = (start: string, end: string) =>
+  apiGet<{ dates: string[] }>(
+    `/api/intraday/available?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+  )

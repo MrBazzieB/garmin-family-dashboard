@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import type { ActiveDotProps, BarRectangleItem } from "recharts"
 import type { Series } from "@/lib/api"
 
 const COLORS = [
@@ -39,10 +40,12 @@ export function MetricChart({
   series,
   chart,
   height = 240,
+  onDateClick,
 }: {
   series: Series[]
   chart: "line" | "bar" | "area" | "stacked_bar"
   height?: number
+  onDateClick?: (date: string) => void
 }) {
   const rows = toRows(series)
   if (rows.length === 0) {
@@ -99,7 +102,23 @@ export function MetricChart({
               stroke={COLORS[i % COLORS.length]}
               strokeWidth={2}
               dot={false}
-              activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--color-surface)" }}
+              activeDot={(dotProps: ActiveDotProps) => {
+                const date = (dotProps.payload as { date?: string } | undefined)?.date
+                return (
+                  <circle
+                    cx={dotProps.cx}
+                    cy={dotProps.cy}
+                    r={4}
+                    strokeWidth={2}
+                    stroke="var(--color-surface)"
+                    fill={dotProps.fill}
+                    style={{ cursor: onDateClick && date ? "pointer" : undefined }}
+                    onClick={() => {
+                      if (onDateClick && date) onDateClick(date)
+                    }}
+                  />
+                )
+              }}
             />
           ))}
         </LineChart>
@@ -116,6 +135,23 @@ export function MetricChart({
               strokeWidth={2}
               fill={COLORS[i % COLORS.length]}
               fillOpacity={0.1}
+              activeDot={(dotProps: ActiveDotProps) => {
+                const date = (dotProps.payload as { date?: string } | undefined)?.date
+                return (
+                  <circle
+                    cx={dotProps.cx}
+                    cy={dotProps.cy}
+                    r={4}
+                    strokeWidth={2}
+                    stroke="var(--color-surface)"
+                    fill={dotProps.fill}
+                    style={{ cursor: onDateClick && date ? "pointer" : undefined }}
+                    onClick={() => {
+                      if (onDateClick && date) onDateClick(date)
+                    }}
+                  />
+                )
+              }}
             />
           ))}
         </AreaChart>
@@ -131,6 +167,11 @@ export function MetricChart({
               fill={COLORS[i % COLORS.length]}
               maxBarSize={24}
               radius={[4, 4, 0, 0]}
+              cursor={onDateClick ? "pointer" : undefined}
+              onClick={(barData: BarRectangleItem) => {
+                const date = (barData?.payload as { date?: string } | undefined)?.date
+                if (onDateClick && date) onDateClick(date)
+              }}
             />
           ))}
         </BarChart>

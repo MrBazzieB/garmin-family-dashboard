@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import type { DateRange } from "react-day-picker"
+import { useNavigate } from "react-router"
 import { DataTable } from "@/components/DataTable"
 import { MetricChart } from "@/components/MetricChart"
 import { Button } from "@/components/ui/button"
@@ -10,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetchSeries, type ChartSpec } from "@/lib/api"
-import { fromISODate, toISODate } from "@/lib/dates"
+import { fromISODate, isISODate, toISODate } from "@/lib/dates"
 
 export const PRESETS = ["7d", "30d", "90d", "1y"] as const
 // Pinned to en-US so the rendered label ("Jul 7 – Jul 9") is stable across
@@ -36,6 +37,7 @@ export function DetailDialog({
   onRangeChange: (patch: RangePatch) => void
   onClose: () => void
 }) {
+  const navigate = useNavigate()
   const [pickerOpen, setPickerOpen] = useState(false)
   // pendingRange holds the in-progress calendar selection while the picker
   // is open. It is transient UI state only — the committed range always lives
@@ -129,7 +131,14 @@ export function DetailDialog({
             {isLoading ? (
               <Skeleton className="h-[320px] w-full" />
             ) : (
-              <MetricChart series={data?.series ?? []} chart={spec.chart ?? "line"} height={320} />
+              <MetricChart
+                series={data?.series ?? []}
+                chart={spec.chart ?? "line"}
+                height={320}
+                onDateClick={(date) => {
+                  if (isISODate(date)) navigate(`/day/${date}`)
+                }}
+              />
             )}
           </TabsContent>
           <TabsContent value="table">
