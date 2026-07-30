@@ -58,6 +58,34 @@ Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
 directory. It holds `garmin.db`, `tokens/`, `config.yaml`, and `session_secret`
 — back up that one directory and you have backed up everything.
 
+## AI Coach configuration
+
+The AI Coach is optional; the dashboard is fully functional without it. Each user
+configures their own provider under **Settings** in the web UI; no configuration
+file entries are required.
+
+The coach integrates with three types of AI endpoints:
+
+| Provider | Endpoint | Authentication |
+|---|---|---|
+| **Anthropic** | `https://api.anthropic.com` | Anthropic API key; model e.g. `claude-opus-5` |
+| **OpenAI-compatible** | `https://api.openai.com/v1` (or any compatible endpoint—OpenRouter, etc.) | Provider's API key; model name from that provider |
+| **Local** | `http://localhost:8081/v1` (llama.cpp) or `http://localhost:11434/v1` (Ollama); from Docker use `http://host.docker.internal:8081/v1` or `http://host.docker.internal:11434/v1` | No key needed |
+
+Each user enters their provider, endpoint, API key (if applicable), and model name
+in Settings. Click **Test connection** to verify the endpoint before saving.
+
+For instance-wide seed defaults, add these optional keys to `config.yaml`:
+- `llm_provider` — provider type (`anthropic`, `openai_compatible`, or `local`)
+- `llm_api_url` — endpoint URL
+- `llm_model` — model name or identifier
+- `llm_api_key` — API key (if applicable)
+
+A user's saved settings always override instance defaults. Chart data and chat
+messages are sent to whichever provider you configure. API keys are stored in
+`garmin.db` on your machine. The coach can read your synced data; its only write
+is a goal proposal you must accept.
+
 ## Local development
 
 Backend:

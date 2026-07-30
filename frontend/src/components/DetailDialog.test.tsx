@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { fetchSeries } from "@/lib/api"
+import { fetchSeries, fetchCoachSettings, explainChart } from "@/lib/api"
 import type { ChartSpec } from "@/lib/api"
 import { DetailDialog } from "./DetailDialog"
 
@@ -24,6 +24,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
         },
       ],
     })),
+    fetchCoachSettings: vi.fn(async () => ({
+      configured: false,
+      provider: null,
+      api_url: null,
+      model: null,
+    })),
+    explainChart: vi.fn(),
   }
 })
 
@@ -182,6 +189,57 @@ describe("DetailDialog", () => {
     const { onClose } = renderDialog()
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it("hides Explain when coach is not configured", async () => {
+    // configured:false → no button. Coach settings gate keeps the button hidden
+    // so users without a coach config don't see a button that would fail.
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      configured: false,
+      provider: null,
+      api_url: null,
+      model: null,
+    })
+    renderDialog()
+    // Wait for the dialog to finish loading (series fetched)
+    await screen.findByRole("button", { name: "7d" })
+    expect(screen.queryByRole("button", { name: /explain/i })).not.toBeInTheDocument()
+  })
+
+  it("explains the current chart on demand", async () => {
+    // Click → explainChart called with the dialog's spec; explanation text appears.
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      configured: true,
+      provider: "anthropic",
+      api_url: null,
+      model: "claude-3-haiku-20240307",
+    })
+    vi.mocked(explainChart).mockResolvedValue({
+      explanation: "Your steps trend looks healthy.",
+    })
+    const spec: ChartSpec = { metric: "steps", range: "30d" }
+    renderDialog({ spec })
+    const explainBtn = await screen.findByRole("button", { name: /^explain$/i })
+    await userEvent.click(explainBtn)
+    expect(explainChart).toHaveBeenCalledWith(spec)
+    expect(await screen.findByText("Your steps trend looks healthy.")).toBeInTheDocument()
+  })
+
+  it("shows an honest error when explain fails", async () => {
+    // On rejection the dialog shows "Couldn't explain: <message>" rather than
+    // silently hiding the failure — the user must know the explanation isn't available.
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      configured: true,
+      provider: "anthropic",
+      api_url: null,
+      model: "claude-3-haiku-20240307",
+    })
+    vi.mocked(explainChart).mockRejectedValue(new Error("LLM unavailable"))
+    renderDialog()
+    const explainBtn = await screen.findByRole("button", { name: /^explain$/i })
+    await userEvent.click(explainBtn)
+    expect(await screen.findByText(/couldn't explain:/i)).toBeInTheDocument()
+    expect(await screen.findByText(/LLM unavailable/i)).toBeInTheDocument()
   })
 })
 

@@ -1,0 +1,169 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  ApiError,
+  clearCoachChat,
+  fetchCoachChat,
+  fetchCoachSettings,
+  sendCoachChat,
+} from "@/lib/api"
+import Coach from "@/pages/Coach"
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>()
+  return {
+    ...actual,
+    fetchCoachSettings: vi.fn(async () => ({
+      provider: "anthropic",
+      api_url: "https://api.anthropic.com",
+      model: "claude-opus-5",
+      configured: true,
+    })),
+    fetchCoachChat: vi.fn(async () => ({
+      messages: [
+        { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+        { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+      ],
+    })),
+    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null })),
+    clearCoachChat: vi.fn(async () => ({ ok: true })),
+  }
+})
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <Coach />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.mocked(fetchCoachSettings).mockResolvedValue({
+    provider: "anthropic",
+    api_url: "https://api.anthropic.com",
+    model: "claude-opus-5",
+    configured: true,
+  })
+  vi.mocked(fetchCoachChat).mockResolvedValue({
+    messages: [
+      { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+      { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+    ],
+  })
+  vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null })
+  vi.mocked(clearCoachChat).mockResolvedValue({ ok: true })
+})
+
+afterEach(() => vi.clearAllMocks())
+
+describe("Coach", () => {
+  it("renders history oldest first", async () => {
+    renderPage()
+    // Both bubbles must be visible with user message before assistant reply.
+    // compareDocumentPosition DOCUMENT_POSITION_FOLLOWING (4) means a follows q.
+    const q = await screen.findByText("q")
+    const a = await screen.findByText("a")
+    expect(q).toBeInTheDocument()
+    expect(a).toBeInTheDocument()
+    expect(q.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("sends a message and renders the reply", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null })
+    // After the send succeeds the query is invalidated; simulate the refetch returning
+    // the full updated history so the reply comes from the server, not extra state.
+    vi.mocked(fetchCoachChat)
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+        ],
+      })
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+          { role: "user", content: "ping", created_at: "2026-07-31T10:01:00Z" },
+          { role: "assistant", content: "pong", created_at: "2026-07-31T10:01:01Z" },
+        ],
+      })
+    renderPage()
+    await screen.findByText("q") // wait for history to load
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "ping")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByText("pong")).toBeInTheDocument())
+    expect(vi.mocked(sendCoachChat).mock.calls[0][0]).toBe("ping")
+  })
+
+  it("does not duplicate bubbles after history refetch", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null })
+    // The refetched history contains the same messages that were briefly in extra;
+    // each message must appear exactly once — no duplicates.
+    vi.mocked(fetchCoachChat)
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+        ],
+      })
+      .mockResolvedValueOnce({
+        messages: [
+          { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+          { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+          { role: "user", content: "ping", created_at: "2026-07-31T10:01:00Z" },
+          { role: "assistant", content: "pong", created_at: "2026-07-31T10:01:01Z" },
+        ],
+      })
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "ping")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    // Wait for the reply to appear, then confirm nothing is duplicated.
+    await waitFor(() => expect(screen.getByText("pong")).toBeInTheDocument())
+    expect(screen.getAllByText("ping")).toHaveLength(1)
+    expect(screen.getAllByText("pong")).toHaveLength(1)
+    expect(screen.getAllByText("q")).toHaveLength(1)
+    expect(screen.getAllByText("a")).toHaveLength(1)
+  })
+
+  it("shows proposal notice when a goal was proposed", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 7 })
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "suggest something")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByText(/proposed a goal/i)).toBeInTheDocument())
+  })
+
+  it("renders coach offline on error", async () => {
+    vi.mocked(sendCoachChat).mockRejectedValue(new ApiError(502, "connection failed"))
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "hello")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() =>
+      expect(screen.getByText(/coach offline: connection failed/i)).toBeInTheDocument(),
+    )
+    // The optimistic user bubble (onMutate append) must still be visible alongside the error.
+    expect(screen.getByText("hello")).toBeInTheDocument()
+  })
+
+  it("points to settings when unconfigured", async () => {
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })
+    renderPage()
+    const link = await screen.findByRole("link", { name: /configure it in settings/i })
+    expect(link).toHaveAttribute("href", "/settings")
+  })
+})

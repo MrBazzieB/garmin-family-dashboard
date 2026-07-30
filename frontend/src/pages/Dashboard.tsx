@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { useSearchParams } from "react-router"
+import { Link, useSearchParams } from "react-router"
 import { ActivityList } from "@/components/ActivityList"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
@@ -13,6 +13,7 @@ import { Vo2MaxTile } from "@/components/Vo2MaxTile"
 import { Button } from "@/components/ui/button"
 import {
   fetchActivities,
+  fetchCoachSettings,
   fetchGear,
   fetchSummary,
   logout,
@@ -108,6 +109,7 @@ export default function Dashboard({ user }: { user: User }) {
   const summary = useQuery({ queryKey: ["summary"], queryFn: fetchSummary })
   const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities(10) })
   const gear = useQuery({ queryKey: ["gear"], queryFn: fetchGear })
+  const coachSettings = useQuery({ queryKey: ["coachSettings"], queryFn: fetchCoachSettings })
 
   async function doSync() {
     setSyncing(true)
@@ -124,6 +126,10 @@ export default function Dashboard({ user }: { user: User }) {
       <header className="flex items-center justify-between border-b border-[var(--color-hairline)] bg-[var(--color-surface)] px-6 py-3">
         <h1 className="text-sm font-bold">{user.display_name ?? user.username}</h1>
         <div className="flex items-center gap-2">
+          {coachSettings.data?.configured && (
+            <Link to="/coach"><Button variant="ghost" size="sm">Coach</Button></Link>
+          )}
+          <Link to="/settings"><Button variant="ghost" size="sm">Settings</Button></Link>
           <Button variant="ghost" size="sm" onClick={toggle}>
             {theme === "light" ? "Dark" : "Light"}
           </Button>
