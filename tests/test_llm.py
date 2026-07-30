@@ -145,6 +145,36 @@ def test_openai_malformed_tool_arguments_become_none(monkeypatch):
     assert reply.tool_calls[0].arguments is None
 
 
+def test_openai_null_tool_arguments_become_none(monkeypatch):
+    # Regression: json.loads(None) raises TypeError, not ValueError.
+    # Ensures "arguments": null from a model never crashes the adapter.
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "c1",
+                                    "type": "function",
+                                    "function": {"name": "t", "arguments": None},
+                                }
+                            ],
+                        },
+                        "finish_reason": "tool_calls",
+                    }
+                ]
+            },
+        )
+
+    _mock(monkeypatch, handler)
+    reply = llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+    assert reply.tool_calls[0].arguments is None
+
+
 def test_openai_4xx_raises_nonretryable(monkeypatch):
     _mock(monkeypatch, lambda r: httpx.Response(401, json={"error": "bad key"}))
     with pytest.raises(llm.LLMError) as exc:

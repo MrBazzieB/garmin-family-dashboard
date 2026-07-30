@@ -51,9 +51,9 @@ def _parse_tool_calls(raw: list[dict]) -> list[llm.ToolCall]:
             arguments = json.loads(fn.get("arguments", ""))
             if not isinstance(arguments, dict):
                 arguments = None
-        except ValueError:
-            # Small local models emit malformed JSON; a tool failure fed back
-            # to the model, never a crash.
+        except ValueError, TypeError:
+            # Small local models emit malformed JSON or null arguments; a tool
+            # failure fed back to the model, never a crash.
             arguments = None
         calls.append(
             llm.ToolCall(
