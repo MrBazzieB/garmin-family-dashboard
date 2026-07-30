@@ -37,6 +37,18 @@ export function apiPost<T>(path: string, body?: unknown): Promise<T> {
   })
 }
 
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export function apiDelete<T>(path: string): Promise<T> {
+  return request<T>(path, { method: "DELETE" })
+}
+
 export type User = {
   id: number
   username: string
@@ -223,3 +235,42 @@ export const fetchIntradayAvailable = (start: string, end: string) =>
   apiGet<{ dates: string[] }>(
     `/api/intraday/available?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
   )
+
+export type GoalComparison = "at_least" | "at_most"
+export type GoalPeriod = "day" | "week" | "month" | "custom"
+
+export type GoalPayload = {
+  metric: string
+  target: number
+  comparison: GoalComparison
+  period: GoalPeriod
+  start_date?: string
+  end_date?: string
+}
+
+export type Goal = {
+  id: number
+  metric: string
+  label: string
+  unit: string
+  target: number
+  comparison: GoalComparison
+  period: GoalPeriod
+  start_date: string | null
+  end_date: string | null
+  source: "user" | "coach"
+  state: "proposed" | "active"
+  created_at: string
+  window_start: string | null
+  window_end: string | null
+  current_value: number | null
+  progress_pct: number | null
+  achieved: boolean
+}
+
+export const fetchGoals = () => apiGet<{ goals: Goal[] }>("/api/goals")
+export const createGoal = (payload: GoalPayload) => apiPost<Goal>("/api/goals", payload)
+export const updateGoal = (id: number, patch: Partial<GoalPayload> & { state?: "active" }) =>
+  apiPatch<Goal>(`/api/goals/${id}`, patch)
+export const archiveGoal = (id: number) => apiDelete<{ ok: boolean }>(`/api/goals/${id}`)
+export const fetchCatalog = () => apiGet<{ metrics: MetricInfo[] }>("/api/metrics/catalog")
