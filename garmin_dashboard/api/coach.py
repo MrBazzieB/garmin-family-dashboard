@@ -31,9 +31,13 @@ def _settings_out(config: llm.LLMConfig | None) -> CoachSettingsOut:
     # The key is write-only over HTTP: this model has no api_key field at all,
     # so no serialization path can ever leak it.
     if config is None:
-        return CoachSettingsOut(provider=None, api_url=None, model=None, configured=False)
+        return CoachSettingsOut(
+            provider=None, api_url=None, model=None, configured=False
+        )
     return CoachSettingsOut(
-        provider=config.provider, api_url=config.api_url, model=config.model,
+        provider=config.provider,
+        api_url=config.api_url,
+        model=config.model,
         configured=True,
     )
 
@@ -80,8 +84,10 @@ def test_connection(
         stored = coach.stored_coach_settings(request.app.state.conn, int(user["id"]))
         api_key = (stored or {}).get("api_key")
     config = llm.LLMConfig(
-        provider=payload.provider, api_url=payload.api_url,
-        model=payload.model, api_key=api_key or None,
+        provider=payload.provider,
+        api_url=payload.api_url,
+        model=payload.model,
+        api_key=api_key or None,
     )
     try:
         llm.chat(
@@ -168,9 +174,7 @@ def chat_history(
         " ORDER BY id DESC LIMIT 50",
         (int(user["id"]),),
     ).fetchall()
-    return ChatHistory(
-        messages=[ChatHistoryItem(**dict(r)) for r in reversed(rows)]
-    )
+    return ChatHistory(messages=[ChatHistoryItem(**dict(r)) for r in reversed(rows)])
 
 
 @router.delete("/chat")

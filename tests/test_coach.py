@@ -186,24 +186,26 @@ def test_get_metric_series_returns_scoped_points(conn):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 222)",
         (b, _day(1)),
     )
-    out = coach.dispatch_tool(_ctx(conn, a), _call("get_metric_series",
-                                                   {"metric": "steps", "range": "7d"}))
+    out = coach.dispatch_tool(
+        _ctx(conn, a), _call("get_metric_series", {"metric": "steps", "range": "7d"})
+    )
     assert "111" in out and "222" not in out
 
 
 def test_unknown_metric_returns_catalogue_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(_ctx(conn, uid),
-                              _call("get_metric_series", {"metric": "nope"}))
+    out = coach.dispatch_tool(
+        _ctx(conn, uid), _call("get_metric_series", {"metric": "nope"})
+    )
     assert out.startswith("Error:")
     assert "steps" in out  # catalogue listing helps the model retry
 
 
 def test_malformed_arguments_return_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(_ctx(conn, uid),
-                              llm.ToolCall(id="x", name="get_metric_series",
-                                           arguments=None))
+    out = coach.dispatch_tool(
+        _ctx(conn, uid), llm.ToolCall(id="x", name="get_metric_series", arguments=None)
+    )
     assert out.startswith("Error:")
 
 
@@ -220,9 +222,11 @@ def test_get_summary_stats(conn):
             "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, ?)",
             (uid, _day(i + 1), steps),
         )
-    out = coach.dispatch_tool(_ctx(conn, uid),
-                              _call("get_summary_stats", {"metric": "steps"}))
+    out = coach.dispatch_tool(
+        _ctx(conn, uid), _call("get_summary_stats", {"metric": "steps"})
+    )
     import json as j
+
     stats = j.loads(out)
     assert stats["min"] == 1000 and stats["max"] == 3000 and stats["count"] == 3
 
@@ -235,17 +239,28 @@ def test_list_activities_caps_limit(conn):
             (uid, f"a{i}", _day(0)),
         )
     import json as j
-    out = j.loads(coach.dispatch_tool(_ctx(conn, uid),
-                                      _call("list_activities", {"limit": 999})))
+
+    out = j.loads(
+        coach.dispatch_tool(_ctx(conn, uid), _call("list_activities", {"limit": 999}))
+    )
     assert len(out["activities"]) == 50
 
 
 def test_propose_goal_writes_coach_proposed_only(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    out = coach.dispatch_tool(ctx, _call("propose_goal", {
-        "metric": "steps", "target": 70000, "comparison": "at_least",
-        "period": "week"}))
+    out = coach.dispatch_tool(
+        ctx,
+        _call(
+            "propose_goal",
+            {
+                "metric": "steps",
+                "target": 70000,
+                "comparison": "at_least",
+                "period": "week",
+            },
+        ),
+    )
     row = conn.execute("SELECT * FROM goals WHERE user_id = ?", (uid,)).fetchone()
     assert (row["source"], row["state"]) == ("coach", "proposed")
     assert ctx.proposed_goal_id == row["id"]
@@ -255,8 +270,12 @@ def test_propose_goal_writes_coach_proposed_only(conn):
 def test_propose_goal_invalid_writes_nothing(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    out = coach.dispatch_tool(ctx, _call("propose_goal", {
-        "metric": "nope", "target": 1, "comparison": "at_least"}))
+    out = coach.dispatch_tool(
+        ctx,
+        _call(
+            "propose_goal", {"metric": "nope", "target": 1, "comparison": "at_least"}
+        ),
+    )
     assert out.startswith("Error:")
     assert conn.execute("SELECT COUNT(*) c FROM goals").fetchone()["c"] == 0
     assert ctx.proposed_goal_id is None
@@ -273,6 +292,7 @@ def test_list_activities_scoped_to_user(conn):
         (b, "act-b1", _day(1), "B Evening Ride"),
     )
     import json as j
+
     out = j.loads(coach.dispatch_tool(_ctx(conn, a), _call("list_activities", {})))
     ids = [r["activity_id"] for r in out["activities"]]
     names = [r["name"] for r in out["activities"]]
@@ -282,8 +302,10 @@ def test_list_activities_scoped_to_user(conn):
 
 def test_get_intraday_day_unknown_series_is_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(_ctx(conn, uid), _call("get_intraday_day", {
-        "date": _day(0), "series": ["nope"]}))
+    out = coach.dispatch_tool(
+        _ctx(conn, uid),
+        _call("get_intraday_day", {"date": _day(0), "series": ["nope"]}),
+    )
     assert out.startswith("Error:")
 
 
@@ -319,8 +341,13 @@ def test_run_chat_tool_roundtrip_and_proposed_goal(conn, monkeypatch):
         if calls["n"] == 1:
             return llm.LLMReply(
                 text="",
-                tool_calls=[llm.ToolCall("t1", "propose_goal", {
-                    "metric": "steps", "target": 70000, "comparison": "at_least"})],
+                tool_calls=[
+                    llm.ToolCall(
+                        "t1",
+                        "propose_goal",
+                        {"metric": "steps", "target": 70000, "comparison": "at_least"},
+                    )
+                ],
                 stop="tool_use",
             )
         # second turn sees the tool result
@@ -343,7 +370,8 @@ def test_run_chat_loop_is_bounded(conn, monkeypatch):
         calls["n"] += 1
         if tools is not None:
             return llm.LLMReply(
-                text="", stop="tool_use",
+                text="",
+                stop="tool_use",
                 tool_calls=[llm.ToolCall("t", "list_activities", {})],
             )
         return llm.LLMReply(text="forced answer", stop="end")
@@ -392,6 +420,7 @@ def test_run_chat_propagates_total_failure(conn, monkeypatch):
 
     monkeypatch.setattr(llm, "chat", fake_chat)
     import pytest
+
     with pytest.raises(llm.LLMError):
         coach.run_chat(conn, uid, _config(), [], "hi")
 
@@ -428,7 +457,11 @@ def test_coach_modules_cannot_reach_garmin():
                 if node.level and node.level > 0:
                     # Resolve relative import: drop (level-1) trailing parts of pkg
                     parts = pkg.split(".") if pkg else []
-                    parts = parts[: len(parts) - (node.level - 1)] if node.level > 1 else parts
+                    parts = (
+                        parts[: len(parts) - (node.level - 1)]
+                        if node.level > 1
+                        else parts
+                    )
                     base = ".".join(parts)
                     abs_module = f"{base}.{node.module}" if node.module else base
                     found.add(abs_module)
@@ -439,8 +472,9 @@ def test_coach_modules_cannot_reach_garmin():
         return found
 
     seen = set()
-    frontier = [m for m in sys.modules if any(
-        m == r or m.startswith(r + ".") for r in roots)]
+    frontier = [
+        m for m in sys.modules if any(m == r or m.startswith(r + ".") for r in roots)
+    ]
     while frontier:
         name = frontier.pop()
         if name in seen or name not in sys.modules:
@@ -482,8 +516,10 @@ def test_run_explain_sends_series_no_tools(conn, monkeypatch):
 
     monkeypatch.setattr(llm, "chat", fake_chat)
     from garmin_dashboard import chart_spec
-    out = coach.run_explain(conn, uid, _config(),
-                            chart_spec.ChartSpec(metric="steps", range="7d"))
+
+    out = coach.run_explain(
+        conn, uid, _config(), chart_spec.ChartSpec(metric="steps", range="7d")
+    )
     assert out == "an explanation"
     assert seen["tools"] is None
     assert "5555" in seen["user"]

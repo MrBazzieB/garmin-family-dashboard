@@ -369,8 +369,12 @@ def _tool_get_intraday_day(ctx: ToolContext, args: dict) -> str:
         ]
         out.append({"series": s.series, "unit": s.unit, "points": points})
     if all(not s["points"] for s in out):
-        return json.dumps({"note": "no intraday data for that date"
-                           " (only about the last week is retained)"})
+        return json.dumps(
+            {
+                "note": "no intraday data for that date"
+                " (only about the last week is retained)"
+            }
+        )
     return json.dumps({"series": out})
 
 
@@ -463,7 +467,10 @@ def _tool_loop(
                 {"role": "tool", "tool_call_id": call.id, "content": result}
             )
     messages.append(
-        {"role": "user", "content": "Tool budget exhausted — answer now with what you have."}
+        {
+            "role": "user",
+            "content": "Tool budget exhausted — answer now with what you have.",
+        }
     )
     return llm.chat(config, system, messages)
 
@@ -478,7 +485,9 @@ def run_explain(
     lines = [f"Chart: {spec.metric}, range {spec.range}, {spec.granularity} buckets."]
     for series in series_list:
         points = ", ".join(
-            f"{p.date}={round(p.value, 2)}" for p in series.points if p.value is not None
+            f"{p.date}={round(p.value, 2)}"
+            for p in series.points
+            if p.value is not None
         )
         lines.append(f"{series.label} ({series.unit}): {points or 'no data'}")
     reply = llm.chat(
