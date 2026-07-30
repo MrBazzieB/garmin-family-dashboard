@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from garmin_dashboard.config import load_settings
+from garmin_dashboard.config import Settings, load_settings
 
 
 def test_defaults_when_no_config_file(tmp_path, monkeypatch):
@@ -39,3 +39,19 @@ def test_intraday_retention_defaults_to_seven_days(tmp_path, monkeypatch):
     monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path / "data"))
     settings = load_settings(config_path=tmp_path / "missing.yaml")
     assert settings.intraday_retention_days == 7
+
+
+def test_llm_seed_fields_default_none():
+    s = Settings()
+    assert s.llm_provider is None
+    assert s.llm_api_url is None
+    assert s.llm_model is None
+    assert s.llm_api_key is None
+
+
+def test_llm_seed_fields_load_from_yaml(tmp_path):
+    p = tmp_path / "config.yaml"
+    p.write_text("llm_provider: local\nllm_api_url: http://localhost:8081/v1\n")
+    s = load_settings(p)
+    assert s.llm_provider == "local"
+    assert s.llm_api_url == "http://localhost:8081/v1"

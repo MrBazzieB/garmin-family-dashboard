@@ -13,6 +13,12 @@ class Settings(BaseModel):
     intraday_retention_days: int = 7
     allow_registration: bool = True
 
+    # Instance-wide LLM seed defaults; a user's saved coach settings win.
+    llm_provider: str | None = None
+    llm_api_url: str | None = None
+    llm_model: str | None = None
+    llm_api_key: str | None = None
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "garmin.db"

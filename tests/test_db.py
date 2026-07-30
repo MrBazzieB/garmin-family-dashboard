@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 5
+    assert first == second == 6
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -290,3 +290,10 @@ def test_migration_005_creates_goals_table(tmp_path):
             "INSERT INTO goals (user_id, metric, target, comparison, period, state)"
             " VALUES (1, 'steps', 10000, 'at_least', 'week', 'done')"
         )
+
+
+def test_migration_006_creates_chat_messages(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(chat_messages)")}
+    assert cols == {"id", "user_id", "role", "content", "created_at"}
