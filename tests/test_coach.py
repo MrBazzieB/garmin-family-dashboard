@@ -418,14 +418,24 @@ def test_coach_modules_cannot_reach_garmin():
         import pathlib
 
         module = sys.modules[module_name]
+        pkg = getattr(module, "__package__", "") or ""
         tree = ast.parse(pathlib.Path(module.__file__).read_text())
         found = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 found.update(a.name for a in node.names)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                found.add(node.module)
-                found.update(f"{node.module}.{a.name}" for a in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level and node.level > 0:
+                    # Resolve relative import: drop (level-1) trailing parts of pkg
+                    parts = pkg.split(".") if pkg else []
+                    parts = parts[: len(parts) - (node.level - 1)] if node.level > 1 else parts
+                    base = ".".join(parts)
+                    abs_module = f"{base}.{node.module}" if node.module else base
+                    found.add(abs_module)
+                    found.update(f"{abs_module}.{a.name}" for a in node.names)
+                elif node.module:
+                    found.add(node.module)
+                    found.update(f"{node.module}.{a.name}" for a in node.names)
         return found
 
     seen = set()
@@ -445,6 +455,16 @@ def test_coach_modules_cannot_reach_garmin():
             ), f"{name} imports {imported}"
             if imported.startswith("garmin_dashboard"):
                 frontier.append(imported)
+
+    # Ensure the traversal actually visited each concrete root module
+    concrete_roots = {
+        "garmin_dashboard.coach",
+        "garmin_dashboard.api.coach",
+        "garmin_dashboard.llm.anthropic",
+        "garmin_dashboard.llm.openai_compat",
+    }
+    for mod in concrete_roots:
+        assert mod in seen, f"traversal never visited {mod}"
 
 
 def test_run_explain_sends_series_no_tools(conn, monkeypatch):
