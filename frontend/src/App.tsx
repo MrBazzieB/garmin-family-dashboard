@@ -4,6 +4,7 @@ import ActivityDetail from "@/pages/ActivityDetail"
 import DayDetail from "@/pages/DayDetail"
 import Dashboard from "@/pages/Dashboard"
 import Login from "@/pages/Login"
+import Settings from "@/pages/Settings"
 import Setup from "@/pages/Setup"
 import { fetchMe, fetchSetupStatus } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/setup" element={<Setup />} />
             <Route path="/activity/:id" element={<ActivityDetail />} />
             <Route path="/day/:date" element={<DayDetail />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="/" element={<Gate />} />
           </Routes>
         </BrowserRouter>

@@ -1,0 +1,104 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  fetchCoachSettings,
+  saveCoachSettings,
+  testCoachConnection,
+} from "@/lib/api"
+import Settings from "@/pages/Settings"
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>()
+  return {
+    ...actual,
+    fetchCoachSettings: vi.fn(async () => ({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })),
+    saveCoachSettings: vi.fn(async () => ({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })),
+    testCoachConnection: vi.fn(async () => ({ ok: true, error: null })),
+  }
+})
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <Settings />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.mocked(fetchCoachSettings).mockResolvedValue({
+    provider: null,
+    api_url: null,
+    model: null,
+    configured: false,
+  })
+})
+
+afterEach(() => vi.clearAllMocks())
+
+describe("Settings", () => {
+  it("prefills url and model when provider changes", async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/provider/i)
+    await userEvent.selectOptions(select, "anthropic")
+    expect(screen.getByLabelText(/api url/i)).toHaveValue("https://api.anthropic.com")
+    expect(screen.getByLabelText(/model/i)).toHaveValue("claude-opus-5")
+  })
+
+  it("shows the real error from test connection", async () => {
+    vi.mocked(testCoachConnection).mockResolvedValue({
+      ok: false,
+      error: "401: bad key",
+    })
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
+    await userEvent.click(screen.getByRole("button", { name: /test connection/i }))
+    expect(await screen.findByText(/401: bad key/)).toBeInTheDocument()
+  })
+
+  it("shows key placeholder unchanged when configured", async () => {
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      provider: "anthropic",
+      api_url: "https://a",
+      model: "m",
+      configured: true,
+    })
+    renderPage()
+    await waitFor(() =>
+      expect(screen.getByLabelText(/api key/i)).toHaveAttribute(
+        "placeholder",
+        expect.stringMatching(/unchanged/i),
+      ),
+    )
+  })
+
+  it("saves settings", async () => {
+    vi.mocked(saveCoachSettings).mockResolvedValue({
+      provider: "local",
+      api_url: "http://x",
+      model: "m",
+      configured: true,
+    })
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
+    await userEvent.click(screen.getByRole("button", { name: /save/i }))
+    await waitFor(() => expect(saveCoachSettings).toHaveBeenCalled())
+    expect(vi.mocked(saveCoachSettings).mock.calls[0][0].provider).toBe("local")
+  })
+})

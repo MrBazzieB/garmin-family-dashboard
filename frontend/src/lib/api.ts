@@ -45,6 +45,14 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
   })
 }
 
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
 export function apiDelete<T>(path: string): Promise<T> {
   return request<T>(path, { method: "DELETE" })
 }
@@ -274,3 +282,30 @@ export const updateGoal = (id: number, patch: Partial<GoalPayload> & { state?: "
   apiPatch<Goal>(`/api/goals/${id}`, patch)
 export const archiveGoal = (id: number) => apiDelete<{ ok: boolean }>(`/api/goals/${id}`)
 export const fetchCatalog = () => apiGet<{ metrics: MetricInfo[] }>("/api/metrics/catalog")
+
+export type CoachSettings = {
+  provider: "anthropic" | "openai_compatible" | "local" | null
+  api_url: string | null
+  model: string | null
+  configured: boolean
+}
+export const fetchCoachSettings = () => apiGet<CoachSettings>("/api/coach/settings")
+export const saveCoachSettings = (body: {
+  provider: string
+  api_url: string
+  model: string
+  api_key?: string
+}) => apiPut<CoachSettings>("/api/coach/settings", body)
+export const testCoachConnection = (body: {
+  provider: string
+  api_url: string
+  model: string
+  api_key?: string
+}) => apiPost<{ ok: boolean; error: string | null }>("/api/coach/settings/test", body)
+export type ChatMessage = { role: string; content: string; created_at: string }
+export const fetchCoachChat = () => apiGet<{ messages: ChatMessage[] }>("/api/coach/chat")
+export const sendCoachChat = (message: string) =>
+  apiPost<{ reply: string; proposed_goal_id: number | null }>("/api/coach/chat", { message })
+export const clearCoachChat = () => apiDelete<{ ok: boolean }>("/api/coach/chat")
+export const explainChart = (spec: ChartSpec) =>
+  apiPost<{ explanation: string }>("/api/coach/explain", spec)
