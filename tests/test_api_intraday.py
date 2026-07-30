@@ -149,3 +149,18 @@ def test_available_rejects_bad_dates(client, conn):
     _register(client, conn, "a")
     response = client.get("/api/intraday/available?start=nope&end=2026-07-30")
     assert response.status_code == 422
+
+
+def test_retention_cutoff_boundary(client, conn):
+    """With retention_days=7, today-6 is exactly at the cutoff (aged_out: false)
+    and today-7 is one day past it (aged_out: true). No intraday data is seeded
+    so the boundary is a pure statement about the retention window."""
+    _register(client, conn, "a")
+    # Exactly at the cutoff: oldest day still inside the window.
+    at_cutoff = _iso_today(-(7 - 1))
+    resp = client.post("/api/intraday/day", json={"date": at_cutoff}).json()
+    assert resp["aged_out"] is False, f"expected aged_out=false at cutoff {at_cutoff}"
+    # One day older: outside the window.
+    past_cutoff = _iso_today(-7)
+    resp = client.post("/api/intraday/day", json={"date": past_cutoff}).json()
+    assert resp["aged_out"] is True, f"expected aged_out=true past cutoff {past_cutoff}"

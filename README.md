@@ -50,6 +50,7 @@ Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
 | `sync_hour` | `7` | Local hour (0–23) for the automatic daily sync |
 | `backfill_days` | `365` | Days of history pulled when an account is first linked |
 | `allow_registration` | `true` | Whether new accounts can be created |
+| `intraday_retention_days` | `7` | Days of minute-level intraday detail (heart rate, stress, Body Battery, SpO2, respiration) kept; older days are pruned after each sync — daily aggregates are unaffected |
 
 `GARMIN_DATA_DIR` (default `./data`, `/data` in the container) sets the data
 directory. It holds `garmin.db`, `tokens/`, `config.yaml`, and `session_secret`

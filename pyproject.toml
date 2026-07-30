@@ -28,7 +28,7 @@ build-backend = "hatchling.build"
 [tool.ruff]
 # Plan/spec documents are historical records; ruff 0.16 started formatting
 # Python code blocks inside markdown, which would rewrite committed history.
-exclude = ["docs/superpowers"]
+extend-exclude = ["docs/superpowers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

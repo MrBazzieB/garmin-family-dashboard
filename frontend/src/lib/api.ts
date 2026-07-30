@@ -218,6 +218,7 @@ export type DayResponse = {
 
 export const fetchDay = (date: string) =>
   apiPost<DayResponse>("/api/intraday/day", { date })
+// No UI consumer yet — the /day/:date calendar picker planned for a later milestone will use this.
 export const fetchIntradayAvailable = (start: string, end: string) =>
   apiGet<{ dates: string[] }>(
     `/api/intraday/available?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,

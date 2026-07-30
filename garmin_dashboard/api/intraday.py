@@ -1,12 +1,12 @@
 import sqlite3
 from datetime import date as date_type
-from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from garmin_dashboard import auth, intraday
+from garmin_dashboard.sync.intraday import retention_cutoff
 
 router = APIRouter(prefix="/api/intraday", tags=["intraday"])
 
@@ -57,8 +57,7 @@ def day(
     series = intraday.execute(conn, user_id, spec)
     has_intraday = any(s.points for s in series)
 
-    today = datetime.now().astimezone().date()
-    cutoff = (today - timedelta(days=retention_days - 1)).isoformat()
+    cutoff = retention_cutoff(retention_days)
     # Aged-out is a statement about the retention window, not about the data:
     # a recent day with nothing synced is "no data", which the page renders
     # differently from "minute-level detail is only kept for N days".
