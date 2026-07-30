@@ -311,6 +311,46 @@ def test_anthropic_tool_use_roundtrip(monkeypatch):
     }
 
 
+def test_anthropic_consecutive_tool_results_merged_into_one_user_message(monkeypatch):
+    """Two consecutive tool messages must become one user message with two
+    tool_result blocks — Anthropic rejects multiple user turns in a row."""
+    import json
+
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "ok"}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    _mock(monkeypatch, handler)
+    tool_calls = [
+        llm.ToolCall(id="tu1", name="get_metric_series", arguments={"metric": "steps"}),
+        llm.ToolCall(id="tu2", name="get_metric_series", arguments={"metric": "sleep"}),
+    ]
+    messages = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "checking", "tool_calls": tool_calls},
+        {"role": "tool", "tool_call_id": "tu1", "content": '{"points": [1]}'},
+        {"role": "tool", "tool_call_id": "tu2", "content": '{"points": [2]}'},
+    ]
+    llm.chat(_anthropic_config(), "sys", messages)
+    sent = captured["body"]["messages"]
+    # assistant block at index 1, then exactly ONE user message with both results
+    assert sent[1]["role"] == "assistant"
+    assert sent[2]["role"] == "user"
+    assert len(sent) == 3  # user, assistant, one merged user — no extra user turn
+    result_blocks = sent[2]["content"]
+    assert len(result_blocks) == 2
+    assert [b["tool_use_id"] for b in result_blocks] == ["tu1", "tu2"]
+    assert all(b["type"] == "tool_result" for b in result_blocks)
+
+
 def test_anthropic_refusal_stop(monkeypatch):
     _mock(
         monkeypatch,
