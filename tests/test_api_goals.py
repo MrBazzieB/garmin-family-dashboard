@@ -182,6 +182,48 @@ def test_state_can_only_move_to_active(client, conn):
     assert response.status_code == 422
 
 
+def test_patch_with_explicit_null_state_does_not_500(client, conn):
+    """Explicit JSON null for 'state' is a common client habit (e.g. JSON Merge
+    Patch clients zero out unchanged fields). It must not write NULL into the NOT
+    NULL column and 500 — the goal should stay 'active' and return 200."""
+    _login(client, conn)
+    goal_id = _post_goal(client).json()["id"]
+    response = client.patch(f"/api/goals/{goal_id}", json={"state": None})
+    assert response.status_code == 200
+    assert response.json()["state"] == "active"
+
+
+def test_list_orders_active_first_then_newest(client, conn):
+    """The card renders in list order: proposals sit below live goals, and among
+    active goals the most recently created appears first."""
+    mine = _login(client, conn)
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period,"
+        " source, state, created_at)"
+        " VALUES (?, 'steps', 5000, 'at_least', 'week', 'user', 'active',"
+        " '2026-07-01 10:00:00')",
+        (mine,),
+    )
+    older_active_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period,"
+        " source, state, created_at)"
+        " VALUES (?, 'steps', 8000, 'at_least', 'week', 'user', 'active',"
+        " '2026-07-02 10:00:00')",
+        (mine,),
+    )
+    newer_active_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period,"
+        " source, state)"
+        " VALUES (?, 'steps', 12000, 'at_least', 'week', 'coach', 'proposed')",
+        (mine,),
+    )
+    proposed_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    ids = [g["id"] for g in client.get("/api/goals").json()["goals"]]
+    assert ids == [newer_active_id, older_active_id, proposed_id]
+
+
 def test_at_most_goal_direction_over_the_api(client, conn):
     mine = _login(client, conn)
     conn.execute(

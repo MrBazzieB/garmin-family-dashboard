@@ -174,7 +174,10 @@ def update_goal(
         raise HTTPException(
             status_code=422, detail=[{"msg": e["msg"]} for e in exc.errors()]
         ) from None
-    state = changes.get("state", row["state"])
+    # An explicit JSON null is a common client habit; treat it the same as
+    # omitting the field — keep the existing state rather than writing NULL into
+    # the NOT NULL column (which would 500 with sqlite3.IntegrityError).
+    state = changes.get("state") or row["state"]
     updated = conn.execute(
         "UPDATE goals SET metric = ?, target = ?, comparison = ?, period = ?,"
         " start_date = ?, end_date = ?, state = ?"

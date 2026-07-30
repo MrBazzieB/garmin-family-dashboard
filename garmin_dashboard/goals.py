@@ -125,7 +125,11 @@ def compute_progress(
         conn,
         user_id,
         chart_spec.ChartSpec(
-            metric=spec.metric, range="custom", start=window_start, end=window_end
+            metric=spec.metric,
+            range="custom",
+            start=window_start,
+            end=window_end,
+            granularity="day",  # goals always aggregate over day buckets
         ),
         today,
     )

@@ -163,6 +163,26 @@ def test_no_data_yields_null_progress_not_zero(conn):
     assert progress.achieved is False
 
 
+def test_max_metric_takes_the_window_peak(conn):
+    """Max aggregation must use the highest value, not the sum. Seeding two days
+    with 150 and 172 must yield 172, not 322 (sum) or 161 (avg). Mutation target:
+    replace max() with sum() and this test fails while sum/avg tests stay green."""
+    uid = _user(conn, "a")
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, max_hr) VALUES (?, ?, 150)",
+        (uid, "2026-07-13"),
+    )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, max_hr) VALUES (?, ?, 172)",
+        (uid, "2026-07-14"),
+    )
+    spec = goals.GoalSpec(
+        metric="max_hr", target=180, comparison="at_most", period="week"
+    )
+    progress = goals.compute_progress(conn, uid, spec, TODAY)
+    assert progress.current_value == 172
+
+
 def test_progress_over_100_pct_is_reported_not_capped(conn):
     """The API reports the truth; capping at 100 is the frontend bar's job."""
     uid = _user(conn, "a")
