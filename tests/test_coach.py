@@ -163,3 +163,107 @@ def test_snapshot_proposed_goals_separated_from_active(conn, settings):
     # The proposed goal must NOT appear in the Active goals section
     active_section = text.split("Pending coach proposals")[0]
     assert "resting_hr" not in active_section
+
+
+from garmin_dashboard import llm
+
+
+def _call(name, args):
+    return llm.ToolCall(id="t1", name=name, arguments=args)
+
+
+def _ctx(conn, uid):
+    return coach.ToolContext(conn=conn, user_id=uid)
+
+
+def test_get_metric_series_returns_scoped_points(conn):
+    a, b = _user(conn, "a"), _user(conn, "b")
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 111)",
+        (a, _day(1)),
+    )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 222)",
+        (b, _day(1)),
+    )
+    out = coach.dispatch_tool(_ctx(conn, a), _call("get_metric_series",
+                                                   {"metric": "steps", "range": "7d"}))
+    assert "111" in out and "222" not in out
+
+
+def test_unknown_metric_returns_catalogue_error(conn):
+    uid = _user(conn)
+    out = coach.dispatch_tool(_ctx(conn, uid),
+                              _call("get_metric_series", {"metric": "nope"}))
+    assert out.startswith("Error:")
+    assert "steps" in out  # catalogue listing helps the model retry
+
+
+def test_malformed_arguments_return_error(conn):
+    uid = _user(conn)
+    out = coach.dispatch_tool(_ctx(conn, uid),
+                              llm.ToolCall(id="x", name="get_metric_series",
+                                           arguments=None))
+    assert out.startswith("Error:")
+
+
+def test_unknown_tool_returns_error(conn):
+    uid = _user(conn)
+    out = coach.dispatch_tool(_ctx(conn, uid), _call("drop_tables", {}))
+    assert out.startswith("Error:")
+
+
+def test_get_summary_stats(conn):
+    uid = _user(conn)
+    for i, steps in enumerate([1000, 2000, 3000]):
+        conn.execute(
+            "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, ?)",
+            (uid, _day(i + 1), steps),
+        )
+    out = coach.dispatch_tool(_ctx(conn, uid),
+                              _call("get_summary_stats", {"metric": "steps"}))
+    import json as j
+    stats = j.loads(out)
+    assert stats["min"] == 1000 and stats["max"] == 3000 and stats["count"] == 3
+
+
+def test_list_activities_caps_limit(conn):
+    uid = _user(conn)
+    for i in range(60):
+        conn.execute(
+            "INSERT INTO activities (user_id, activity_id, date) VALUES (?, ?, ?)",
+            (uid, f"a{i}", _day(0)),
+        )
+    import json as j
+    out = j.loads(coach.dispatch_tool(_ctx(conn, uid),
+                                      _call("list_activities", {"limit": 999})))
+    assert len(out["activities"]) == 50
+
+
+def test_propose_goal_writes_coach_proposed_only(conn):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    out = coach.dispatch_tool(ctx, _call("propose_goal", {
+        "metric": "steps", "target": 70000, "comparison": "at_least",
+        "period": "week"}))
+    row = conn.execute("SELECT * FROM goals WHERE user_id = ?", (uid,)).fetchone()
+    assert (row["source"], row["state"]) == ("coach", "proposed")
+    assert ctx.proposed_goal_id == row["id"]
+    assert "accept" in out.lower()
+
+
+def test_propose_goal_invalid_writes_nothing(conn):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    out = coach.dispatch_tool(ctx, _call("propose_goal", {
+        "metric": "nope", "target": 1, "comparison": "at_least"}))
+    assert out.startswith("Error:")
+    assert conn.execute("SELECT COUNT(*) c FROM goals").fetchone()["c"] == 0
+    assert ctx.proposed_goal_id is None
+
+
+def test_get_intraday_day_unknown_series_is_error(conn):
+    uid = _user(conn)
+    out = coach.dispatch_tool(_ctx(conn, uid), _call("get_intraday_day", {
+        "date": _day(0), "series": ["nope"]}))
+    assert out.startswith("Error:")

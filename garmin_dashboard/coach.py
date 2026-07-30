@@ -6,9 +6,12 @@ and its single write is a proposed goal. Enforced by test.
 """
 
 import json
+from dataclasses import dataclass
 
+from pydantic import ValidationError
+
+from garmin_dashboard import chart_spec, intraday, llm
 from garmin_dashboard import goals as goals_mod
-from garmin_dashboard import llm
 from garmin_dashboard.config import Settings
 from garmin_dashboard.db import ConnectionLike
 
@@ -213,3 +216,206 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
             )
         )
     return "\n".join(lines)
+
+
+@dataclass
+class ToolContext:
+    conn: ConnectionLike
+    user_id: int
+    proposed_goal_id: int | None = None
+
+
+_RANGE_ENUM = ["7d", "30d", "90d", "1y"]
+
+TOOLS: list[llm.ToolSpec] = [
+    llm.ToolSpec(
+        "get_metric_series",
+        "Time series for one health/fitness metric. Use for trends over days"
+        " or weeks. Valid metrics include: " + ", ".join(sorted(chart_spec.METRICS)),
+        {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string"},
+                "range": {"type": "string", "enum": _RANGE_ENUM},
+                "start": {"type": "string", "description": "YYYY-MM-DD (with end)"},
+                "end": {"type": "string"},
+                "granularity": {"type": "string", "enum": ["day", "week"]},
+            },
+            "required": ["metric"],
+        },
+    ),
+    llm.ToolSpec(
+        "get_summary_stats",
+        "Min/avg/max/sum/count for one metric over a preset range.",
+        {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string"},
+                "range": {"type": "string", "enum": _RANGE_ENUM},
+            },
+            "required": ["metric"],
+        },
+    ),
+    llm.ToolSpec(
+        "list_activities",
+        "Recent recorded activities, newest first.",
+        {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer"},
+                "activity_type": {"type": "string"},
+            },
+        },
+    ),
+    llm.ToolSpec(
+        "get_intraday_day",
+        "Minute-level series (heart_rate, stress, body_battery, spo2,"
+        " respiration) for one recent day. Only ~the last week is retained.",
+        {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "YYYY-MM-DD"},
+                "series": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["date"],
+        },
+    ),
+    llm.ToolSpec(
+        "propose_goal",
+        "Propose ONE goal for the user. It is saved as a pending proposal the"
+        " user must accept on the dashboard before it becomes active. Do not"
+        " re-propose goals listed as pending.",
+        {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string"},
+                "target": {"type": "number"},
+                "comparison": {"type": "string", "enum": ["at_least", "at_most"]},
+                "period": {"type": "string", "enum": ["day", "week", "month"]},
+            },
+            "required": ["metric", "target", "comparison"],
+        },
+    ),
+]
+
+
+def _tool_get_metric_series(ctx: ToolContext, args: dict) -> str:
+    spec_args = {"metric": args.get("metric")}
+    if args.get("start") and args.get("end"):
+        spec_args |= {"range": "custom", "start": args["start"], "end": args["end"]}
+    elif args.get("range"):
+        spec_args["range"] = args["range"]
+    if args.get("granularity"):
+        spec_args["granularity"] = args["granularity"]
+    spec = chart_spec.ChartSpec(**spec_args)
+    series = chart_spec.execute(ctx.conn, ctx.user_id, spec)
+    return json.dumps(
+        {
+            "metric": series[0].metric,
+            "unit": series[0].unit,
+            "points": [{"date": p.date, "value": p.value} for p in series[0].points],
+        }
+    )
+
+
+def _tool_get_summary_stats(ctx: ToolContext, args: dict) -> str:
+    spec = chart_spec.ChartSpec(
+        metric=args.get("metric"), range=args.get("range") or "30d"
+    )
+    series = chart_spec.execute(ctx.conn, ctx.user_id, spec)
+    values = [p.value for p in series[0].points if p.value is not None]
+    if not values:
+        return json.dumps({"count": 0, "note": "no data in range"})
+    return json.dumps(
+        {
+            "unit": series[0].unit,
+            "count": len(values),
+            "min": round(min(values), 2),
+            "max": round(max(values), 2),
+            "avg": round(sum(values) / len(values), 2),
+            "sum": round(sum(values), 2),
+        }
+    )
+
+
+def _tool_list_activities(ctx: ToolContext, args: dict) -> str:
+    limit = min(int(args.get("limit") or 10), 50)
+    sql = (
+        "SELECT activity_id, date, activity_type, name, duration_seconds,"
+        " distance_m, calories, avg_hr FROM activities WHERE user_id = ?"
+    )
+    params: list = [ctx.user_id]
+    if args.get("activity_type"):
+        sql += " AND activity_type = ?"
+        params.append(args["activity_type"])
+    sql += " ORDER BY date DESC, start_time_local DESC LIMIT ?"
+    params.append(limit)
+    rows = ctx.conn.execute(sql, params).fetchall()
+    return json.dumps({"activities": [dict(r) for r in rows]})
+
+
+def _tool_get_intraday_day(ctx: ToolContext, args: dict) -> str:
+    spec_args = {"date": args.get("date")}
+    if args.get("series"):
+        spec_args["series"] = args["series"]
+    spec = intraday.IntradaySpec(**spec_args)
+    series = intraday.execute(ctx.conn, ctx.user_id, spec)
+    out = []
+    for s in series:
+        points = [
+            {"offset_seconds": p.offset_seconds, "value": p.value}
+            for p in s.points
+            if p.value is not None
+        ]
+        out.append({"series": s.series, "unit": s.unit, "points": points})
+    if all(not s["points"] for s in out):
+        return json.dumps({"note": "no intraday data for that date"
+                           " (only about the last week is retained)"})
+    return json.dumps({"series": out})
+
+
+def _tool_propose_goal(ctx: ToolContext, args: dict) -> str:
+    spec = goals_mod.GoalSpec(
+        metric=args.get("metric"),
+        target=args.get("target"),
+        comparison=args.get("comparison"),
+        period=args.get("period") or "week",
+    )
+    row = ctx.conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period,"
+        " source, state) VALUES (?, ?, ?, ?, ?, 'coach', 'proposed')"
+        " RETURNING id",
+        (ctx.user_id, spec.metric, spec.target, spec.comparison, spec.period),
+    ).fetchone()
+    ctx.proposed_goal_id = row["id"]
+    return (
+        "Goal proposed. Tell the user it is pending on their dashboard's goals"
+        " card and only becomes active once they accept it."
+    )
+
+
+_TOOL_FUNCS = {
+    "get_metric_series": _tool_get_metric_series,
+    "get_summary_stats": _tool_get_summary_stats,
+    "list_activities": _tool_list_activities,
+    "get_intraday_day": _tool_get_intraday_day,
+    "propose_goal": _tool_propose_goal,
+}
+
+
+def dispatch_tool(ctx: ToolContext, call: llm.ToolCall) -> str:
+    """Execute one tool call. user_id always comes from the session-derived
+    context, never from model arguments. Errors return as strings the model
+    can read and retry against — never exceptions."""
+    func = _TOOL_FUNCS.get(call.name)
+    if func is None:
+        return f"Error: unknown tool {call.name!r}. Available: {', '.join(_TOOL_FUNCS)}"
+    if call.arguments is None:
+        return "Error: tool arguments were not valid JSON. Retry with valid JSON."
+    try:
+        return func(ctx, call.arguments)
+    except ValidationError as exc:
+        messages = "; ".join(e["msg"] for e in exc.errors())
+        return f"Error: {messages}"
+    except (TypeError, ValueError) as exc:
+        return f"Error: {exc}"
