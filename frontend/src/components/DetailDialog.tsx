@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
 import type { DateRange } from "react-day-picker"
 import { useNavigate } from "react-router"
 import { DataTable } from "@/components/DataTable"
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { fetchSeries, type ChartSpec } from "@/lib/api"
+import { explainChart, fetchCoachSettings, fetchSeries, type ChartSpec } from "@/lib/api"
 import { fromISODate, isISODate, toISODate } from "@/lib/dates"
 
 export const PRESETS = ["7d", "30d", "90d", "1y"] as const
@@ -58,6 +58,20 @@ export function DetailDialog({
     queryFn: () => fetchSeries(spec),
     enabled: open,
   })
+
+  const coachSettings = useQuery({
+    queryKey: ["coachSettings"],
+    queryFn: fetchCoachSettings,
+  })
+
+  const explain = useMutation({ mutationFn: () => explainChart(spec) })
+
+  // Clear stale explanation when the spec changes (e.g. user picks a new range).
+  const specKey = JSON.stringify(spec)
+  useEffect(() => {
+    explain.reset()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [specKey])
 
   function handlePickerOpenChange(next: boolean) {
     if (next) {
@@ -145,6 +159,28 @@ export function DetailDialog({
             <DataTable series={data?.series ?? []} />
           </TabsContent>
         </Tabs>
+
+        {coachSettings.data?.configured && (
+          <div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={explain.isPending}
+              onClick={() => explain.mutate()}
+            >
+              {explain.isPending ? "Explaining…" : "Explain"}
+            </Button>
+            {explain.data && (
+              <p className="mt-2 text-sm whitespace-pre-wrap">{explain.data.explanation}</p>
+            )}
+            {explain.isError && (
+              <p className="mt-2 text-sm">
+                Couldn&apos;t explain:{" "}
+                {explain.error instanceof Error ? explain.error.message : "failed"}
+              </p>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )
