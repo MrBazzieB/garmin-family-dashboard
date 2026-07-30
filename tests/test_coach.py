@@ -396,6 +396,57 @@ def test_run_chat_propagates_total_failure(conn, monkeypatch):
         coach.run_chat(conn, uid, _config(), [], "hi")
 
 
+def test_coach_modules_cannot_reach_garmin():
+    """The coach reads SQLite only. No coach code path may import the Garmin
+    client or the sync package — transitively."""
+    import sys
+
+    import garmin_dashboard.api.coach
+    import garmin_dashboard.coach
+    import garmin_dashboard.llm.anthropic
+    import garmin_dashboard.llm.openai_compat  # noqa: F401
+
+    banned = {"garmin_dashboard.garmin_client", "garmin_dashboard.sync"}
+    roots = {
+        "garmin_dashboard.coach",
+        "garmin_dashboard.llm",
+        "garmin_dashboard.api.coach",
+    }
+
+    def imports_of(module_name):
+        import ast
+        import pathlib
+
+        module = sys.modules[module_name]
+        tree = ast.parse(pathlib.Path(module.__file__).read_text())
+        found = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                found.update(a.name for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                found.add(node.module)
+                found.update(f"{node.module}.{a.name}" for a in node.names)
+        return found
+
+    seen = set()
+    frontier = [m for m in sys.modules if any(
+        m == r or m.startswith(r + ".") for r in roots)]
+    while frontier:
+        name = frontier.pop()
+        if name in seen or name not in sys.modules:
+            continue
+        seen.add(name)
+        module = sys.modules[name]
+        if not getattr(module, "__file__", None) or "garmin_dashboard" not in name:
+            continue
+        for imported in imports_of(name):
+            assert not any(
+                imported == b or imported.startswith(b + ".") for b in banned
+            ), f"{name} imports {imported}"
+            if imported.startswith("garmin_dashboard"):
+                frontier.append(imported)
+
+
 def test_run_explain_sends_series_no_tools(conn, monkeypatch):
     uid = _user(conn)
     conn.execute(
