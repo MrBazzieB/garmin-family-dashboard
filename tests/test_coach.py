@@ -285,3 +285,134 @@ def test_get_intraday_day_unknown_series_is_error(conn):
     out = coach.dispatch_tool(_ctx(conn, uid), _call("get_intraday_day", {
         "date": _day(0), "series": ["nope"]}))
     assert out.startswith("Error:")
+
+
+# ---------------------------------------------------------------------------
+# Task 8: run_chat, run_explain
+# ---------------------------------------------------------------------------
+
+
+def _config():
+    return llm.LLMConfig(provider="local", api_url="http://x/v1", model="m")
+
+
+def test_run_chat_plain_answer(conn, monkeypatch):
+    uid = _user(conn)
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        assert "snapshot" in system.lower()
+        assert messages[-1] == {"role": "user", "content": "how am I doing?"}
+        return llm.LLMReply(text="fine", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_chat(conn, uid, _config(), [], "how am I doing?")
+    assert result.reply == "fine"
+    assert result.proposed_goal_id is None
+
+
+def test_run_chat_tool_roundtrip_and_proposed_goal(conn, monkeypatch):
+    uid = _user(conn)
+    calls = {"n": 0}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return llm.LLMReply(
+                text="",
+                tool_calls=[llm.ToolCall("t1", "propose_goal", {
+                    "metric": "steps", "target": 70000, "comparison": "at_least"})],
+                stop="tool_use",
+            )
+        # second turn sees the tool result
+        assert messages[-1]["role"] == "tool"
+        return llm.LLMReply(text="proposed!", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_chat(conn, uid, _config(), [], "set me a goal")
+    assert result.reply == "proposed!"
+    row = conn.execute("SELECT * FROM goals").fetchone()
+    assert result.proposed_goal_id == row["id"]
+    assert (row["source"], row["state"]) == ("coach", "proposed")
+
+
+def test_run_chat_loop_is_bounded(conn, monkeypatch):
+    uid = _user(conn)
+    calls = {"n": 0}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        calls["n"] += 1
+        if tools is not None:
+            return llm.LLMReply(
+                text="", stop="tool_use",
+                tool_calls=[llm.ToolCall("t", "list_activities", {})],
+            )
+        return llm.LLMReply(text="forced answer", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_chat(conn, uid, _config(), [], "loop forever")
+    assert result.reply == "forced answer"
+    assert calls["n"] == coach.MAX_TOOL_ITERATIONS + 1
+
+
+def test_run_chat_refusal_is_honest_and_not_retried(conn, monkeypatch):
+    uid = _user(conn)
+    calls = {"n": 0}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        calls["n"] += 1
+        return llm.LLMReply(text="", stop="refusal")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_chat(conn, uid, _config(), [], "hi")
+    assert "declined" in result.reply
+    assert calls["n"] == 1
+
+
+def test_run_chat_degrades_to_snapshot_only(conn, monkeypatch):
+    uid = _user(conn)
+    calls = []
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        calls.append(tools)
+        if len(calls) == 1:
+            raise llm.LLMError("tool call blew up", retryable=True)
+        return llm.LLMReply(text="snapshot answer", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_chat(conn, uid, _config(), [], "hi")
+    assert result.reply == "snapshot answer"
+    assert calls[0] is not None and calls[1] is None
+
+
+def test_run_chat_propagates_total_failure(conn, monkeypatch):
+    uid = _user(conn)
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        raise llm.LLMError("down", retryable=True)
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    import pytest
+    with pytest.raises(llm.LLMError):
+        coach.run_chat(conn, uid, _config(), [], "hi")
+
+
+def test_run_explain_sends_series_no_tools(conn, monkeypatch):
+    uid = _user(conn)
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 5555)",
+        (uid, _day(1)),
+    )
+    seen = {}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        seen["tools"] = tools
+        seen["user"] = messages[-1]["content"]
+        return llm.LLMReply(text="an explanation", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    from garmin_dashboard import chart_spec
+    out = coach.run_explain(conn, uid, _config(),
+                            chart_spec.ChartSpec(metric="steps", range="7d"))
+    assert out == "an explanation"
+    assert seen["tools"] is None
+    assert "5555" in seen["user"]

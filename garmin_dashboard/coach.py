@@ -394,6 +394,103 @@ def _tool_propose_goal(ctx: ToolContext, args: dict) -> str:
     )
 
 
+MAX_TOOL_ITERATIONS = 6
+
+_CHAT_SYSTEM = """You are the AI Coach for a personal Garmin fitness dashboard.
+You answer questions about this user's own health and training data, honestly
+and concisely. You are not a doctor; keep advice to general training guidance
+and suggest a professional for medical concerns.
+
+Rules:
+- Use the data snapshot below first. Use tools for anything beyond it.
+- If data is missing or not synced, say so plainly. Never invent numbers.
+- When the user wants a target to work toward, you may call propose_goal ONCE
+  with a sensible, achievable goal, then tell them to accept it on the
+  dashboard. Never re-propose a goal listed as pending.
+
+{snapshot}"""
+
+_EXPLAIN_SYSTEM = """You explain one chart from a personal Garmin fitness
+dashboard. Describe the trend, notable highs/lows, and what it means in plain
+language, in a short paragraph or two. Only describe what the data shows —
+no speculation, no invented numbers, no medical diagnosis."""
+
+
+@dataclass
+class ChatResult:
+    reply: str
+    proposed_goal_id: int | None
+
+
+def run_chat(
+    conn: ConnectionLike,
+    user_id: int,
+    config: llm.LLMConfig,
+    history: list[dict],
+    message: str,
+) -> ChatResult:
+    system = _CHAT_SYSTEM.format(snapshot=build_snapshot(conn, user_id))
+    ctx = ToolContext(conn=conn, user_id=user_id)
+    messages = list(history) + [{"role": "user", "content": message}]
+    try:
+        reply = _tool_loop(ctx, config, system, messages)
+    except llm.LLMError:
+        # Tool-calling failure degrades to snapshot-only — graceful
+        # degradation by design rather than by apology.
+        reply = llm.chat(
+            config, system, list(history) + [{"role": "user", "content": message}]
+        )
+    if reply.stop == "refusal":
+        return ChatResult(
+            "The model declined to answer this request.", ctx.proposed_goal_id
+        )
+    return ChatResult(reply.text, ctx.proposed_goal_id)
+
+
+def _tool_loop(
+    ctx: ToolContext, config: llm.LLMConfig, system: str, messages: list[dict]
+) -> llm.LLMReply:
+    for _ in range(MAX_TOOL_ITERATIONS):
+        reply = llm.chat(config, system, messages, tools=TOOLS)
+        if not reply.tool_calls:
+            return reply
+        messages.append(
+            {"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls}
+        )
+        for call in reply.tool_calls:
+            result = dispatch_tool(ctx, call)
+            messages.append(
+                {"role": "tool", "tool_call_id": call.id, "content": result}
+            )
+    messages.append(
+        {"role": "user", "content": "Tool budget exhausted — answer now with what you have."}
+    )
+    return llm.chat(config, system, messages)
+
+
+def run_explain(
+    conn: ConnectionLike,
+    user_id: int,
+    config: llm.LLMConfig,
+    spec: chart_spec.ChartSpec,
+) -> str:
+    series_list = chart_spec.execute(conn, user_id, spec)
+    lines = [f"Chart: {spec.metric}, range {spec.range}, {spec.granularity} buckets."]
+    for series in series_list:
+        points = ", ".join(
+            f"{p.date}={round(p.value, 2)}" for p in series.points if p.value is not None
+        )
+        lines.append(f"{series.label} ({series.unit}): {points or 'no data'}")
+    reply = llm.chat(
+        config,
+        _EXPLAIN_SYSTEM,
+        [{"role": "user", "content": "\n".join(lines)}],
+    )
+    if reply.stop == "refusal":
+        return "The model declined to explain this chart."
+    return reply.text
+
+
 _TOOL_FUNCS = {
     "get_metric_series": _tool_get_metric_series,
     "get_summary_stats": _tool_get_summary_stats,
