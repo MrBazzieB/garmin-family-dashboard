@@ -262,6 +262,24 @@ def test_propose_goal_invalid_writes_nothing(conn):
     assert ctx.proposed_goal_id is None
 
 
+def test_list_activities_scoped_to_user(conn):
+    a, b = _user(conn, "act_a"), _user(conn, "act_b")
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, name) VALUES (?, ?, ?, ?)",
+        (a, "act-a1", _day(1), "A Morning Run"),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, name) VALUES (?, ?, ?, ?)",
+        (b, "act-b1", _day(1), "B Evening Ride"),
+    )
+    import json as j
+    out = j.loads(coach.dispatch_tool(_ctx(conn, a), _call("list_activities", {})))
+    ids = [r["activity_id"] for r in out["activities"]]
+    names = [r["name"] for r in out["activities"]]
+    assert "act-a1" in ids and "A Morning Run" in names
+    assert "act-b1" not in ids and "B Evening Ride" not in names
+
+
 def test_get_intraday_day_unknown_series_is_error(conn):
     uid = _user(conn)
     out = coach.dispatch_tool(_ctx(conn, uid), _call("get_intraday_day", {
