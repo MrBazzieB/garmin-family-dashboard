@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 3
+    assert first == second == 4
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -237,3 +237,22 @@ def test_per_thread_connection_no_interleaving(tmp_path):
         f"{len(failures)} failures out of {n_threads * n_reads} reads: "
         f"{failures[:5]!r}{'...' if len(failures) > 5 else ''}"
     )
+
+
+def test_migration_creates_intraday_tables(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    tables = {
+        row["name"]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    assert {"intraday_day", "intraday_point"} <= tables
+    # The ledger is keyed per series-day; points add offset_seconds.
+    day_cols = [row["name"] for row in conn.execute("PRAGMA table_info(intraday_day)")]
+    point_cols = [
+        row["name"] for row in conn.execute("PRAGMA table_info(intraday_point)")
+    ]
+    assert {"user_id", "date", "series", "point_count", "raw_json"} <= set(day_cols)
+    assert {"user_id", "date", "series", "offset_seconds", "value"} <= set(point_cols)

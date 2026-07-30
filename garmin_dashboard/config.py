@@ -10,6 +10,7 @@ class Settings(BaseModel):
     port: int = 8123
     sync_hour: int = 7
     backfill_days: int = 365
+    intraday_retention_days: int = 7
     allow_registration: bool = True
 
     @property

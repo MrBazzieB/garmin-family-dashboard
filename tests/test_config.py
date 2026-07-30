@@ -30,3 +30,12 @@ def test_derived_paths_live_under_data_dir(tmp_path, monkeypatch):
     assert settings.db_path == Path(tmp_path / "data" / "garmin.db")
     assert settings.tokens_dir == Path(tmp_path / "data" / "tokens")
     assert settings.session_secret_path == Path(tmp_path / "data" / "session_secret")
+
+
+def test_intraday_retention_defaults_to_seven_days(tmp_path, monkeypatch):
+    # 7, not the design doc's original 90 — user decision 2026-07-30: two-person
+    # household, nobody looks at minute-level detail older than a week, and the
+    # smaller window keeps backfill cost and DB size down.
+    monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path / "data"))
+    settings = load_settings(config_path=tmp_path / "missing.yaml")
+    assert settings.intraday_retention_days == 7
