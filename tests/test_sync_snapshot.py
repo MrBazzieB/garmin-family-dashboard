@@ -27,6 +27,11 @@ _READ_ONLY_ENDPOINTS = frozenset(
         "get_user_profile",
         "get_gear",
         "get_gear_stats",
+        # Intraday tier (Task 2): four read calls per day.
+        "get_heart_rates",
+        "get_stress_data",
+        "get_spo2_data",
+        "get_respiration_data",
     }
 )
 

@@ -16,6 +16,7 @@ class SyncResult:
     days: int = 0
     activities: int = 0
     details: int = 0
+    intraday: int = 0
     error: str | None = None
 
 
@@ -57,7 +58,7 @@ def guarded(client: Any, method: str, *args: Any, **kwargs: Any) -> Any:
         return None
 
 
-from garmin_dashboard.sync import activity, daily, snapshot
+from garmin_dashboard.sync import activity, daily, intraday, snapshot
 
 __all__ = [
     "SyncResult",
@@ -66,6 +67,7 @@ __all__ = [
     "daily",
     "dates_to_sync",
     "guarded",
+    "intraday",
     "snapshot",
     "sync_all",
     "sync_user",
@@ -129,6 +131,22 @@ def sync_user(
             "snapshot sync failed for user %s: %s", user_id, exc, exc_info=True
         )
 
+    try:
+        result.intraday = intraday.sync_intraday(
+            conn, user_id, client, day_list, settings.intraday_retention_days
+        )
+    except Exception as exc:
+        logger.warning(
+            "intraday sync failed for user %s: %s", user_id, exc, exc_info=True
+        )
+
+    try:
+        intraday.prune(conn, user_id, settings.intraday_retention_days)
+    except Exception as exc:
+        logger.warning(
+            "intraday prune failed for user %s: %s", user_id, exc, exc_info=True
+        )
+
     conn.execute(
         "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = NULL,"
         " garmin_status = 'ok' WHERE id = ?",
@@ -157,4 +175,8 @@ def sync_all(
                 "UPDATE users SET last_sync_error = ? WHERE id = ?", (str(exc), user_id)
             )
             results.append(SyncResult(user_id=user_id, error=str(exc)))
+    try:
+        conn.execute("VACUUM")
+    except Exception as exc:
+        logger.warning("post-sync VACUUM failed: %s", exc, exc_info=True)
     return results

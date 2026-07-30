@@ -94,8 +94,12 @@ def test_sync_output_reports_detail_count(
     from garmin_dashboard import cli, sync
 
     def fake_sync_user(conn, settings, user_id, days=None, client=None):
-        return sync.SyncResult(user_id=user_id, days=2, activities=3, details=3)
+        return sync.SyncResult(
+            user_id=user_id, days=2, activities=3, details=3, intraday=5
+        )
 
     monkeypatch.setattr(sync, "sync_user", fake_sync_user)
     cli.main(["sync"])
-    assert "3 details" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "3 details" in out
+    assert "5 intraday days" in out

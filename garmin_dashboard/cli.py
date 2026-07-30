@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     for result in results:
         status = result.error or (
             f"{result.days} days, {result.activities} activities,"
-            f" {result.details} details"
+            f" {result.details} details, {result.intraday} intraday days"
         )
         print(f"user {result.user_id}: {status}")
     return 1 if failures else 0
