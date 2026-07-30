@@ -4,7 +4,9 @@ A self-hosted Garmin Connect dashboard for a household. Everyone gets their own
 account and their own private dashboard: steps, sleep, resting heart rate, Body
 Battery, training load, weight, and activities — synced daily from Garmin
 Connect, stored in SQLite, and browsable with adjustable time ranges and
-drill-down charts.
+drill-down charts. Set personal goals against any metric the dashboard knows
+("10,000 steps a day", "keep resting HR under 52") and track them with
+progress bars — goals live in this app and are never written to Garmin.
 
 FastAPI + SQLite backend, React SPA frontend, one Docker container.
 
@@ -99,9 +101,10 @@ internet.
 
 ## Project status
 
-Milestones 1–4 and 7 are complete — this is a working dashboard. Deeper Garmin
-data (milestones 8–11) and the AI Coach (milestones 12–13) are not built yet.
-See [docs/STATUS.md](docs/STATUS.md) for the detail, including known gaps.
+Milestones 1–4 and 7–11 are complete — this is a working dashboard with
+performance/readiness metrics, per-activity detail, intraday time series, and
+goals. The AI Coach (milestones 12–13) is not built yet. See
+[docs/STATUS.md](docs/STATUS.md) for the detail, including known gaps.
 
 ## Deploying it for real
 
