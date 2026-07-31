@@ -213,6 +213,12 @@ def test_vo2_max_gaps_are_omitted_not_zero_filled(conn):
     assert [p.value for p in series[0].points] == pytest.approx([44.5, 44.8])
 
 
+def test_every_metric_has_a_description():
+    """The /data explorer renders these; a blank one is a hole in the UI."""
+    missing = [n for n, m in chart_spec.METRICS.items() if not m.description]
+    assert missing == []
+
+
 def test_performance_daily_is_scoped_to_session_user(conn):
     """Auth invariant: performance_daily rows must never leak across users.
 

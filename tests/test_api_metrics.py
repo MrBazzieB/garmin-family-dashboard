@@ -79,9 +79,13 @@ def logged_in_with_data(client, conn):
     return mine, theirs
 
 
-def test_catalog_lists_available_metrics(client, conn):
+def _login(client, conn):
     auth.create_user(conn, "me", "pw123456")
     client.post("/api/auth/login", json={"username": "me", "password": "pw123456"})
+
+
+def test_catalog_lists_available_metrics(client, conn):
+    _login(client, conn)
     body = client.get("/api/metrics/catalog").json()
     names = {m["name"] for m in body["metrics"]}
     assert {"steps", "sleep_hours", "resting_hr"} <= names
@@ -171,3 +175,21 @@ def test_activities_are_scoped_and_limited(logged_in_with_data, client):
     assert len(body["activities"]) == 1
     assert body["activities"][0]["activity_type"] == "running"
     assert body["activities"][0]["name"] == "Run"
+
+
+def test_catalog_carries_description_and_category(client, conn):
+    _login(client, conn)
+    metrics = client.get("/api/metrics/catalog").json()["metrics"]
+    assert len(metrics) == 40
+    by_category = {}
+    for m in metrics:
+        assert m["description"], f"{m['name']} has no description"
+        by_category.setdefault(m["category"], 0)
+        by_category[m["category"]] += 1
+    assert by_category == {
+        "Daily activity": 11,
+        "Sleep": 7,
+        "Performance & readiness": 16,
+        "Body composition": 3,
+        "Activities": 3,
+    }

@@ -17,94 +17,303 @@ class Metric:
     label: str
     unit: str
     scale: float = 1.0
+    description: str = ""
 
 
 METRICS: dict[str, Metric] = {
-    "steps": Metric("daily_summary", "steps", "sum", "Steps", "steps"),
-    "distance_km": Metric(
-        "daily_summary", "distance_m", "sum", "Distance", "km", 0.001
+    "steps": Metric(
+        "daily_summary",
+        "steps",
+        "sum",
+        "Steps",
+        "steps",
+        description="Total steps recorded by the watch for the day.",
     ),
-    "calories": Metric("daily_summary", "calories", "sum", "Calories", "kcal"),
+    "distance_km": Metric(
+        "daily_summary",
+        "distance_m",
+        "sum",
+        "Distance",
+        "km",
+        0.001,
+        description="Total distance covered during all tracked movement for the day.",
+    ),
+    "calories": Metric(
+        "daily_summary",
+        "calories",
+        "sum",
+        "Calories",
+        "kcal",
+        description="Total calories burned including resting metabolic rate and activity.",
+    ),
     "active_minutes": Metric(
-        "daily_summary", "active_minutes", "sum", "Active minutes", "min"
+        "daily_summary",
+        "active_minutes",
+        "sum",
+        "Active minutes",
+        "min",
+        description="Minutes spent at moderate or vigorous intensity as logged by the watch.",
     ),
     "floors_climbed": Metric(
-        "daily_summary", "floors_climbed", "sum", "Floors climbed", "floors"
+        "daily_summary",
+        "floors_climbed",
+        "sum",
+        "Floors climbed",
+        "floors",
+        description="Number of floors of elevation gain recorded by the barometric altimeter.",
     ),
     "resting_hr": Metric(
-        "daily_summary", "resting_hr", "avg", "Resting heart rate", "bpm"
+        "daily_summary",
+        "resting_hr",
+        "avg",
+        "Resting heart rate",
+        "bpm",
+        description="Lowest heart rate recorded during a rest period, Garmin's daily resting HR estimate.",
     ),
-    "max_hr": Metric("daily_summary", "max_hr", "max", "Max heart rate", "bpm"),
-    "avg_stress": Metric("daily_summary", "avg_stress", "avg", "Stress", "score"),
+    "max_hr": Metric(
+        "daily_summary",
+        "max_hr",
+        "max",
+        "Max heart rate",
+        "bpm",
+        description="Peak heart rate recorded across all activities and passive monitoring for the day.",
+    ),
+    "avg_stress": Metric(
+        "daily_summary",
+        "avg_stress",
+        "avg",
+        "Stress",
+        "score",
+        description="Average stress level (0–100) derived from heart-rate variability throughout the day.",
+    ),
     "body_battery_high": Metric(
-        "daily_summary", "body_battery_high", "max", "Body Battery high", "%"
+        "daily_summary",
+        "body_battery_high",
+        "max",
+        "Body Battery high",
+        "%",
+        description="Highest Body Battery level reached during the day, reflecting peak energy reserves.",
     ),
     "body_battery_low": Metric(
-        "daily_summary", "body_battery_low", "avg", "Body Battery low", "%"
+        "daily_summary",
+        "body_battery_low",
+        "avg",
+        "Body Battery low",
+        "%",
+        description="Lowest Body Battery level of the day, showing how far reserves were depleted.",
     ),
     "body_battery_current": Metric(
-        "daily_summary", "body_battery_current", "avg", "Body Battery", "%"
+        "daily_summary",
+        "body_battery_current",
+        "avg",
+        "Body Battery",
+        "%",
+        description="Body Battery level at end of day, combining overnight recovery and daytime drain.",
     ),
-    "sleep_hours": Metric("sleep", "total_seconds", "avg", "Sleep", "h", 1 / 3600),
+    "sleep_hours": Metric(
+        "sleep",
+        "total_seconds",
+        "avg",
+        "Sleep",
+        "h",
+        1 / 3600,
+        description="Total time asleep (all stages combined), as tracked by the watch overnight.",
+    ),
     "deep_sleep_hours": Metric(
-        "sleep", "deep_seconds", "avg", "Deep sleep", "h", 1 / 3600
+        "sleep",
+        "deep_seconds",
+        "avg",
+        "Deep sleep",
+        "h",
+        1 / 3600,
+        description="Time spent in deep (slow-wave) sleep, the most physically restorative stage.",
     ),
     "light_sleep_hours": Metric(
-        "sleep", "light_seconds", "avg", "Light sleep", "h", 1 / 3600
+        "sleep",
+        "light_seconds",
+        "avg",
+        "Light sleep",
+        "h",
+        1 / 3600,
+        description="Time spent in light sleep, the transitional stage between wake and deeper sleep.",
     ),
     "rem_sleep_hours": Metric(
-        "sleep", "rem_seconds", "avg", "REM sleep", "h", 1 / 3600
+        "sleep",
+        "rem_seconds",
+        "avg",
+        "REM sleep",
+        "h",
+        1 / 3600,
+        description="Time in REM sleep, associated with memory consolidation and cognitive recovery.",
     ),
-    "awake_hours": Metric("sleep", "awake_seconds", "avg", "Awake", "h", 1 / 3600),
-    "sleep_score": Metric("sleep", "sleep_score", "avg", "Sleep score", "score"),
-    "respiration": Metric("sleep", "avg_respiration", "avg", "Respiration", "brpm"),
-    "weight_kg": Metric("body_comp", "weight_g", "avg", "Weight", "kg", 0.001),
-    "bmi": Metric("body_comp", "bmi", "avg", "BMI", ""),
-    "body_fat_pct": Metric("body_comp", "body_fat_pct", "avg", "Body fat", "%"),
+    "awake_hours": Metric(
+        "sleep",
+        "awake_seconds",
+        "avg",
+        "Awake",
+        "h",
+        1 / 3600,
+        description="Time spent awake during the sleep window, as detected by movement and heart rate.",
+    ),
+    "sleep_score": Metric(
+        "sleep",
+        "sleep_score",
+        "avg",
+        "Sleep score",
+        "score",
+        description="Garmin's overall sleep quality score (0–100) based on duration, stages, and HRV.",
+    ),
+    "respiration": Metric(
+        "sleep",
+        "avg_respiration",
+        "avg",
+        "Respiration",
+        "brpm",
+        description="Average breaths per minute during sleep, an indicator of respiratory health.",
+    ),
+    "weight_kg": Metric(
+        "body_comp",
+        "weight_g",
+        "avg",
+        "Weight",
+        "kg",
+        0.001,
+        description="Body weight measured by a connected Garmin scale or manual entry.",
+    ),
+    "bmi": Metric(
+        "body_comp",
+        "bmi",
+        "avg",
+        "BMI",
+        "",
+        description="Body Mass Index calculated from weight and height recorded in the Garmin profile.",
+    ),
+    "body_fat_pct": Metric(
+        "body_comp",
+        "body_fat_pct",
+        "avg",
+        "Body fat",
+        "%",
+        description="Body fat percentage measured by the Garmin scale's bioelectrical impedance.",
+    ),
     "activity_duration_hours": Metric(
-        "activities", "duration_seconds", "sum", "Training time", "h", 1 / 3600
+        "activities",
+        "duration_seconds",
+        "sum",
+        "Training time",
+        "h",
+        1 / 3600,
+        description="Total time spent in tracked activities (runs, rides, etc.) for the period.",
     ),
     "activity_distance_km": Metric(
-        "activities", "distance_m", "sum", "Activity distance", "km", 0.001
+        "activities",
+        "distance_m",
+        "sum",
+        "Activity distance",
+        "km",
+        0.001,
+        description="Total GPS distance covered across all recorded activities for the period.",
     ),
     "training_load": Metric(
-        "activities", "training_load", "sum", "Training load", "load"
+        "activities",
+        "training_load",
+        "sum",
+        "Training load",
+        "load",
+        description="Garmin's composite training load score summed across activities, reflecting workout stress.",
     ),
     # --- Performance & readiness (milestone 8). Garmin computes these; we
     # store and chart them. All live on performance_daily, keyed (user_id, date).
     "training_readiness": Metric(
-        "performance_daily", "readiness_score", "avg", "Training readiness", "score"
+        "performance_daily",
+        "readiness_score",
+        "avg",
+        "Training readiness",
+        "score",
+        description="Garmin's daily readiness score (0–100) combining sleep, HRV, recovery, and recent load.",
     ),
     # Garmin returns recoveryTime in minutes (probed values 1 and 338), so the
     # unit is min and there is no scale.
     "readiness_recovery_time": Metric(
-        "performance_daily", "readiness_recovery_time", "avg", "Recovery time", "min"
+        "performance_daily",
+        "readiness_recovery_time",
+        "avg",
+        "Recovery time",
+        "min",
+        description="Estimated minutes until you are fully recovered, as reported by Garmin's readiness engine.",
     ),
     "readiness_acute_load": Metric(
-        "performance_daily", "readiness_acute_load", "avg", "Acute load", "load"
+        "performance_daily",
+        "readiness_acute_load",
+        "avg",
+        "Acute load",
+        "load",
+        description="Short-term training load over the past 7 days used by Garmin to calculate readiness.",
     ),
     # Sparse by design: only present on dates Garmin recomputed it.
-    "vo2_max": Metric("performance_daily", "vo2_max", "max", "VO2 max", "ml/kg/min"),
+    "vo2_max": Metric(
+        "performance_daily",
+        "vo2_max",
+        "max",
+        "VO2 max",
+        "ml/kg/min",
+        description="Maximal aerobic capacity estimate (ml O2/kg/min); only written on dates Garmin recomputed it.",
+    ),
     "hrv_last_night": Metric(
-        "performance_daily", "hrv_last_night_avg", "avg", "HRV overnight", "ms"
+        "performance_daily",
+        "hrv_last_night_avg",
+        "avg",
+        "HRV overnight",
+        "ms",
+        description="Average heart-rate variability while you slept, in milliseconds — Garmin's main recovery signal.",
     ),
     "hrv_weekly": Metric(
-        "performance_daily", "hrv_weekly_avg", "avg", "HRV weekly average", "ms"
+        "performance_daily",
+        "hrv_weekly_avg",
+        "avg",
+        "HRV weekly average",
+        "ms",
+        description="Rolling 7-night average HRV used by Garmin to establish your personal baseline.",
     ),
     "endurance_score": Metric(
-        "performance_daily", "endurance_score", "avg", "Endurance score", "score"
+        "performance_daily",
+        "endurance_score",
+        "avg",
+        "Endurance score",
+        "score",
+        description="Garmin's endurance fitness score derived from your VO2 max history and long-effort activities.",
     ),
     "hrv_5min_high": Metric(
-        "performance_daily", "hrv_last_night_5min_high", "max", "HRV 5-min high", "ms"
+        "performance_daily",
+        "hrv_last_night_5min_high",
+        "max",
+        "HRV 5-min high",
+        "ms",
+        description="Highest 5-minute HRV average recorded overnight, capturing your peak parasympathetic recovery.",
     ),
     "hill_score": Metric(
-        "performance_daily", "hill_score", "avg", "Hill score", "score"
+        "performance_daily",
+        "hill_score",
+        "avg",
+        "Hill score",
+        "score",
+        description="Garmin's composite score for hill-running fitness combining strength and endurance components.",
     ),
     "hill_strength_score": Metric(
-        "performance_daily", "hill_strength_score", "avg", "Hill strength", "score"
+        "performance_daily",
+        "hill_strength_score",
+        "avg",
+        "Hill strength",
+        "score",
+        description="The strength component of hill score, reflecting power output on uphill efforts.",
     ),
     "hill_endurance_score": Metric(
-        "performance_daily", "hill_endurance_score", "avg", "Hill endurance", "score"
+        "performance_daily",
+        "hill_endurance_score",
+        "avg",
+        "Hill endurance",
+        "score",
+        description="The endurance component of hill score, reflecting sustained aerobic effort on climbs.",
     ),
     # Garmin's readiness engine scores sleep on its own scale, so this is a
     # different number from the sleep table's sleep_score. Distinct labels keep
@@ -115,6 +324,7 @@ METRICS: dict[str, Metric] = {
         "avg",
         "Sleep score (readiness)",
         "score",
+        description="Sleep quality score as assessed by Garmin's readiness engine, distinct from the standalone sleep score.",
     ),
     "moderate_intensity_minutes": Metric(
         "performance_daily",
@@ -122,6 +332,7 @@ METRICS: dict[str, Metric] = {
         "sum",
         "Moderate intensity",
         "min",
+        description="Weekly minutes at moderate aerobic intensity, sourced from daily stats rather than a separate endpoint.",
     ),
     "vigorous_intensity_minutes": Metric(
         "performance_daily",
@@ -129,12 +340,23 @@ METRICS: dict[str, Metric] = {
         "sum",
         "Vigorous intensity",
         "min",
+        description="Weekly minutes at vigorous aerobic intensity; vigorous minutes count double toward WHO guidelines.",
     ),
     "fitness_age": Metric(
-        "performance_daily", "fitness_age", "avg", "Fitness age", "years"
+        "performance_daily",
+        "fitness_age",
+        "avg",
+        "Fitness age",
+        "years",
+        description="Garmin's estimate of your physiological age based on resting HR, BMI, and vigorous activity minutes.",
     ),
     "running_tolerance": Metric(
-        "performance_daily", "running_tolerance", "avg", "Running tolerance", "load"
+        "performance_daily",
+        "running_tolerance",
+        "avg",
+        "Running tolerance",
+        "load",
+        description="Garmin's estimate of the sustainable weekly running load your body can currently absorb.",
     ),
 }
 

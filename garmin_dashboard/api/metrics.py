@@ -9,12 +9,22 @@ from garmin_dashboard import auth, chart_spec
 
 router = APIRouter(prefix="/api/metrics", tags=["metrics"])
 
+CATEGORIES: dict[str, str] = {
+    "daily_summary": "Daily activity",
+    "sleep": "Sleep",
+    "performance_daily": "Performance & readiness",
+    "body_comp": "Body composition",
+    "activities": "Activities",
+}
+
 
 class MetricInfo(BaseModel):
     name: str
     label: str
     unit: str
     table: str
+    description: str
+    category: str
 
 
 class CatalogResponse(BaseModel):
@@ -65,7 +75,14 @@ def catalog(
 ) -> CatalogResponse:
     return CatalogResponse(
         metrics=[
-            MetricInfo(name=name, label=m.label, unit=m.unit, table=m.table)
+            MetricInfo(
+                name=name,
+                label=m.label,
+                unit=m.unit,
+                table=m.table,
+                description=m.description,
+                category=CATEGORIES[m.table],
+            )
             for name, m in sorted(chart_spec.METRICS.items())
         ]
     )
