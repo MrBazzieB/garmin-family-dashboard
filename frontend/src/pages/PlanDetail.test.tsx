@@ -172,5 +172,13 @@ describe("PlanDetail", () => {
     vi.mocked(fetchPlan).mockRejectedValueOnce(new ApiError(404, "Plan not found"))
     renderPage()
     expect(await screen.findByText(/plan not found/i)).toBeInTheDocument()
+    expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument()
+  })
+
+  it("shows generic error copy on 500, not not-found", async () => {
+    vi.mocked(fetchPlan).mockRejectedValueOnce(new ApiError(500, "Internal Server Error"))
+    renderPage()
+    expect(await screen.findByText(/something went wrong loading this plan/i)).toBeInTheDocument()
+    expect(screen.queryByText(/plan not found/i)).not.toBeInTheDocument()
   })
 })

@@ -87,12 +87,24 @@ export default function PlanDetail() {
   if (plan.error instanceof ApiError && plan.error.status === 401) {
     return <Navigate to="/login" replace />
   }
-  if (plan.error) {
+  if (plan.error instanceof ApiError && plan.error.status === 404) {
     return (
       <div className="min-h-screen">
         <AppHeader title="Training plan" />
         <div className="mx-auto max-w-3xl p-6">
           <p className="text-sm text-[var(--color-ink-muted)]">Plan not found.</p>
+        </div>
+      </div>
+    )
+  }
+  if (plan.error) {
+    return (
+      <div className="min-h-screen">
+        <AppHeader title="Training plan" />
+        <div className="mx-auto max-w-3xl p-6">
+          <p className="text-sm text-[var(--color-ink-muted)]">
+            Something went wrong loading this plan.
+          </p>
         </div>
       </div>
     )
