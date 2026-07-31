@@ -169,7 +169,11 @@ def test_chat_persists_history_and_returns_reply(client, conn, monkeypatch):
         coach, "run_chat", lambda *a, **k: coach.ChatResult("hi there", None)
     )
     response = client.post("/api/coach/chat", json={"message": "hello"})
-    assert response.json() == {"reply": "hi there", "proposed_goal_id": None}
+    assert response.json() == {
+        "reply": "hi there",
+        "proposed_goal_id": None,
+        "proposed_plan_id": None,
+    }
     history = client.get("/api/coach/chat").json()["messages"]
     assert [(m["role"], m["content"]) for m in history] == [
         ("user", "hello"),
@@ -438,3 +442,16 @@ def test_page_context_over_500_chars_is_422(client, conn):
         "/api/coach/chat", json={"message": "hi", "page_context": "x" * 501}
     )
     assert response.status_code == 422
+
+
+def test_chat_returns_proposed_plan_id(client, conn, monkeypatch):
+    _login(client, conn)
+    _configure(client)
+
+    def fake_run_chat(conn_, user_id, config, history, message, page_context=None):
+        return coach.ChatResult("done", proposed_goal_id=7, proposed_plan_id=3)
+
+    monkeypatch.setattr(coach, "run_chat", fake_run_chat)
+    body = client.post("/api/coach/chat", json={"message": "plan me"}).json()
+    assert body["proposed_plan_id"] == 3
+    assert body["proposed_goal_id"] == 7

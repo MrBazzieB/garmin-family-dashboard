@@ -119,6 +119,7 @@ class ChatIn(BaseModel):
 class ChatOut(BaseModel):
     reply: str
     proposed_goal_id: int | None
+    proposed_plan_id: int | None
 
 
 class ChatHistoryItem(BaseModel):
@@ -178,7 +179,11 @@ def chat(
         "INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'assistant', ?)",
         (user_id, result.reply),
     )
-    return ChatOut(reply=result.reply, proposed_goal_id=result.proposed_goal_id)
+    return ChatOut(
+        reply=result.reply,
+        proposed_goal_id=result.proposed_goal_id,
+        proposed_plan_id=result.proposed_plan_id,
+    )
 
 
 @router.get("/chat", response_model=ChatHistory)

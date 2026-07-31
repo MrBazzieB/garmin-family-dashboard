@@ -7,11 +7,13 @@ and its single write is a proposed goal. Enforced by test.
 
 import json
 from dataclasses import dataclass
+from datetime import date as date_type
 
 from pydantic import ValidationError
 
 from garmin_dashboard import chart_spec, intraday, llm
 from garmin_dashboard import goals as goals_mod
+from garmin_dashboard import plans as plans_mod
 from garmin_dashboard.config import Settings
 from garmin_dashboard.db import ConnectionLike
 
@@ -208,13 +210,58 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
             f"- {g['metric']} {g['comparison']} {g['target']} per {g['period']}:"
             f" current {_fmt(progress.current_value)}"
         )
-    if proposed:
+    plan_rows = conn.execute(
+        "SELECT * FROM plans WHERE user_id = ? ORDER BY id", (user_id,)
+    ).fetchall()
+    proposed_plans = [p for p in plan_rows if p["state"] == "proposed"]
+    plan_goal_ids = {p["goal_id"] for p in proposed_plans}
+    # Goals belonging to a pending plan are covered by the plan line below.
+    standalone = [g for g in proposed if g["id"] not in plan_goal_ids]
+    if standalone:
         lines.append(
             "Pending coach proposals (do NOT re-propose): "
             + ", ".join(
-                f"{g['metric']} {g['comparison']} {g['target']}" for g in proposed
+                f"{g['metric']} {g['comparison']} {g['target']}" for g in standalone
             )
         )
+    if proposed_plans:
+        lines.append(
+            "Pending plan proposals (do NOT re-propose); revise with"
+            " revise_plan if asked: "
+            + "; ".join(
+                f"'{p['name']}' (id {p['id']}, {p['start_date']} to {p['end_date']})"
+                for p in proposed_plans
+            )
+        )
+    for p in plan_rows:
+        if p["state"] != "active":
+            continue
+        start = date_type.fromisoformat(p["start_date"])
+        end = date_type.fromisoformat(p["end_date"])
+        total = ((end - start).days + 1) // 7
+        week = plans_mod.current_week(p["start_date"], p["end_date"])
+        if week is None:
+            lines.append(
+                f"Active plan '{p['name']}' is outside its date range"
+                f" ({p['start_date']} to {p['end_date']}) — suggest marking it"
+                " completed if it has ended."
+            )
+            continue
+        lines.append(f"Active plan '{p['name']}': week {week} of {total}.")
+        window = plans_mod.week_window(p["start_date"], week)
+        targets = conn.execute(
+            "SELECT * FROM plan_targets WHERE plan_id = ? AND user_id = ?"
+            " AND week = ? ORDER BY id",
+            (p["id"], user_id, week),
+        ).fetchall()
+        if not targets:
+            lines.append("- this week: rest week, no targets")
+        for t in targets:
+            progress = plans_mod.target_progress(conn, user_id, t, window)
+            lines.append(
+                f"- this week: {t['metric']} {t['comparison']} {t['target']},"
+                f" current {_fmt(progress.current_value)}"
+            )
     return "\n".join(lines)
 
 
@@ -223,9 +270,50 @@ class ToolContext:
     conn: ConnectionLike
     user_id: int
     proposed_goal_id: int | None = None
+    proposed_plan_id: int | None = None
 
 
 _RANGE_ENUM = ["7d", "30d", "90d", "1y"]
+
+_TARGET_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "metric": {"type": "string"},
+        "comparison": {"type": "string", "enum": ["at_least", "at_most"]},
+        "target": {"type": "number"},
+    },
+    "required": ["metric", "comparison", "target"],
+}
+
+_PLAN_PROPERTIES = {
+    "goal": {
+        "type": "object",
+        "description": "The single goal this plan works toward.",
+        "properties": {
+            "metric": {"type": "string"},
+            "target": {"type": "number"},
+            "comparison": {"type": "string", "enum": ["at_least", "at_most"]},
+            "period": {"type": "string", "enum": ["day", "week", "month"]},
+        },
+        "required": ["metric", "target", "comparison"],
+    },
+    "name": {"type": "string", "description": "Plan name, 1-80 chars."},
+    "rationale": {"type": "string", "description": "One short paragraph of reasoning."},
+    "start_date": {"type": "string", "description": "YYYY-MM-DD, MUST be a Monday."},
+    "weeks": {
+        "type": "array",
+        "description": "1-26 weeks; each listed week carries 1-6 measurable"
+        " targets. Omit rest weeks entirely.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "week": {"type": "integer", "description": "1-based from start_date"},
+                "targets": {"type": "array", "items": _TARGET_SCHEMA},
+            },
+            "required": ["week", "targets"],
+        },
+    },
+}
 
 TOOLS: list[llm.ToolSpec] = [
     llm.ToolSpec(
@@ -294,6 +382,29 @@ TOOLS: list[llm.ToolSpec] = [
                 "period": {"type": "string", "enum": ["day", "week", "month"]},
             },
             "required": ["metric", "target", "comparison"],
+        },
+    ),
+    llm.ToolSpec(
+        "propose_plan",
+        "Propose ONE training plan linked to ONE new goal: a horizon of weekly"
+        " measurable targets tracked against the user's synced data. Saved as"
+        " a pending proposal the user must accept. Do not re-propose plans"
+        " listed as pending — revise them with revise_plan instead.",
+        {
+            "type": "object",
+            "properties": _PLAN_PROPERTIES,
+            "required": ["goal", "name", "start_date", "weeks"],
+        },
+    ),
+    llm.ToolSpec(
+        "revise_plan",
+        "Replace a PENDING (proposed) plan with a revised version — same shape"
+        " as propose_plan plus plan_id. Use when the user asks for changes to"
+        " a pending proposal. Active plans cannot be revised.",
+        {
+            "type": "object",
+            "properties": {"plan_id": {"type": "integer"}, **_PLAN_PROPERTIES},
+            "required": ["plan_id", "goal", "name", "start_date", "weeks"],
         },
     ),
 ]
@@ -398,6 +509,65 @@ def _tool_propose_goal(ctx: ToolContext, args: dict) -> str:
     )
 
 
+def _plan_specs(args: dict) -> tuple[goals_mod.GoalSpec, plans_mod.PlanSpec]:
+    goal_args = args.get("goal")
+    if not isinstance(goal_args, dict):
+        raise TypeError("goal must be an object with metric/target/comparison")
+    goal_spec = goals_mod.GoalSpec(
+        metric=goal_args.get("metric"),
+        target=goal_args.get("target"),
+        comparison=goal_args.get("comparison"),
+        period=goal_args.get("period") or "week",
+    )
+    plan_spec = plans_mod.PlanSpec(
+        name=args.get("name"),
+        rationale=args.get("rationale"),
+        start_date=args.get("start_date"),
+        weeks=args.get("weeks") or [],
+    )
+    return goal_spec, plan_spec
+
+
+def _tool_propose_plan(ctx: ToolContext, args: dict) -> str:
+    goal_spec, plan_spec = _plan_specs(args)
+    goal_id, plan_id = plans_mod.create_proposal(
+        ctx.conn, ctx.user_id, goal_spec, plan_spec
+    )
+    ctx.proposed_goal_id = goal_id
+    ctx.proposed_plan_id = plan_id
+    return (
+        "Plan proposed and pending user acceptance on their dashboard —"
+        " nothing is active yet. If the user wants changes, call revise_plan"
+        f" with plan_id {plan_id} and the full revised plan."
+    )
+
+
+def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
+    try:
+        plan_id = int(args.get("plan_id"))
+    except TypeError, ValueError:
+        return "Error: plan_id must be an integer."
+    row = ctx.conn.execute(
+        "SELECT * FROM plans WHERE id = ? AND user_id = ?",
+        (plan_id, ctx.user_id),
+    ).fetchone()
+    if row is None:
+        return f"Error: no pending plan with id {plan_id} for this user."
+    if row["state"] != "proposed":
+        return (
+            "Error: only proposed plans can be revised. This plan is"
+            f" {row['state']} — explain to the user that active plans change"
+            " only via a new proposal, and offer to propose one."
+        )
+    goal_spec, plan_spec = _plan_specs(args)
+    plans_mod.replace_proposal(
+        ctx.conn, ctx.user_id, plan_id, row["goal_id"], goal_spec, plan_spec
+    )
+    ctx.proposed_plan_id = plan_id
+    ctx.proposed_goal_id = row["goal_id"]
+    return "Plan revised. It is still pending user acceptance on the dashboard."
+
+
 MAX_TOOL_ITERATIONS = 6
 
 _CHAT_SYSTEM = """You are the AI Coach for a personal Garmin fitness dashboard.
@@ -411,6 +581,11 @@ Rules:
 - When the user wants a target to work toward, you may call propose_goal ONCE
   with a sensible, achievable goal, then tell them to accept it on the
   dashboard. Never re-propose a goal listed as pending.
+- When the user wants a structured training plan, call propose_plan ONCE with
+  weekly measurable targets, then tell them to accept it on the dashboard.
+  If they ask for changes to a pending plan, call revise_plan with its id.
+  Never re-propose a plan listed as pending; active plans change only via a
+  new proposal.
 
 {snapshot}"""
 
@@ -424,6 +599,7 @@ no speculation, no invented numbers, no medical diagnosis."""
 class ChatResult:
     reply: str
     proposed_goal_id: int | None
+    proposed_plan_id: int | None = None
 
 
 def run_chat(
@@ -449,9 +625,11 @@ def run_chat(
         )
     if reply.stop == "refusal":
         return ChatResult(
-            "The model declined to answer this request.", ctx.proposed_goal_id
+            "The model declined to answer this request.",
+            ctx.proposed_goal_id,
+            ctx.proposed_plan_id,
         )
-    return ChatResult(reply.text, ctx.proposed_goal_id)
+    return ChatResult(reply.text, ctx.proposed_goal_id, ctx.proposed_plan_id)
 
 
 def _tool_loop(
@@ -509,6 +687,8 @@ _TOOL_FUNCS = {
     "list_activities": _tool_list_activities,
     "get_intraday_day": _tool_get_intraday_day,
     "propose_goal": _tool_propose_goal,
+    "propose_plan": _tool_propose_plan,
+    "revise_plan": _tool_revise_plan,
 }
 
 

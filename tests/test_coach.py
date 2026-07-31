@@ -432,6 +432,7 @@ def test_coach_modules_cannot_reach_garmin():
 
     import garmin_dashboard.api.coach
     import garmin_dashboard.api.dashboards
+    import garmin_dashboard.api.plans
     import garmin_dashboard.coach
     import garmin_dashboard.llm.anthropic
     import garmin_dashboard.llm.openai_compat  # noqa: F401
@@ -442,6 +443,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.llm",
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
+        "garmin_dashboard.api.plans",
     }
 
     def imports_of(module_name):
@@ -497,6 +499,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.coach",
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
+        "garmin_dashboard.api.plans",
         "garmin_dashboard.llm.anthropic",
         "garmin_dashboard.llm.openai_compat",
     }
@@ -677,3 +680,195 @@ def test_run_explain_sends_series_no_tools(conn, monkeypatch):
     assert out == "an explanation"
     assert seen["tools"] is None
     assert "5555" in seen["user"]
+
+
+# ---------------------------------------------------------------------------
+# M15: propose_plan / revise_plan tools + snapshot plan sections
+# ---------------------------------------------------------------------------
+
+
+def _next_monday() -> str:
+    from datetime import datetime, timedelta
+
+    today = datetime.now().astimezone().date()
+    return (today + timedelta(days=(7 - today.weekday()) % 7 or 7)).isoformat()
+
+
+def _plan_args(**over):
+    args = {
+        "goal": {
+            "metric": "steps",
+            "target": 70000,
+            "comparison": "at_least",
+            "period": "week",
+        },
+        "name": "5k build-up",
+        "rationale": "Base first.",
+        "start_date": _next_monday(),
+        "weeks": [
+            {
+                "week": 1,
+                "targets": [
+                    {"metric": "steps", "comparison": "at_least", "target": 40000}
+                ],
+            },
+            {
+                "week": 2,
+                "targets": [
+                    {"metric": "steps", "comparison": "at_least", "target": 50000}
+                ],
+            },
+        ],
+    }
+    args.update(over)
+    return args
+
+
+def test_propose_plan_writes_proposed_goal_plan_and_targets(conn):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    result = coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    assert "pending" in result
+    plan = conn.execute("SELECT * FROM plans").fetchone()
+    assert plan["state"] == "proposed"
+    assert plan["user_id"] == uid
+    goal = conn.execute("SELECT * FROM goals").fetchone()
+    assert (goal["source"], goal["state"]) == ("coach", "proposed")
+    assert plan["goal_id"] == goal["id"]
+    assert conn.execute("SELECT COUNT(*) AS n FROM plan_targets").fetchone()["n"] == 2
+    assert ctx.proposed_plan_id == plan["id"]
+    assert ctx.proposed_goal_id == goal["id"]
+
+
+def test_propose_plan_invalid_is_retryable_error_and_writes_nothing(conn):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    bad = _plan_args(start_date="2026-08-04")  # a Tuesday
+    result = coach.dispatch_tool(ctx, _call("propose_plan", bad))
+    assert result.startswith("Error:")
+    assert "Monday" in result
+    assert conn.execute("SELECT COUNT(*) AS n FROM plans").fetchone()["n"] == 0
+    assert conn.execute("SELECT COUNT(*) AS n FROM goals").fetchone()["n"] == 0
+
+
+def test_propose_plan_unknown_metric_returns_catalogue(conn):
+    uid = _user(conn)
+    args = _plan_args(
+        weeks=[
+            {
+                "week": 1,
+                "targets": [{"metric": "nope", "comparison": "at_least", "target": 1}],
+            }
+        ]
+    )
+    result = coach.dispatch_tool(_ctx(conn, uid), _call("propose_plan", args))
+    assert result.startswith("Error:")
+    assert "Valid metrics:" in result
+
+
+def test_revise_plan_replaces_a_proposed_plan(conn):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    plan_id = ctx.proposed_plan_id
+    easier = _plan_args(
+        name="Gentler build-up",
+        weeks=[
+            {
+                "week": 1,
+                "targets": [
+                    {"metric": "steps", "comparison": "at_least", "target": 20000}
+                ],
+            }
+        ],
+    )
+    easier["plan_id"] = plan_id
+    result = coach.dispatch_tool(ctx, _call("revise_plan", easier))
+    assert "revised" in result.lower()
+    plan = conn.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
+    assert plan["name"] == "Gentler build-up"
+    assert plan["state"] == "proposed"  # revision never activates
+    targets = conn.execute(
+        "SELECT * FROM plan_targets WHERE plan_id = ?", (plan_id,)
+    ).fetchall()
+    assert len(targets) == 1 and targets[0]["target"] == 20000
+
+
+def test_revise_plan_refuses_active_plans(conn):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    conn.execute("UPDATE plans SET state = 'active'")
+    args = _plan_args()
+    args["plan_id"] = ctx.proposed_plan_id
+    result = coach.dispatch_tool(ctx, _call("revise_plan", args))
+    assert result.startswith("Error:")
+    assert "new proposal" in result  # instructs the model to explain amendments
+
+
+def test_revise_plan_rejects_foreign_and_unknown_ids(conn):
+    uid = _user(conn)
+    other = _user(conn, "u2")
+    other_ctx = _ctx(conn, other)
+    coach.dispatch_tool(other_ctx, _call("propose_plan", _plan_args()))
+    args = _plan_args()
+    args["plan_id"] = other_ctx.proposed_plan_id
+    result = coach.dispatch_tool(_ctx(conn, uid), _call("revise_plan", args))
+    assert result.startswith("Error:")
+    args["plan_id"] = 99999
+    assert coach.dispatch_tool(_ctx(conn, uid), _call("revise_plan", args)).startswith(
+        "Error:"
+    )
+
+
+def test_snapshot_lists_pending_plan_proposals_and_hides_their_goals(conn, settings):
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    snapshot = coach.build_snapshot(conn, uid)
+    assert "Pending plan proposals (do NOT re-propose)" in snapshot
+    assert "5k build-up" in snapshot
+    # The plan-linked proposed goal is covered by the plan line, not repeated
+    # in the standalone goal-proposals line.
+    assert "Pending coach proposals" not in snapshot
+
+
+def test_snapshot_active_plan_shows_week_and_targets(conn, settings):
+    from datetime import datetime, timedelta
+
+    uid = _user(conn)
+    today = datetime.now().astimezone().date()
+    start = (today - timedelta(days=today.weekday())).isoformat()  # this Monday
+    end = (today - timedelta(days=today.weekday()) + timedelta(days=13)).isoformat()
+    goal_id = conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period, source,"
+        " state) VALUES (?, 'steps', 70000, 'at_least', 'week', 'coach', 'active')"
+        " RETURNING id",
+        (uid,),
+    ).fetchone()["id"]
+    plan_id = conn.execute(
+        "INSERT INTO plans (user_id, goal_id, name, start_date, end_date, state)"
+        " VALUES (?, ?, 'Live plan', ?, ?, 'active') RETURNING id",
+        (uid, goal_id, start, end),
+    ).fetchone()["id"]
+    conn.execute(
+        "INSERT INTO plan_targets (plan_id, user_id, week, metric, comparison,"
+        " target) VALUES (?, ?, 1, 'steps', 'at_least', 40000)",
+        (plan_id, uid),
+    )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 12000)",
+        (uid, today.isoformat()),
+    )
+    snapshot = coach.build_snapshot(conn, uid)
+    assert "Active plan 'Live plan': week 1 of 2" in snapshot
+    assert "steps at_least 40000" in snapshot
+    assert "12000" in snapshot
+
+
+def test_snapshot_is_scoped_for_plans(conn, settings):
+    uid = _user(conn)
+    other = _user(conn, "u2")
+    coach.dispatch_tool(_ctx(conn, other), _call("propose_plan", _plan_args()))
+    snapshot = coach.build_snapshot(conn, uid)
+    assert "5k build-up" not in snapshot
