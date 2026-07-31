@@ -312,10 +312,13 @@ export const testCoachConnection = (body: {
 export type ChatMessage = { role: string; content: string; created_at: string }
 export const fetchCoachChat = () => apiGet<{ messages: ChatMessage[] }>("/api/coach/chat")
 export const sendCoachChat = (message: string, pageContext?: string) =>
-  apiPost<{ reply: string; proposed_goal_id: number | null }>("/api/coach/chat", {
-    message,
-    ...(pageContext ? { page_context: pageContext } : {}),
-  })
+  apiPost<{ reply: string; proposed_goal_id: number | null; proposed_plan_id: number | null }>(
+    "/api/coach/chat",
+    {
+      message,
+      ...(pageContext ? { page_context: pageContext } : {}),
+    },
+  )
 export const clearCoachChat = () => apiDelete<{ ok: boolean }>("/api/coach/chat")
 export const explainChart = (spec: ChartSpec) =>
   apiPost<{ explanation: string }>("/api/coach/explain", spec)
@@ -368,3 +371,71 @@ export const fetchLayout = () =>
   apiGet<{ cards: LayoutCard[] | null }>("/api/dashboard-layout")
 export const saveLayout = (cards: LayoutCard[]) =>
   apiPut<{ cards: LayoutCard[] | null }>("/api/dashboard-layout", { cards })
+
+export type PlanState = "proposed" | "active" | "completed" | "abandoned"
+
+export type PlanGoal = {
+  id: number
+  metric: string
+  label: string
+  unit: string
+  target: number
+  comparison: GoalComparison
+  period: GoalPeriod
+  state: string
+}
+
+export type PlanTarget = {
+  metric: string
+  label: string
+  unit: string
+  comparison: GoalComparison
+  target: number
+  actual: number | null
+  progress_pct: number | null
+  met: boolean | null
+}
+
+export type PlanWeek = {
+  week: number
+  start: string
+  end: string
+  current: boolean
+  targets: PlanTarget[]
+}
+
+export type PlanListItem = {
+  id: number
+  goal_id: number
+  name: string
+  state: PlanState
+  start_date: string
+  end_date: string
+  weeks: number
+  current_week: number | null
+  goal: PlanGoal
+}
+
+export type Plan = {
+  id: number
+  goal_id: number
+  name: string
+  rationale: string | null
+  state: PlanState
+  start_date: string
+  end_date: string
+  created_at: string
+  current_week: number | null
+  goal: PlanGoal
+  weeks: PlanWeek[]
+}
+
+export const fetchPlans = () => apiGet<{ plans: PlanListItem[] }>("/api/plans")
+export const fetchPlan = (id: string) =>
+  apiGet<Plan>(`/api/plans/${encodeURIComponent(id)}`)
+export const acceptPlan = (id: number) => apiPost<Plan>(`/api/plans/${id}/accept`)
+export const setPlanState = (id: number, state: "completed" | "abandoned") =>
+  apiPost<Plan>(`/api/plans/${id}/state`, { state })
+export const deletePlan = (id: number) => apiDelete<{ ok: boolean }>(`/api/plans/${id}`)
+export const suggestWorkouts = (id: number, week: number) =>
+  apiPost<{ suggestion: string }>(`/api/plans/${id}/suggest-workouts?week=${week}`)

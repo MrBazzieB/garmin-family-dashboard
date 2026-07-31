@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -10,13 +11,17 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  acceptPlan,
   archiveGoal,
   createGoal,
+  deletePlan,
   fetchCatalog,
   fetchGoals,
+  fetchPlans,
   updateGoal,
   type Goal,
   type GoalPayload,
+  type PlanListItem,
 } from "@/lib/api"
 
 const PERIOD_LABEL: Record<Goal["period"], string> = {
@@ -65,12 +70,53 @@ function GoalMeter({ goal }: { goal: Goal }) {
   )
 }
 
+function PlanProposal({ plan }: { plan: PlanListItem }) {
+  const queryClient = useQueryClient()
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["plans"] })
+    queryClient.invalidateQueries({ queryKey: ["goals"] })
+  }
+  const accept = useMutation({ mutationFn: () => acceptPlan(plan.id), onSuccess: invalidate })
+  const discard = useMutation({ mutationFn: () => deletePlan(plan.id), onSuccess: invalidate })
+  const g = plan.goal
+  return (
+    <div className="rounded-lg border border-[var(--color-series-1)]/40 p-3 space-y-1">
+      <p className="text-sm">
+        <span className="font-semibold">{plan.name}</span>
+        <span className="ml-2 text-[11px] text-[var(--color-ink-muted)]">
+          proposed plan · {plan.weeks} weeks
+        </span>
+      </p>
+      <p className="text-xs text-[var(--color-ink-secondary)]">
+        {plan.start_date} – {plan.end_date} · goal: {g.label}{" "}
+        {g.comparison === "at_least" ? "≥" : "≤"} {formatValue(g.target, g.unit)} per {g.period}
+      </p>
+      <div className="flex items-center gap-2">
+        <Button size="sm" onClick={() => accept.mutate()} disabled={accept.isPending}>
+          Accept
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => discard.mutate()} disabled={discard.isPending}>
+          Discard
+        </Button>
+        <Link to={`/plans/${plan.id}`} className="text-[11px] underline text-[var(--color-ink-muted)]">
+          Details
+        </Link>
+      </div>
+      <p className="text-[11px] text-[var(--color-ink-muted)]">
+        Want changes? Refine it in the coach chat before accepting.
+      </p>
+    </div>
+  )
+}
+
 function GoalRow({
   goal,
   onEdit,
+  planId,
 }: {
   goal: Goal
   onEdit: (goal: Goal) => void
+  planId?: number
 }) {
   const queryClient = useQueryClient()
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["goals"] })
@@ -137,6 +183,11 @@ function GoalRow({
           >
             Archive
           </button>
+          {planId != null ? (
+            <Link to={`/plans/${planId}`} className="text-[11px] underline text-[var(--color-ink-muted)]">
+              View plan →
+            </Link>
+          ) : null}
         </span>
       </div>
       {goal.progress_pct != null ? <GoalMeter goal={goal} /> : null}
@@ -292,6 +343,7 @@ function GoalForm({
 
 export function GoalsCard() {
   const goals = useQuery({ queryKey: ["goals"], queryFn: fetchGoals })
+  const plans = useQuery({ queryKey: ["plans"], queryFn: fetchPlans })
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Goal | null>(null)
 
@@ -305,7 +357,16 @@ export function GoalsCard() {
     setFormOpen(true)
   }
 
-  const list = goals.data?.goals ?? []
+  const planList = plans.data?.plans ?? []
+  const pendingPlans = planList.filter((p) => p.state === "proposed")
+  const pendingGoalIds = new Set(pendingPlans.map((p) => p.goal_id))
+  const planByGoal = new Map(
+    planList.filter((p) => p.state !== "proposed").map((p) => [p.goal_id, p.id]),
+  )
+
+  const list = (goals.data?.goals ?? []).filter(
+    (g) => !(g.state === "proposed" && pendingGoalIds.has(g.id)),
+  )
 
   return (
     <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
@@ -317,17 +378,24 @@ export function GoalsCard() {
           New goal
         </Button>
       </div>
-      {list.length === 0 ? (
+      {pendingPlans.length > 0 && (
+        <div className="mt-2 space-y-2">
+          {pendingPlans.map((plan) => (
+            <PlanProposal key={plan.id} plan={plan} />
+          ))}
+        </div>
+      )}
+      {list.length === 0 && pendingPlans.length === 0 ? (
         <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
           No goals yet — set one to track progress.
         </p>
-      ) : (
+      ) : list.length > 0 ? (
         <ul className="mt-2 space-y-3">
           {list.map((goal) => (
-            <GoalRow key={goal.id} goal={goal} onEdit={openEdit} />
+            <GoalRow key={goal.id} goal={goal} onEdit={openEdit} planId={planByGoal.get(goal.id)} />
           ))}
         </ul>
-      )}
+      ) : null}
       <Dialog open={formOpen} onOpenChange={(open) => !open && setFormOpen(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

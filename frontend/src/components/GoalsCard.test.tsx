@@ -1,8 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { archiveGoal, createGoal, fetchGoals, updateGoal, type Goal } from "@/lib/api"
+import {
+  acceptPlan,
+  archiveGoal,
+  createGoal,
+  deletePlan,
+  fetchGoals,
+  fetchPlans,
+  updateGoal,
+  type Goal,
+  type Plan,
+  type PlanListItem,
+} from "@/lib/api"
 import { GoalsCard } from "./GoalsCard"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -10,6 +22,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     fetchGoals: vi.fn(async () => ({ goals: [] })),
+    fetchPlans: vi.fn(async () => ({ plans: [] })),
     fetchCatalog: vi.fn(async () => ({
       metrics: [
         { name: "steps", label: "Steps", unit: "steps", table: "daily_summary" },
@@ -19,6 +32,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     createGoal: vi.fn(async () => ({}) as Goal),
     updateGoal: vi.fn(async () => ({}) as Goal),
     archiveGoal: vi.fn(async () => ({ ok: true })),
+    acceptPlan: vi.fn(async () => ({}) as Plan),
+    deletePlan: vi.fn(async () => ({ ok: true })),
   }
 })
 
@@ -46,9 +61,11 @@ const goal = (over: Partial<Goal>): Goal => ({
 function renderCard() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
-      <GoalsCard />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <GoalsCard />
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -191,5 +208,64 @@ describe("GoalsCard", () => {
     renderCard()
     await userEvent.click(await screen.findByRole("button", { name: /archive/i }))
     await waitFor(() => expect(archiveGoal).toHaveBeenCalledWith(3))
+  })
+})
+
+const planItem = (over: Partial<PlanListItem>): PlanListItem => ({
+  id: 5,
+  goal_id: 9,
+  name: "5k build-up",
+  state: "proposed",
+  start_date: "2026-08-03",
+  end_date: "2026-08-30",
+  weeks: 4,
+  current_week: null,
+  goal: {
+    id: 9, metric: "steps", label: "Steps", unit: "steps",
+    target: 70000, comparison: "at_least", period: "week", state: "proposed",
+  },
+  ...over,
+})
+
+describe("GoalsCard plans", () => {
+  it("renders a pending plan proposal with Accept/Discard and a refine hint", async () => {
+    vi.mocked(fetchPlans).mockResolvedValueOnce({ plans: [planItem({})] })
+    renderCard()
+    expect(await screen.findByText("5k build-up")).toBeInTheDocument()
+    expect(screen.getByText(/proposed plan/i)).toBeInTheDocument()
+    expect(screen.getByText(/2026-08-03/)).toBeInTheDocument()
+    expect(screen.getByText(/refine it in the coach chat/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Accept" }))
+    await waitFor(() => expect(acceptPlan).toHaveBeenCalledWith(5))
+  })
+
+  it("discards a proposal via deletePlan", async () => {
+    vi.mocked(fetchPlans).mockResolvedValueOnce({ plans: [planItem({})] })
+    renderCard()
+    await screen.findByText("5k build-up")
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(deletePlan).toHaveBeenCalledWith(5))
+  })
+
+  it("hides a proposed goal that belongs to a pending plan", async () => {
+    vi.mocked(fetchGoals).mockResolvedValueOnce({
+      goals: [goal({ id: 9, state: "proposed", source: "coach" })],
+    })
+    vi.mocked(fetchPlans).mockResolvedValueOnce({ plans: [planItem({ goal_id: 9 })] })
+    renderCard()
+    await screen.findByText("5k build-up")
+    // The plan card owns Accept/Discard — exactly one Accept on screen.
+    expect(screen.getAllByRole("button", { name: "Accept" })).toHaveLength(1)
+    expect(screen.queryByText(/proposed by coach/)).not.toBeInTheDocument()
+  })
+
+  it("links an active goal to its plan", async () => {
+    vi.mocked(fetchGoals).mockResolvedValueOnce({ goals: [goal({ id: 9 })] })
+    vi.mocked(fetchPlans).mockResolvedValueOnce({
+      plans: [planItem({ state: "active" })],
+    })
+    renderCard()
+    const link = await screen.findByRole("link", { name: /view plan/i })
+    expect(link).toHaveAttribute("href", "/plans/5")
   })
 })

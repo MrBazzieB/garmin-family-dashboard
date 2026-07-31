@@ -40,6 +40,10 @@ export default function Coach() {
         setProposed(true)
         queryClient.invalidateQueries({ queryKey: ["goals"] })
       }
+      if (r.proposed_plan_id != null) {
+        setProposed(true)
+        queryClient.invalidateQueries({ queryKey: ["plans"] })
+      }
     },
     onError: (e) => {
       const message = e instanceof Error ? e.message : "request failed"
