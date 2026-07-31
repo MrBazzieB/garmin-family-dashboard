@@ -352,3 +352,12 @@ export type BuildChartResult = {
 
 export const buildChart = (prompt: string) =>
   apiPost<BuildChartResult>("/api/coach/build-chart", { prompt })
+
+export type LayoutCard =
+  | { kind: "builtin"; id: string }
+  | { kind: "custom"; title: string; spec: ChartSpec }
+
+export const fetchLayout = () =>
+  apiGet<{ cards: LayoutCard[] | null }>("/api/dashboard-layout")
+export const saveLayout = (cards: LayoutCard[]) =>
+  apiPut<{ cards: LayoutCard[] | null }>("/api/dashboard-layout", { cards })

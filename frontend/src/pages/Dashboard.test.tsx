@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useLocation } from "react-router"
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { fetchGear, fetchSummary, type User } from "@/lib/api"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { fetchGear, fetchLayout, fetchSummary, saveLayout, type User } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 import Dashboard from "./Dashboard"
 
@@ -29,6 +29,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
+    fetchLayout: vi.fn(async () => ({ cards: null })),
+    saveLayout: vi.fn(async () => ({ cards: null })),
   }
 })
 
@@ -41,7 +43,7 @@ function LocationDisplay() {
   return <div data-testid="search">{search}</div>
 }
 
-function renderDashboard(url: string) {
+function renderDashboard(url: string = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
@@ -207,3 +209,66 @@ describe("Dashboard wiring — performance tiles", () => {
 
 // Coach gating and nav-menu entries are tested in AppHeader.test.tsx,
 // which is now the authoritative test for those behaviors.
+
+describe("Dashboard layout customization", () => {
+  beforeEach(() => {
+    vi.mocked(fetchLayout).mockResolvedValue({ cards: null })
+    vi.mocked(saveLayout).mockResolvedValue({ cards: null })
+  })
+
+  it("renders the default cards when no layout is stored", async () => {
+    renderDashboard()
+    expect(await screen.findByText(/steps — last 30 days/i)).toBeInTheDocument()
+    expect(screen.getByText(/gear/i)).toBeInTheDocument()
+  })
+
+  it("renders only the stored layout's cards", async () => {
+    vi.mocked(fetchLayout).mockResolvedValue({
+      cards: [
+        { kind: "builtin", id: "steps_tile" },
+        { kind: "custom", title: "My weight", spec: { metric: "weight_kg", range: "90d", chart: "line" } },
+      ],
+    })
+    renderDashboard()
+    expect(await screen.findByText("My weight")).toBeInTheDocument()
+    expect(screen.queryByText(/gear/i)).toBeNull()
+  })
+
+  it("skips unknown builtin ids instead of crashing", async () => {
+    vi.mocked(fetchLayout).mockResolvedValue({
+      cards: [
+        { kind: "builtin", id: "from_the_future" },
+        { kind: "builtin", id: "steps_tile" },
+      ],
+    })
+    renderDashboard()
+    expect(await screen.findByText(/steps today/i)).toBeInTheDocument()
+  })
+
+  it("edit mode removes a card and saves the layout without it", async () => {
+    renderDashboard()
+    await screen.findByText(/steps — last 30 days/i)
+    await userEvent.click(screen.getByRole("button", { name: /edit dashboard/i }))
+    await userEvent.click(screen.getByRole("button", { name: /remove gear/i }))
+    await userEvent.click(screen.getByRole("button", { name: /^done$/i }))
+    await waitFor(() => expect(saveLayout).toHaveBeenCalled())
+    const cards = vi.mocked(saveLayout).mock.calls[0][0]
+    expect(cards.some((c) => c.kind === "builtin" && c.id === "gear")).toBe(false)
+    expect(cards.some((c) => c.kind === "builtin" && c.id === "steps_tile")).toBe(true)
+  })
+
+  it("edit mode adds a hidden builtin card back", async () => {
+    vi.mocked(fetchLayout).mockResolvedValue({
+      cards: [{ kind: "builtin", id: "steps_tile" }],
+    })
+    renderDashboard()
+    await screen.findByText(/steps today/i)
+    await userEvent.click(screen.getByRole("button", { name: /edit dashboard/i }))
+    await userEvent.click(screen.getByRole("button", { name: /add card/i }))
+    await userEvent.click(await screen.findByRole("button", { name: /^gear$/i }))
+    await userEvent.click(screen.getByRole("button", { name: /^done$/i }))
+    await waitFor(() => expect(saveLayout).toHaveBeenCalled())
+    const cards = vi.mocked(saveLayout).mock.calls[0][0]
+    expect(cards.some((c) => c.kind === "builtin" && c.id === "gear")).toBe(true)
+  })
+})
