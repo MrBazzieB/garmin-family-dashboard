@@ -31,6 +31,13 @@ export function ChartForm({
   const [chart, setChart] = useState<ChartSpec["chart"]>(initial?.spec.chart ?? "line")
   const [title, setTitle] = useState(initial?.title ?? "")
 
+  // When an AI-built chart with a custom range (start+end) is loaded for
+  // editing, the range select has no date-picker, so we preserve the original
+  // start/end if the user leaves range as "custom". If they switch to a
+  // preset the dates are intentionally dropped.
+  const initialCustomStart = initial?.spec.range === "custom" ? initial.spec.start : undefined
+  const initialCustomEnd = initial?.spec.range === "custom" ? initial.spec.end : undefined
+
   const label = (name: string) => metrics.find((m) => m.name === name)?.label ?? name
 
   return (
@@ -40,6 +47,10 @@ export function ChartForm({
         e.preventDefault()
         const spec: ChartSpec = { metric, range, granularity, chart }
         if (compareTo) spec.compare_to = compareTo
+        if (range === "custom" && initialCustomStart && initialCustomEnd) {
+          spec.start = initialCustomStart
+          spec.end = initialCustomEnd
+        }
         onSubmit({ title: title.trim() || label(metric), spec })
       }}
     >
@@ -90,6 +101,9 @@ export function ChartForm({
                 {r}
               </option>
             ))}
+            {initialCustomStart && initialCustomEnd && (
+              <option value="custom">custom (kept)</option>
+            )}
           </select>
         </div>
         <div className="space-y-1">

@@ -35,6 +35,14 @@ export default function Dashboards() {
 
   const dashboards = list.data?.dashboards ?? []
 
+  if (list.error) {
+    return (
+      <div className="mx-auto max-w-2xl p-6">
+        <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading your dashboards.</p>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-2xl p-6">
       <header className="mb-4 flex items-center justify-between">

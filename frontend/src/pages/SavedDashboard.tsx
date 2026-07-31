@@ -80,6 +80,14 @@ export default function SavedDashboard() {
       </div>
     )
   }
+  if (dashboard.error) {
+    return (
+      <div className="mx-auto max-w-2xl p-6">
+        <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this dashboard.</p>
+        <Link to="/dashboards" className="text-sm underline">Back to dashboards</Link>
+      </div>
+    )
+  }
   if (!dashboard.data) return null
 
   const charts = dashboard.data.charts
@@ -120,13 +128,15 @@ export default function SavedDashboard() {
   }
 
   function addChart(chart: DashboardChart) {
-    save.mutate([...charts, chart])
-    setFormOpen(false)
+    save.mutate([...charts, chart], {
+      onSuccess: () => setFormOpen(false),
+    })
   }
 
   function editChart(index: number, chart: DashboardChart) {
-    save.mutate(charts.map((c, i) => (i === index ? chart : c)))
-    setEditIndex(null)
+    save.mutate(charts.map((c, i) => (i === index ? chart : c)), {
+      onSuccess: () => setEditIndex(null),
+    })
   }
 
   function removeChart(index: number) {
@@ -161,6 +171,11 @@ export default function SavedDashboard() {
       </header>
 
       <main className="p-6">
+        {save.error && (
+          <p className="mb-4 text-sm text-red-500">
+            {save.error instanceof Error ? save.error.message : "Save failed"}
+          </p>
+        )}
         {charts.length === 0 ? (
           <p className="text-sm opacity-70">
             No charts yet. Add one by hand or build one with AI.
@@ -170,16 +185,16 @@ export default function SavedDashboard() {
             {charts.map((chart, index) => (
               <div key={`${chart.title}-${index}`} className="space-y-1">
                 <div className="flex justify-end gap-1">
-                  <Button variant="ghost" size="sm" aria-label={`Move up ${chart.title}`} disabled={index === 0} onClick={() => move(index, -1)}>
+                  <Button variant="ghost" size="sm" aria-label={`Move up ${chart.title}`} disabled={index === 0 || save.isPending} onClick={() => move(index, -1)}>
                     ↑<span className="sr-only"> move up</span>
                   </Button>
-                  <Button variant="ghost" size="sm" aria-label={`Move down ${chart.title}`} disabled={index === charts.length - 1} onClick={() => move(index, 1)}>
+                  <Button variant="ghost" size="sm" aria-label={`Move down ${chart.title}`} disabled={index === charts.length - 1 || save.isPending} onClick={() => move(index, 1)}>
                     ↓<span className="sr-only"> move down</span>
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setEditIndex(index)}>
+                  <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => setEditIndex(index)}>
                     Edit
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => removeChart(index)}>
+                  <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => removeChart(index)}>
                     Remove
                   </Button>
                 </div>

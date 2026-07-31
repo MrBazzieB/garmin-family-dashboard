@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createDashboard, deleteDashboard, fetchDashboards } from "@/lib/api"
+import { ApiError, createDashboard, deleteDashboard, fetchDashboards } from "@/lib/api"
 import Dashboards from "@/pages/Dashboards"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -79,5 +79,11 @@ describe("Dashboards list", () => {
     await screen.findByText("Training")
     await userEvent.click(screen.getByRole("button", { name: /delete/i }))
     await waitFor(() => expect(deleteDashboard).toHaveBeenCalledWith(7))
+  })
+
+  it("shows generic error on non-401 fetch failure", async () => {
+    vi.mocked(fetchDashboards).mockRejectedValue(new ApiError(500, "Internal Server Error"))
+    renderPage()
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument()
   })
 })

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  ApiError,
   fetchDashboard,
   updateDashboard,
   type Dashboard,
@@ -126,9 +127,53 @@ describe("SavedDashboard", () => {
   })
 
   it("shows not-found for a 404", async () => {
-    const { ApiError } = await import("@/lib/api")
     vi.mocked(fetchDashboard).mockRejectedValue(new ApiError(404, "Dashboard not found"))
     renderPage()
     expect(await screen.findByText(/not found/i)).toBeInTheDocument()
+  })
+
+  it("shows generic error message for non-401/404 errors", async () => {
+    vi.mocked(fetchDashboard).mockRejectedValue(new ApiError(500, "Internal Server Error"))
+    renderPage()
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument()
+  })
+
+  it("renders save error when updateDashboard rejects", async () => {
+    vi.mocked(updateDashboard).mockRejectedValue(new ApiError(422, "Max 24 charts allowed"))
+    renderPage()
+    await screen.findByText("Training")
+    await userEvent.click(screen.getByRole("button", { name: /add chart/i }))
+    const dialog = await screen.findByRole("dialog")
+    await userEvent.click(within(dialog).getByRole("button", { name: /save/i }))
+    expect(await screen.findByText("Max 24 charts allowed")).toBeInTheDocument()
+    // Dialog stays open on failure
+    expect(screen.getByRole("dialog")).toBeInTheDocument()
+  })
+
+  it("action buttons are disabled while save is pending", async () => {
+    let resolve: (v: Dashboard) => void
+    vi.mocked(updateDashboard).mockImplementation(
+      () => new Promise((res) => { resolve = res }),
+    )
+    renderPage()
+    await screen.findByText("Training")
+    const moveDownButtons = screen.getAllByRole("button", { name: /move down/i })
+    await userEvent.click(moveDownButtons[0])
+    // While the mutation is still pending, the move-up button for the second
+    // chart (index 1) should be disabled
+    const moveUpButtons = screen.getAllByRole("button", { name: /move up/i })
+    expect(moveUpButtons[1]).toBeDisabled()
+    // settle the mutation to avoid act() warnings
+    resolve!(DASH)
+  })
+
+  it("closes the add-chart dialog only after a successful save", async () => {
+    renderPage()
+    await screen.findByText("Training")
+    await userEvent.click(screen.getByRole("button", { name: /add chart/i }))
+    const dialog = await screen.findByRole("dialog")
+    await userEvent.click(within(dialog).getByRole("button", { name: /save/i }))
+    // After successful save the dialog should close
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

@@ -431,6 +431,7 @@ def test_coach_modules_cannot_reach_garmin():
     import sys
 
     import garmin_dashboard.api.coach
+    import garmin_dashboard.api.dashboards
     import garmin_dashboard.coach
     import garmin_dashboard.llm.anthropic
     import garmin_dashboard.llm.openai_compat  # noqa: F401
@@ -440,6 +441,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.coach",
         "garmin_dashboard.llm",
         "garmin_dashboard.api.coach",
+        "garmin_dashboard.api.dashboards",
     }
 
     def imports_of(module_name):
@@ -494,6 +496,7 @@ def test_coach_modules_cannot_reach_garmin():
     concrete_roots = {
         "garmin_dashboard.coach",
         "garmin_dashboard.api.coach",
+        "garmin_dashboard.api.dashboards",
         "garmin_dashboard.llm.anthropic",
         "garmin_dashboard.llm.openai_compat",
     }
