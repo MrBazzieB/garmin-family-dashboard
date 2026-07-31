@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+  ApiError,
+  fetchCatalog,
   fetchSeries,
   saveLayout,
 } from "@/lib/api"
@@ -52,7 +54,10 @@ function renderPage() {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={["/data"]}>
-        <DataExplorer />
+        <Routes>
+          <Route path="/data" element={<DataExplorer />} />
+          <Route path="/login" element={<p>login page</p>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -94,5 +99,11 @@ describe("DataExplorer", () => {
     renderPage()
     expect(await screen.findByText(/splits, heart-rate zones/i)).toBeInTheDocument()
     expect(screen.getByText(/minute-level/i)).toBeInTheDocument()
+  })
+
+  it("redirects to /login on a 401 from fetchCatalog", async () => {
+    vi.mocked(fetchCatalog).mockRejectedValueOnce(new ApiError(401, "Not authenticated"))
+    renderPage()
+    expect(await screen.findByText("login page")).toBeInTheDocument()
   })
 })
