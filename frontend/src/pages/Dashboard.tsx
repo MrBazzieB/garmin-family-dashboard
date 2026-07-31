@@ -129,6 +129,7 @@ export default function Dashboard({ user }: { user: User }) {
           {coachSettings.data?.configured && (
             <Link to="/coach"><Button variant="ghost" size="sm">Coach</Button></Link>
           )}
+          <Link to="/dashboards"><Button variant="ghost" size="sm">Dashboards</Button></Link>
           <Link to="/settings"><Button variant="ghost" size="sm">Settings</Button></Link>
           <Button variant="ghost" size="sm" onClick={toggle}>
             {theme === "light" ? "Dark" : "Light"}
