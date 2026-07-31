@@ -86,18 +86,24 @@ def test_sync_days_is_parsed_off_the_sync_subcommand(monkeypatch):
         cli.main(["--days", "90", "sync"])
 
 
-def test_sync_output_reports_detail_count(
-    conn, settings, monkeypatch, capsys, _linked_user
-):
+def test_sync_output_reports_detail_count(monkeypatch, tmp_path, capsys):
     """The CLI is the only surface a backfill operator sees. A detail backfill
     that reports nothing looks hung for ~2,400 calls."""
-    from garmin_dashboard import cli, sync
+    from garmin_dashboard import auth, cli, db, sync
+
+    # Build an isolated DB with one linked user so the CLI has something to sync.
+    setup_conn = db.connect(tmp_path / "garmin.db")
+    db.migrate(setup_conn)
+    user_id = auth.create_user(setup_conn, "alice", "pw123456")
+    setup_conn.execute("UPDATE users SET garmin_linked = 1 WHERE id = ?", (user_id,))
+    setup_conn.close()
 
     def fake_sync_user(conn, settings, user_id, days=None, client=None):
         return sync.SyncResult(
             user_id=user_id, days=2, activities=3, details=3, intraday=5
         )
 
+    monkeypatch.setenv("GARMIN_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(sync, "sync_user", fake_sync_user)
     cli.main(["sync"])
     out = capsys.readouterr().out
