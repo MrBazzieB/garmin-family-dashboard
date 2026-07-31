@@ -108,7 +108,7 @@ METRICS: dict[str, Metric] = {
         "avg",
         "Body Battery",
         "%",
-        description="Body Battery level at end of day, combining overnight recovery and daytime drain.",
+        description="Body Battery level recorded for the day, reflecting overnight recovery minus daytime drain.",
     ),
     "sleep_hours": Metric(
         "sleep",
@@ -332,7 +332,7 @@ METRICS: dict[str, Metric] = {
         "sum",
         "Moderate intensity",
         "min",
-        description="Weekly minutes at moderate aerobic intensity, sourced from daily stats rather than a separate endpoint.",
+        description="Daily moderate-aerobic-intensity minutes logged by Garmin; sum over a range toward the WHO 150 min/week guideline.",
     ),
     "vigorous_intensity_minutes": Metric(
         "performance_daily",
@@ -340,7 +340,7 @@ METRICS: dict[str, Metric] = {
         "sum",
         "Vigorous intensity",
         "min",
-        description="Weekly minutes at vigorous aerobic intensity; vigorous minutes count double toward WHO guidelines.",
+        description="Daily vigorous-aerobic-intensity minutes logged by Garmin; vigorous minutes count double toward the WHO 75 min/week guideline.",
     ),
     "fitness_age": Metric(
         "performance_daily",

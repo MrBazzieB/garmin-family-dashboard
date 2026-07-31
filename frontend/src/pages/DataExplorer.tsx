@@ -96,6 +96,8 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
         name: dash.name,
         charts: [...dash.charts, newChart],
       })
+      await queryClient.invalidateQueries({ queryKey: ["dashboards"] })
+      await queryClient.invalidateQueries({ queryKey: ["dashboard", selectedDashId] })
       setDashAdded(true)
     } catch (err) {
       setDashError(err instanceof Error ? err.message : "Failed to save")
@@ -106,7 +108,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
     <div className="border-b border-[var(--color-hairline)] last:border-b-0">
       <button
         type="button"
-        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--color-surface-raised,rgba(0,0,0,0.03))]"
+        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[var(--color-plane)]"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
       >
@@ -140,7 +142,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
             ) : (
               <button
                 type="button"
-                className="rounded border border-[var(--color-hairline)] px-3 py-1.5 text-sm hover:bg-[var(--color-surface-raised,rgba(0,0,0,0.04))]"
+                className="rounded border border-[var(--color-hairline)] px-3 py-1.5 text-sm hover:bg-[var(--color-plane)]"
                 onClick={handleAddToMyDashboard}
               >
                 Add to my dashboard
@@ -169,7 +171,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
                 {selectedDashId && !dashAdded && (
                   <button
                     type="button"
-                    className="rounded border border-[var(--color-hairline)] px-3 py-1.5 text-sm hover:bg-[var(--color-surface-raised,rgba(0,0,0,0.04))]"
+                    className="rounded border border-[var(--color-hairline)] px-3 py-1.5 text-sm hover:bg-[var(--color-plane)]"
                     onClick={handleAddToSavedDashboard}
                   >
                     Add

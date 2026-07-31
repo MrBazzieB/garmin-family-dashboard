@@ -257,17 +257,17 @@ export default function Dashboard({ user }: { user: User }) {
       case "race_predictions":
         return wrap(<RacePredictions predictions={summary.data?.race_predictions ?? null} />)
       case "gear":
-        // GearCard returns null on empty, but we still need the section visible
-        // in the layout so the user knows it's there (and can remove it in edit mode).
+        // In normal mode, render GearCard (it returns null when there's no gear).
+        // In edit mode, show a placeholder so the card is visible and removable.
         return wrap(
-          gear.data && gear.data.gear.length > 0 ? (
-            <GearCard gear={gear.data.gear} />
-          ) : (
+          editMode && !(gear.data && gear.data.gear.length > 0) ? (
             <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
               <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
                 Gear
               </p>
             </div>
+          ) : (
+            <GearCard gear={gear.data?.gear ?? []} />
           ),
         )
       case "recent_activities":

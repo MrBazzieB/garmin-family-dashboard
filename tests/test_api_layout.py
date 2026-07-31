@@ -90,6 +90,17 @@ def test_corrupt_stored_layout_degrades_to_default(client, conn):
     assert client.get("/api/dashboard-layout").json() == {"cards": None}
 
 
+def test_non_dict_stored_layout_degrades_to_default(client, conn):
+    uid = _login(client, conn)
+    conn.execute(
+        "INSERT INTO user_settings (user_id, raw_json, synced_at) VALUES (?, ?,"
+        " datetime('now')) ON CONFLICT(user_id) DO UPDATE SET raw_json ="
+        " excluded.raw_json",
+        (uid, json.dumps({"dashboard_layout": "oops"})),
+    )
+    assert client.get("/api/dashboard-layout").json() == {"cards": None}
+
+
 def test_layouts_are_per_user(client, conn):
     _login(client, conn, "alice")
     client.put(

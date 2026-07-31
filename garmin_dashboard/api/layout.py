@@ -51,6 +51,8 @@ def _stored_layout(conn, user_id: int) -> Layout:
         stored = payload.get("dashboard_layout")
         if stored is None:
             return Layout(cards=None)
+        if not isinstance(stored, dict):
+            return Layout(cards=None)
         return Layout(**stored)
     except (ValueError, ValidationError):  # fmt: skip
         # Unreadable or invalid stored layout: the dashboard must still

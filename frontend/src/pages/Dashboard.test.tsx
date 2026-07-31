@@ -219,7 +219,15 @@ describe("Dashboard layout customization", () => {
   it("renders the default cards when no layout is stored", async () => {
     renderDashboard()
     expect(await screen.findByText(/steps — last 30 days/i)).toBeInTheDocument()
-    expect(screen.getByText(/gear/i)).toBeInTheDocument()
+    // In normal mode, empty gear → GearCard returns null; no "Gear" label visible.
+    expect(screen.queryByText(/^gear$/i)).toBeNull()
+  })
+
+  it("shows gear placeholder in edit mode when gear is empty", async () => {
+    renderDashboard()
+    await screen.findByText(/steps — last 30 days/i)
+    await userEvent.click(screen.getByRole("button", { name: /edit dashboard/i }))
+    expect(screen.getByText(/^gear$/i)).toBeInTheDocument()
   })
 
   it("renders only the stored layout's cards", async () => {
