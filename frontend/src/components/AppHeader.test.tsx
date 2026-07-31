@@ -67,4 +67,12 @@ describe("AppHeader", () => {
     expect(await screen.findByText("Dashboard")).toBeInTheDocument()
     expect(screen.queryByText("Coach")).toBeNull()
   })
+
+  it("hides Coach and shows other entries when fetchCoachSettings rejects", async () => {
+    vi.mocked(fetchCoachSettings).mockRejectedValue(new Error("network error"))
+    renderHeader()
+    await userEvent.click(screen.getByRole("button", { name: /menu/i }))
+    expect(await screen.findByText("Settings")).toBeInTheDocument()
+    expect(screen.queryByText("Coach")).toBeNull()
+  })
 })
