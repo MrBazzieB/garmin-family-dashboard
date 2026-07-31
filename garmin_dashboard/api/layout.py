@@ -52,7 +52,7 @@ def _stored_layout(conn, user_id: int) -> Layout:
         if stored is None:
             return Layout(cards=None)
         return Layout(**stored)
-    except ValueError, ValidationError:
+    except (ValueError, ValidationError):  # fmt: skip
         # Unreadable or invalid stored layout: the dashboard must still
         # render, so degrade to the default. The next PUT overwrites it.
         return Layout(cards=None)
