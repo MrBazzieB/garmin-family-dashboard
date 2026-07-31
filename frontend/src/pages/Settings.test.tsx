@@ -68,6 +68,7 @@ describe("Settings", () => {
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
+    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
     await userEvent.click(screen.getByRole("button", { name: /test connection/i }))
     expect(await screen.findByText(/401: bad key/)).toBeInTheDocument()
   })
@@ -97,8 +98,29 @@ describe("Settings", () => {
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
+    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
     await userEvent.click(screen.getByRole("button", { name: /save/i }))
     await waitFor(() => expect(saveCoachSettings).toHaveBeenCalled())
     expect(vi.mocked(saveCoachSettings).mock.calls[0][0].provider).toBe("local")
+  })
+
+  it("save button is disabled when model is empty", async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/provider/i)
+    // Select openai_compatible — prefills url but leaves model blank
+    await userEvent.selectOptions(select, "openai_compatible")
+    const saveBtn = screen.getByRole("button", { name: /save/i })
+    expect(saveBtn).toBeDisabled()
+  })
+
+  it("save button enables once model is filled", async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/provider/i)
+    await userEvent.selectOptions(select, "openai_compatible")
+    const modelInput = screen.getByLabelText(/model/i)
+    const saveBtn = screen.getByRole("button", { name: /save/i })
+    expect(saveBtn).toBeDisabled()
+    await userEvent.type(modelInput, "gpt-4o")
+    expect(saveBtn).not.toBeDisabled()
   })
 })

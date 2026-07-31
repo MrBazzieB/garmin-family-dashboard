@@ -2,7 +2,7 @@ import sqlite3
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from garmin_dashboard import auth, chart_spec, coach, llm
 
@@ -15,9 +15,17 @@ class CoachSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     provider: Provider
-    api_url: str
-    model: str
+    api_url: str = Field(min_length=1)
+    model: str = Field(min_length=1)
     api_key: str | None = None  # omitted/empty keeps the stored key
+
+    @field_validator("api_url", "model")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
 
 
 class CoachSettingsOut(BaseModel):

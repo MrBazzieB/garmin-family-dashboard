@@ -348,3 +348,61 @@ def test_build_chart_rejects_bad_payloads(client, conn):
         client.post("/api/coach/build-chart", json={"prompt": "x" * 2001}).status_code
         == 422
     )
+
+
+def test_put_settings_rejects_blank_model(client, conn):
+    _login(client, conn)
+    assert (
+        client.put(
+            "/api/coach/settings",
+            json={"provider": "local", "api_url": "http://x/v1", "model": ""},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            "/api/coach/settings",
+            json={"provider": "local", "api_url": "http://x/v1", "model": "   "},
+        ).status_code
+        == 422
+    )
+
+
+def test_put_settings_rejects_blank_api_url(client, conn):
+    _login(client, conn)
+    assert (
+        client.put(
+            "/api/coach/settings",
+            json={"provider": "local", "api_url": "", "model": "gemma"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            "/api/coach/settings",
+            json={"provider": "local", "api_url": "   ", "model": "gemma"},
+        ).status_code
+        == 422
+    )
+
+
+def test_test_connection_rejects_blank_model(client, conn):
+    _login(client, conn)
+    assert (
+        client.post(
+            "/api/coach/settings/test",
+            json={"provider": "local", "api_url": "http://x/v1", "model": ""},
+        ).status_code
+        == 422
+    )
+
+
+def test_test_connection_rejects_blank_api_url(client, conn):
+    _login(client, conn)
+    assert (
+        client.post(
+            "/api/coach/settings/test",
+            json={"provider": "local", "api_url": "", "model": "gemma"},
+        ).status_code
+        == 422
+    )

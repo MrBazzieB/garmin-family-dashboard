@@ -101,7 +101,12 @@ export default function Settings() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="model">Model</Label>
-            <Input id="model" value={model} onChange={(e) => setModel(e.target.value)} />
+            <Input
+              id="model"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder="e.g. gemma — required"
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="api-key">API key</Label>
@@ -116,12 +121,12 @@ export default function Settings() {
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
-              disabled={!provider || test.isPending}
+              disabled={!provider || !apiUrl.trim() || !model.trim() || test.isPending}
               onClick={() => test.mutate()}
             >
               {test.isPending ? "Testing…" : "Test connection"}
             </Button>
-            <Button disabled={!provider || save.isPending} onClick={() => save.mutate()}>
+            <Button disabled={!provider || !apiUrl.trim() || !model.trim() || save.isPending} onClick={() => save.mutate()}>
               {save.isPending ? "Saving…" : "Save"}
             </Button>
             {save.isSuccess && <span className="text-sm">Saved</span>}
