@@ -431,6 +431,7 @@ def test_coach_modules_cannot_reach_garmin():
     import sys
 
     import garmin_dashboard.api.coach
+    import garmin_dashboard.api.dashboards
     import garmin_dashboard.coach
     import garmin_dashboard.llm.anthropic
     import garmin_dashboard.llm.openai_compat  # noqa: F401
@@ -440,6 +441,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.coach",
         "garmin_dashboard.llm",
         "garmin_dashboard.api.coach",
+        "garmin_dashboard.api.dashboards",
     }
 
     def imports_of(module_name):
@@ -494,11 +496,130 @@ def test_coach_modules_cannot_reach_garmin():
     concrete_roots = {
         "garmin_dashboard.coach",
         "garmin_dashboard.api.coach",
+        "garmin_dashboard.api.dashboards",
         "garmin_dashboard.llm.anthropic",
         "garmin_dashboard.llm.openai_compat",
     }
     for mod in concrete_roots:
         assert mod in seen, f"traversal never visited {mod}"
+
+
+# ---------------------------------------------------------------------------
+# Task 3: run_build_chart
+# ---------------------------------------------------------------------------
+
+
+def _build_call(arguments):
+    return llm.ToolCall(id="c1", name="build_chart", arguments=arguments)
+
+
+def test_build_chart_success_first_try(monkeypatch):
+    replies = iter(
+        [
+            llm.LLMReply(
+                text="",
+                tool_calls=[
+                    _build_call(
+                        {
+                            "title": "Steps trend",
+                            "metric": "steps",
+                            "range": "90d",
+                            "granularity": "week",
+                            "chart": "bar",
+                        }
+                    )
+                ],
+            )
+        ]
+    )
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: next(replies))
+    result = coach.run_build_chart(_config(), "steps over 3 months")
+    assert result.ok is True
+    assert result.title == "Steps trend"
+    assert result.spec.metric == "steps"
+    assert result.spec.range == "90d"
+    assert result.spec.granularity == "week"
+
+
+def test_build_chart_retries_with_validation_feedback(monkeypatch):
+    calls = []
+
+    def fake_chat(config, system, messages, tools=None, **kw):
+        calls.append([dict(m) for m in messages])
+        if len(calls) == 1:
+            return llm.LLMReply(
+                text="", tool_calls=[_build_call({"title": "t", "metric": "nope"})]
+            )
+        return llm.LLMReply(
+            text="", tool_calls=[_build_call({"title": "t", "metric": "steps"})]
+        )
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_build_chart(_config(), "chart my nope")
+    assert result.ok is True
+    assert result.spec.metric == "steps"
+    # The validation error was fed back as a tool result the model could read.
+    second_call_messages = calls[1]
+    tool_turns = [m for m in second_call_messages if m.get("role") == "tool"]
+    assert tool_turns and "Valid metrics:" in tool_turns[-1]["content"]
+
+
+def test_build_chart_exhausted_attempts_is_honest(monkeypatch):
+    bad = llm.LLMReply(
+        text="", tool_calls=[_build_call({"title": "t", "metric": "nope"})]
+    )
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: bad)
+    result = coach.run_build_chart(_config(), "x")
+    assert result.ok is False
+    assert result.spec is None
+    assert result.message
+
+
+def test_build_chart_prose_answer_returns_its_text(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda *a, **k: llm.LLMReply(text="I can't chart blood type."),
+    )
+    result = coach.run_build_chart(_config(), "chart my blood type")
+    assert result.ok is False
+    assert result.message == "I can't chart blood type."
+
+
+def test_build_chart_refusal_is_honest(monkeypatch):
+    monkeypatch.setattr(
+        llm, "chat", lambda *a, **k: llm.LLMReply(text="", stop="refusal")
+    )
+    result = coach.run_build_chart(_config(), "x")
+    assert result.ok is False
+    assert "declined" in result.message
+
+
+def test_build_chart_malformed_json_retries(monkeypatch):
+    replies = iter(
+        [
+            llm.LLMReply(text="", tool_calls=[_build_call(None)]),
+            llm.LLMReply(
+                text="", tool_calls=[_build_call({"title": "t", "metric": "steps"})]
+            ),
+        ]
+    )
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: next(replies))
+    result = coach.run_build_chart(_config(), "steps")
+    assert result.ok is True
+
+
+def test_build_chart_title_falls_back_to_metric_label(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda *a, **k: llm.LLMReply(
+            text="", tool_calls=[_build_call({"metric": "resting_hr"})]
+        ),
+    )
+    result = coach.run_build_chart(_config(), "resting hr")
+    assert result.ok is True
+    assert result.title == "Resting heart rate"
 
 
 def test_run_explain_sends_series_no_tools(conn, monkeypatch):

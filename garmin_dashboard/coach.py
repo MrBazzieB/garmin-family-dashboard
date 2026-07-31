@@ -525,3 +525,115 @@ def dispatch_tool(ctx: ToolContext, call: llm.ToolCall) -> str:
         return f"Error: {messages}"
     except (TypeError, ValueError) as exc:
         return f"Error: {exc}"
+
+
+MAX_BUILD_ATTEMPTS = 3
+
+_BUILD_SYSTEM = """You build ONE chart specification for a personal Garmin
+fitness dashboard from the user's plain-language request. Call the
+build_chart tool exactly once with the best-matching specification.
+
+Metrics available (name — label, unit):
+{catalogue}
+
+Rules:
+- metric (and compare_to) must be metric names from the list above.
+- range: 7d, 30d, 90d, 1y, or custom (custom requires start and end,
+  YYYY-MM-DD).
+- granularity: "week" for 90d/1y ranges, "day" otherwise, unless the user
+  asks for something else.
+- compare_to overlays a second metric on the same chart.
+- title: a short human-readable chart title.
+If the request cannot be satisfied with these metrics, do NOT call the tool;
+reply in one plain sentence saying what you understood and why it can't be
+built."""
+
+BUILD_TOOL = llm.ToolSpec(
+    "build_chart",
+    "Emit the chart specification for the user's request.",
+    {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "metric": {"type": "string"},
+            "compare_to": {"type": "string"},
+            "range": {
+                "type": "string",
+                "enum": ["7d", "30d", "90d", "1y", "custom"],
+            },
+            "start": {"type": "string", "description": "YYYY-MM-DD (with end)"},
+            "end": {"type": "string"},
+            "granularity": {"type": "string", "enum": ["day", "week"]},
+            "chart": {
+                "type": "string",
+                "enum": ["line", "bar", "area", "stacked_bar"],
+            },
+        },
+        "required": ["title", "metric"],
+    },
+)
+
+
+@dataclass
+class BuildResult:
+    ok: bool
+    title: str | None = None
+    spec: chart_spec.ChartSpec | None = None
+    message: str | None = None
+
+
+def run_build_chart(config: llm.LLMConfig, prompt: str) -> BuildResult:
+    """Bounded build loop: validation errors are fed back as tool results the
+    model can retry against (the M12 pattern); a refusal, a prose-only answer,
+    or exhausted attempts returns an honest failure — never a guessed chart.
+    Takes no conn/user_id: building a spec needs no user data. The caller
+    executes the spec with the session user."""
+    catalogue = "\n".join(
+        f"- {name} — {metric.label}, {metric.unit or 'unitless'}"
+        for name, metric in sorted(chart_spec.METRICS.items())
+    )
+    system = _BUILD_SYSTEM.format(catalogue=catalogue)
+    messages: list[dict] = [{"role": "user", "content": prompt}]
+    for _ in range(MAX_BUILD_ATTEMPTS):
+        reply = llm.chat(config, system, messages, tools=[BUILD_TOOL])
+        if reply.stop == "refusal":
+            return BuildResult(
+                ok=False, message="The model declined to build this chart."
+            )
+        if not reply.tool_calls:
+            return BuildResult(
+                ok=False,
+                message=reply.text or "The model did not produce a chart.",
+            )
+        call = reply.tool_calls[0]
+        messages.append(
+            {"role": "assistant", "content": reply.text, "tool_calls": [call]}
+        )
+        if call.arguments is None:
+            error = "Error: tool arguments were not valid JSON. Retry with valid JSON."
+        else:
+            args = dict(call.arguments)
+            title = args.pop("title", None)
+            try:
+                # ChartSpec ignores unknown keys (extra="ignore") and validates
+                # everything else; this is the same object the metrics API takes.
+                spec = chart_spec.ChartSpec(**args)
+            except ValidationError as exc:
+                error = "Error: " + "; ".join(e["msg"] for e in exc.errors())
+            except TypeError as exc:
+                error = f"Error: {exc}"
+            else:
+                # The schema marks title required, but nothing trusts the model
+                # to honour that — fall back to the metric's own label.
+                final = str(title).strip() if title else ""
+                return BuildResult(
+                    ok=True,
+                    title=(final or chart_spec.METRICS[spec.metric].label)[:120],
+                    spec=spec,
+                )
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": error})
+    return BuildResult(
+        ok=False,
+        message="I couldn't turn that into a valid chart after several tries."
+        " Try naming a metric from the dashboard, e.g. steps or sleep.",
+    )

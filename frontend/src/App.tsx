@@ -4,6 +4,8 @@ import ActivityDetail from "@/pages/ActivityDetail"
 import Coach from "@/pages/Coach"
 import DayDetail from "@/pages/DayDetail"
 import Dashboard from "@/pages/Dashboard"
+import Dashboards from "@/pages/Dashboards"
+import SavedDashboard from "@/pages/SavedDashboard"
 import Login from "@/pages/Login"
 import Settings from "@/pages/Settings"
 import Setup from "@/pages/Setup"
@@ -36,6 +38,8 @@ export default function App() {
             <Route path="/day/:date" element={<DayDetail />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/coach" element={<Coach />} />
+            <Route path="/dashboards" element={<Dashboards />} />
+            <Route path="/dashboards/:id" element={<SavedDashboard />} />
             <Route path="/" element={<Gate />} />
           </Routes>
         </BrowserRouter>

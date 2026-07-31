@@ -309,3 +309,43 @@ export const sendCoachChat = (message: string) =>
 export const clearCoachChat = () => apiDelete<{ ok: boolean }>("/api/coach/chat")
 export const explainChart = (spec: ChartSpec) =>
   apiPost<{ explanation: string }>("/api/coach/explain", spec)
+
+export type DashboardChart = { title: string; spec: ChartSpec }
+
+export type DashboardListItem = {
+  id: number
+  name: string
+  chart_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type Dashboard = {
+  id: number
+  name: string
+  charts: DashboardChart[]
+  created_at: string
+  updated_at: string
+}
+
+export const fetchDashboards = () =>
+  apiGet<{ dashboards: DashboardListItem[] }>("/api/dashboards")
+export const createDashboard = (name: string) =>
+  apiPost<Dashboard>("/api/dashboards", { name, charts: [] })
+export const fetchDashboard = (id: string) =>
+  apiGet<Dashboard>(`/api/dashboards/${encodeURIComponent(id)}`)
+export const updateDashboard = (id: number, body: { name: string; charts: DashboardChart[] }) =>
+  apiPut<Dashboard>(`/api/dashboards/${id}`, body)
+export const deleteDashboard = (id: number) =>
+  apiDelete<{ ok: boolean }>(`/api/dashboards/${id}`)
+
+export type BuildChartResult = {
+  ok: boolean
+  title: string | null
+  spec: ChartSpec | null
+  series: Series[] | null
+  message: string | null
+}
+
+export const buildChart = (prompt: string) =>
+  apiPost<BuildChartResult>("/api/coach/build-chart", { prompt })

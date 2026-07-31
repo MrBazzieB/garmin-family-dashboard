@@ -2,7 +2,7 @@ import sqlite3
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from garmin_dashboard import auth, chart_spec, coach, llm
 
@@ -185,6 +185,40 @@ def clear_chat(
         "DELETE FROM chat_messages WHERE user_id = ?", (int(user["id"]),)
     )
     return {"ok": True}
+
+
+class BuildChartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: str = Field(min_length=1, max_length=2000)
+
+
+class BuildChartOut(BaseModel):
+    ok: bool
+    title: str | None = None
+    spec: chart_spec.ChartSpec | None = None
+    series: list[chart_spec.Series] | None = None
+    message: str | None = None
+
+
+@router.post("/build-chart", response_model=BuildChartOut)
+def build_chart(
+    payload: BuildChartIn,
+    request: Request,
+    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+) -> BuildChartOut:
+    user_id = int(user["id"])
+    config = _require_config(request, user_id)
+    try:
+        result = coach.run_build_chart(config, payload.prompt)
+    except llm.LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    if not result.ok:
+        # An honest "couldn't build that" is an expected outcome, not a
+        # transport error: 200 with ok=false, never a guessed chart.
+        return BuildChartOut(ok=False, message=result.message)
+    series = chart_spec.execute(request.app.state.conn, user_id, result.spec)
+    return BuildChartOut(ok=True, title=result.title, spec=result.spec, series=series)
 
 
 @router.post("/explain", response_model=ExplainOut)

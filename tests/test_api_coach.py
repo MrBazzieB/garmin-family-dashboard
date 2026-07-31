@@ -259,3 +259,92 @@ def test_explain_returns_explanation(client, conn, monkeypatch):
         "/api/coach/explain", json={"metric": "steps", "range": "30d"}
     )
     assert response.json() == {"explanation": "trend looks good"}
+
+
+def test_build_chart_requires_session_and_config(client, conn):
+    assert (
+        client.post("/api/coach/build-chart", json={"prompt": "x"}).status_code == 401
+    )
+    _login(client, conn)
+    assert (
+        client.post("/api/coach/build-chart", json={"prompt": "x"}).status_code == 503
+    )
+
+
+def test_build_chart_success_returns_scoped_series(client, conn, monkeypatch):
+    mine = _login(client, conn)
+    _configure(client)
+    # A second user's rows with a distinguishable value: the preview series
+    # must contain only the session user's data.
+    conn.execute("INSERT INTO users (username, password_hash) VALUES ('other', 'x')")
+    other = conn.execute("SELECT id FROM users WHERE username = 'other'").fetchone()[
+        "id"
+    ]
+    from datetime import datetime, timedelta
+
+    day = (datetime.now().astimezone().date() - timedelta(days=1)).isoformat()
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 1111)",
+        (mine, day),
+    )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 9999)",
+        (other, day),
+    )
+
+    monkeypatch.setattr(
+        coach,
+        "run_build_chart",
+        lambda config, prompt: coach.BuildResult(
+            ok=True,
+            title="Steps",
+            spec=coach.chart_spec.ChartSpec(metric="steps", range="7d", chart="bar"),
+        ),
+    )
+    response = client.post("/api/coach/build-chart", json={"prompt": "steps this week"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["title"] == "Steps"
+    assert body["spec"]["metric"] == "steps"
+    values = [p["value"] for p in body["series"][0]["points"]]
+    assert 1111 in values
+    assert 9999 not in values
+
+
+def test_build_chart_honest_failure_is_200(client, conn, monkeypatch):
+    _login(client, conn)
+    _configure(client)
+    monkeypatch.setattr(
+        coach,
+        "run_build_chart",
+        lambda config, prompt: coach.BuildResult(ok=False, message="no such metric"),
+    )
+    body = client.post("/api/coach/build-chart", json={"prompt": "x"}).json()
+    assert body["ok"] is False
+    assert body["message"] == "no such metric"
+    assert body["series"] is None
+
+
+def test_build_chart_upstream_failure_is_502(client, conn, monkeypatch):
+    _login(client, conn)
+    _configure(client)
+
+    def boom(config, prompt):
+        raise llm.LLMError("connection failed")
+
+    monkeypatch.setattr(coach, "run_build_chart", boom)
+    assert (
+        client.post("/api/coach/build-chart", json={"prompt": "x"}).status_code == 502
+    )
+
+
+def test_build_chart_rejects_bad_payloads(client, conn):
+    _login(client, conn)
+    _configure(client)
+    assert client.post("/api/coach/build-chart", json={}).status_code == 422
+    assert client.post("/api/coach/build-chart", json={"prompt": ""}).status_code == 422
+    assert (
+        client.post("/api/coach/build-chart", json={"prompt": "x" * 2001}).status_code
+        == 422
+    )
