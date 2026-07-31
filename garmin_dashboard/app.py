@@ -13,6 +13,7 @@ from garmin_dashboard.api import dashboards as dashboards_api
 from garmin_dashboard.api import gear as gear_api
 from garmin_dashboard.api import goals as goals_api
 from garmin_dashboard.api import intraday as intraday_api
+from garmin_dashboard.api import layout as layout_api
 from garmin_dashboard.api import metrics as metrics_api
 from garmin_dashboard.api import setup as setup_api
 from garmin_dashboard.api import sync as sync_api
@@ -72,6 +73,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app.include_router(goals_api.router)
     app.include_router(activities_api.router)
     app.include_router(intraday_api.router)
+    app.include_router(layout_api.router)
 
     if FRONTEND_DIST.exists():
         app.mount(
