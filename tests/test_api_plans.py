@@ -110,6 +110,16 @@ def test_cross_user_and_never_existed_404_byte_identical(client, conn):
         == client.post("/api/plans/99999/accept").content
     )
     assert client.delete(f"/api/plans/{plan_id}").status_code == 404
+    assert (
+        client.post(
+            f"/api/plans/{plan_id}/state", json={"state": "completed"}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(f"/api/plans/{plan_id}/state", json={"state": "completed"}).content
+        == client.post("/api/plans/99999/state", json={"state": "completed"}).content
+    )
 
 
 def test_actuals_never_read_another_users_data(client, conn):
