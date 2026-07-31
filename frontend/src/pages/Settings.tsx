@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Link } from "react-router"
+import { AppHeader } from "@/components/AppHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -71,11 +71,9 @@ export default function Settings() {
   })
 
   return (
-    <div className="mx-auto max-w-xl p-6">
-      <header className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-bold">Settings</h1>
-        <Link to="/" className="text-sm underline">Dashboard</Link>
-      </header>
+    <div className="min-h-screen">
+      <AppHeader title="Settings" />
+      <div className="mx-auto max-w-xl p-6">
       <Card>
         <CardHeader>
           <CardTitle>AI Coach</CardTitle>
@@ -134,6 +132,7 @@ export default function Settings() {
           {testResult && <p className="text-sm">{testResult}</p>}
         </CardContent>
       </Card>
+      </div>
     </div>
   )
 }

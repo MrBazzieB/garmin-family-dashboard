@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate, useParams } from "react-router"
+import { AppHeader } from "@/components/AppHeader"
 import { IntradayChart } from "@/components/IntradayChart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, fetchDay } from "@/lib/api"
@@ -78,32 +79,29 @@ export default function DayDetail() {
   const { aggregates, activities } = data
   const populated = data.series.filter((s) => s.points.length > 0)
 
+  const dayNav = (
+    <nav className="flex gap-2 text-sm">
+      <Link
+        aria-label="Previous day"
+        className="rounded border border-[var(--color-hairline)] px-2 py-1"
+        to={`/day/${shiftDay(data.date, -1)}`}
+      >
+        ←
+      </Link>
+      <Link
+        aria-label="Next day"
+        className="rounded border border-[var(--color-hairline)] px-2 py-1"
+        to={`/day/${shiftDay(data.date, 1)}`}
+      >
+        →
+      </Link>
+    </nav>
+  )
+
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <header className="space-y-1">
-        <Link className="text-xs text-[var(--color-ink-muted)] underline" to="/">
-          ← Dashboard
-        </Link>
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold">{data.date}</h1>
-          <nav className="flex gap-2 text-sm">
-            <Link
-              aria-label="Previous day"
-              className="rounded border border-[var(--color-hairline)] px-2 py-1"
-              to={`/day/${shiftDay(data.date, -1)}`}
-            >
-              ←
-            </Link>
-            <Link
-              aria-label="Next day"
-              className="rounded border border-[var(--color-hairline)] px-2 py-1"
-              to={`/day/${shiftDay(data.date, 1)}`}
-            >
-              →
-            </Link>
-          </nav>
-        </div>
-      </header>
+    <div className="min-h-screen">
+      <AppHeader title={data.date} actions={dayNav} />
+      <main className="mx-auto max-w-3xl space-y-6 p-6">
 
       <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-4">
         {aggregates.steps != null && (
@@ -179,6 +177,7 @@ export default function DayDetail() {
             No intraday data for this day yet — run a sync to pull it.
           </p>
         ))}
-    </main>
+      </main>
+    </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link, Navigate, useNavigate } from "react-router"
+import { AppHeader } from "@/components/AppHeader"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -44,11 +45,9 @@ export default function Dashboards() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl p-6">
-      <header className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-bold">Saved dashboards</h1>
-        <Link to="/" className="text-sm underline">Dashboard</Link>
-      </header>
+    <div className="min-h-screen">
+      <AppHeader title="Saved dashboards" />
+      <div className="mx-auto max-w-2xl p-6">
 
       <form
         className="mb-6 flex gap-2"
@@ -104,6 +103,7 @@ export default function Dashboards() {
           ))}
         </ul>
       )}
+      </div>
     </div>
   )
 }

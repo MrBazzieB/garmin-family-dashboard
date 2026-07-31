@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Link, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 import { ActivityList } from "@/components/ActivityList"
+import { AppHeader } from "@/components/AppHeader"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
 import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
@@ -13,16 +14,13 @@ import { Vo2MaxTile } from "@/components/Vo2MaxTile"
 import { Button } from "@/components/ui/button"
 import {
   fetchActivities,
-  fetchCoachSettings,
   fetchGear,
   fetchSummary,
-  logout,
   runSync,
   type ChartSpec,
   type User,
 } from "@/lib/api"
 import { isISODate } from "@/lib/dates"
-import { useTheme } from "@/lib/theme"
 
 const CARDS: { title: string; spec: ChartSpec }[] = [
   { title: "Steps — last 30 days", spec: { metric: "steps", range: "30d", chart: "bar" } },
@@ -72,7 +70,6 @@ function readRange(
 
 export default function Dashboard({ user }: { user: User }) {
   const queryClient = useQueryClient()
-  const { theme, toggle } = useTheme()
   const [syncing, setSyncing] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const detailMetric = searchParams.get("detail")
@@ -109,7 +106,6 @@ export default function Dashboard({ user }: { user: User }) {
   const summary = useQuery({ queryKey: ["summary"], queryFn: fetchSummary })
   const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities(10) })
   const gear = useQuery({ queryKey: ["gear"], queryFn: fetchGear })
-  const coachSettings = useQuery({ queryKey: ["coachSettings"], queryFn: fetchCoachSettings })
 
   async function doSync() {
     setSyncing(true)
@@ -121,31 +117,15 @@ export default function Dashboard({ user }: { user: User }) {
     }
   }
 
+  const syncAction = (
+    <Button size="sm" onClick={doSync} disabled={syncing}>
+      {syncing ? "Syncing…" : "Sync now"}
+    </Button>
+  )
+
   return (
     <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-[var(--color-hairline)] bg-[var(--color-surface)] px-6 py-3">
-        <h1 className="text-sm font-bold">{user.display_name ?? user.username}</h1>
-        <div className="flex items-center gap-2">
-          {coachSettings.data?.configured && (
-            <Link to="/coach"><Button variant="ghost" size="sm">Coach</Button></Link>
-          )}
-          <Link to="/dashboards"><Button variant="ghost" size="sm">Dashboards</Button></Link>
-          <Link to="/settings"><Button variant="ghost" size="sm">Settings</Button></Link>
-          <Button variant="ghost" size="sm" onClick={toggle}>
-            {theme === "light" ? "Dark" : "Light"}
-          </Button>
-          <Button size="sm" onClick={doSync} disabled={syncing}>
-            {syncing ? "Syncing…" : "Sync now"}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => logout().then(() => location.assign("/login"))}
-          >
-            Sign out
-          </Button>
-        </div>
-      </header>
+      <AppHeader title={user.display_name ?? user.username} actions={syncAction} />
 
       {user.garmin_linked === false || user.last_sync_error ? (
         <div className="mx-6 mt-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3 text-sm">

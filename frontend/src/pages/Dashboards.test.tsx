@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, createDashboard, deleteDashboard, fetchDashboards } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
 import Dashboards from "@/pages/Dashboards"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -13,6 +14,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchDashboards: vi.fn(),
     createDashboard: vi.fn(),
     deleteDashboard: vi.fn(async () => ({ ok: true })),
+    fetchCoachSettings: vi.fn(async () => ({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })),
+    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    logout: vi.fn(async () => ({ ok: true })),
   }
 })
 
@@ -28,12 +37,14 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/dashboards"]}>
-        <Routes>
-          <Route path="/dashboards" element={<Dashboards />} />
-          <Route path="/dashboards/:id" element={<p>dash page {}</p>} />
-        </Routes>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={["/dashboards"]}>
+          <Routes>
+            <Route path="/dashboards" element={<Dashboards />} />
+            <Route path="/dashboards/:id" element={<p>dash page {}</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }

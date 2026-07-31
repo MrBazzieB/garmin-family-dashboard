@@ -4,10 +4,22 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import ActivityDetail from "./ActivityDetail"
 import { ApiError, fetchActivityDetail, type ActivityDetail as Detail } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
-  return { ...actual, fetchActivityDetail: vi.fn() }
+  return {
+    ...actual,
+    fetchActivityDetail: vi.fn(),
+    fetchCoachSettings: vi.fn(async () => ({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })),
+    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    logout: vi.fn(async () => ({ ok: true })),
+  }
 })
 
 const run: Detail = {
@@ -62,12 +74,14 @@ function renderPage(id = "23741103846") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/activity/${id}`]}>
-        <Routes>
-          <Route path="/activity/:id" element={<ActivityDetail />} />
-          <Route path="/login" element={<p>login page</p>} />
-        </Routes>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={[`/activity/${id}`]}>
+          <Routes>
+            <Route path="/activity/:id" element={<ActivityDetail />} />
+            <Route path="/login" element={<p>login page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }

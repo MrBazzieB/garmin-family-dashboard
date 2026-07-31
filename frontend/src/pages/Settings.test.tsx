@@ -8,6 +8,7 @@ import {
   saveCoachSettings,
   testCoachConnection,
 } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
 import Settings from "@/pages/Settings"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -27,6 +28,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       configured: false,
     })),
     testCoachConnection: vi.fn(async () => ({ ok: true, error: null })),
+    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    logout: vi.fn(async () => ({ ok: true })),
   }
 })
 
@@ -34,9 +37,11 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <Settings />
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router"
+import { AppHeader } from "@/components/AppHeader"
 import { Markdown } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -71,60 +72,60 @@ export default function Coach() {
     ...extra,
   ]
 
+  const clearAction = (
+    <Button variant="ghost" size="sm" disabled={send.isPending} onClick={() => clear.mutate()}>
+      Clear chat
+    </Button>
+  )
+
   return (
-    <div className="mx-auto flex min-h-screen max-w-2xl flex-col p-6">
-      <header className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-bold">AI Coach</h1>
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" disabled={send.isPending} onClick={() => clear.mutate()}>
-            Clear chat
-          </Button>
-          <Link to="/" className="text-sm underline">Dashboard</Link>
+    <div className="flex min-h-screen flex-col">
+      <AppHeader title="AI Coach" actions={clearAction} />
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-6">
+        <div className="flex-1 space-y-3">
+          {bubbles.map((b, i) => (
+            <div
+              key={i}
+              className={
+                b.role === "user"
+                  ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
+                  : b.role === "error"
+                    ? "mr-12 rounded-lg border border-red-500/40 p-3 text-sm"
+                    : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3"
+              }
+            >
+              {b.role === "assistant" ? (
+                <Markdown>{b.content}</Markdown>
+              ) : (
+                b.content
+              )}
+            </div>
+          ))}
+          {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
+          {proposed && (
+            <p className="text-sm">
+              The coach proposed a goal —{" "}
+              <Link to="/" className="underline">review it on your dashboard</Link>.
+            </p>
+          )}
         </div>
-      </header>
-      <div className="flex-1 space-y-3">
-        {bubbles.map((b, i) => (
-          <div
-            key={i}
-            className={
-              b.role === "user"
-                ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
-                : b.role === "error"
-                  ? "mr-12 rounded-lg border border-red-500/40 p-3 text-sm"
-                  : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3"
-            }
-          >
-            {b.role === "assistant" ? (
-              <Markdown>{b.content}</Markdown>
-            ) : (
-              b.content
-            )}
-          </div>
-        ))}
-        {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
-        {proposed && (
-          <p className="text-sm">
-            The coach proposed a goal —{" "}
-            <Link to="/" className="underline">review it on your dashboard</Link>.
-          </p>
-        )}
+        <form
+          className="mt-4 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (draft.trim() && !send.isPending) send.mutate(draft.trim())
+          }}
+        >
+          <Input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Ask your coach…"
+          />
+          <Button type="submit" disabled={send.isPending || !draft.trim()}>
+            Send
+          </Button>
+        </form>
       </div>
-      <form
-        className="mt-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (draft.trim() && !send.isPending) send.mutate(draft.trim())
-        }}
-      >
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Ask your coach…"
-        />
-        <Button type="submit" disabled={send.isPending || !draft.trim()}>
-          Send
-        </Button>
-      </form>
     </div>
   )
 }

@@ -4,10 +4,22 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import DayDetail from "@/pages/DayDetail"
 import { ApiError, fetchDay, type DayResponse } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
-  return { ...actual, fetchDay: vi.fn() }
+  return {
+    ...actual,
+    fetchDay: vi.fn(),
+    fetchCoachSettings: vi.fn(async () => ({
+      provider: null,
+      api_url: null,
+      model: null,
+      configured: false,
+    })),
+    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    logout: vi.fn(async () => ({ ok: true })),
+  }
 })
 
 const fullDay: DayResponse = {
@@ -55,13 +67,15 @@ function renderPage(date = "2026-07-29") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/day/${date}`]}>
-        <Routes>
-          <Route path="/day/:date" element={<DayDetail />} />
-          <Route path="/login" element={<p>login page</p>} />
-          <Route path="/" element={<p>dashboard page</p>} />
-        </Routes>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={[`/day/${date}`]}>
+          <Routes>
+            <Route path="/day/:date" element={<DayDetail />} />
+            <Route path="/login" element={<p>login page</p>} />
+            <Route path="/" element={<p>dashboard page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }

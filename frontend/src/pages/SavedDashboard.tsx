@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link, Navigate, useParams, useSearchParams } from "react-router"
+import { AppHeader } from "@/components/AppHeader"
 import { ChartCard } from "@/components/ChartCard"
 import { ChartForm } from "@/components/ChartForm"
 import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
@@ -152,23 +153,22 @@ export default function SavedDashboard() {
     save.mutate(next)
   }
 
+  const pageActions = (
+    <>
+      <Button size="sm" onClick={() => setFormOpen(true)}>
+        Add chart
+      </Button>
+      {coachSettings.data?.configured && (
+        <Button size="sm" variant="ghost" onClick={() => setBuildOpen(true)}>
+          Build with AI
+        </Button>
+      )}
+    </>
+  )
+
   return (
     <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b border-[var(--color-hairline)] bg-[var(--color-surface)] px-6 py-3">
-        <h1 className="text-sm font-bold">{dashboard.data.name}</h1>
-        <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => setFormOpen(true)}>
-            Add chart
-          </Button>
-          {coachSettings.data?.configured && (
-            <Button size="sm" variant="ghost" onClick={() => setBuildOpen(true)}>
-              Build with AI
-            </Button>
-          )}
-          <Link to="/dashboards"><Button variant="ghost" size="sm">Dashboards</Button></Link>
-          <Link to="/"><Button variant="ghost" size="sm">Dashboard</Button></Link>
-        </div>
-      </header>
+      <AppHeader title={dashboard.data.name} actions={pageActions} />
 
       <main className="p-6">
         {save.error && (

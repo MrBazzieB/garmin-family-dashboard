@@ -10,6 +10,7 @@ import {
   fetchCoachSettings,
   sendCoachChat,
 } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
 import Coach from "@/pages/Coach"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -30,6 +31,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     })),
     sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null })),
     clearCoachChat: vi.fn(async () => ({ ok: true })),
+    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    logout: vi.fn(async () => ({ ok: true })),
   }
 })
 
@@ -37,9 +40,11 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <Coach />
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <Coach />
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }

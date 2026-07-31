@@ -9,6 +9,7 @@ import {
   updateDashboard,
   type Dashboard,
 } from "@/lib/api"
+import { ThemeProvider } from "@/lib/theme"
 import SavedDashboard from "@/pages/SavedDashboard"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -31,6 +32,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       configured: false,
     })),
     buildChart: vi.fn(),
+    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    logout: vi.fn(async () => ({ ok: true })),
   }
 })
 
@@ -49,11 +52,13 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/dashboards/7"]}>
-        <Routes>
-          <Route path="/dashboards/:id" element={<SavedDashboard />} />
-        </Routes>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={["/dashboards/7"]}>
+          <Routes>
+            <Route path="/dashboards/:id" element={<SavedDashboard />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }

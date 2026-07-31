@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate, useParams } from "react-router"
+import { AppHeader } from "@/components/AppHeader"
 import { SplitsTable } from "@/components/SplitsTable"
 import { ZoneBars } from "@/components/ZoneBars"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -93,25 +94,23 @@ export default function ActivityDetail() {
   const activeSets = (exercise_sets ?? []).filter((s) => s.setType === "ACTIVE")
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <header className="space-y-1">
-        <Link className="text-xs text-[var(--color-ink-muted)] underline" to="/">
-          ← Dashboard
-        </Link>
-        <h1 className="text-xl font-semibold">{activity.name ?? activity.activity_type}</h1>
-        <p className="text-sm text-[var(--color-ink-muted)]">
-          <Link className="underline" to={`/day/${activity.date}`}>
-            {activity.date}
-          </Link>
-          {activity.activity_type ? ` · ${activity.activity_type.replaceAll("_", " ")}` : ""}
-        </p>
-        {weather && <WeatherLine weather={weather} />}
-        {gear.length > 0 && (
-          <p className="text-sm text-[var(--color-ink-secondary)]">
-            Gear: {gear.map((g) => g.name ?? g.uuid).join(", ")}
+    <div className="min-h-screen">
+      <AppHeader title={activity.name ?? activity.activity_type ?? "Activity"} />
+      <main className="mx-auto max-w-3xl space-y-6 p-6">
+        <header className="space-y-1">
+          <p className="text-sm text-[var(--color-ink-muted)]">
+            <Link className="underline" to={`/day/${activity.date}`}>
+              {activity.date}
+            </Link>
+            {activity.activity_type ? ` · ${activity.activity_type.replaceAll("_", " ")}` : ""}
           </p>
-        )}
-      </header>
+          {weather && <WeatherLine weather={weather} />}
+          {gear.length > 0 && (
+            <p className="text-sm text-[var(--color-ink-secondary)]">
+              Gear: {gear.map((g) => g.name ?? g.uuid).join(", ")}
+            </p>
+          )}
+        </header>
 
       <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-6">
         {activity.distance_m != null && activity.distance_m > 0 && (
@@ -148,6 +147,7 @@ export default function ActivityDetail() {
           </ul>
         </section>
       )}
-    </main>
+      </main>
+    </div>
   )
 }
