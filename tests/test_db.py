@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 6
+    assert first == second == 7
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -297,3 +297,17 @@ def test_migration_006_creates_chat_messages(tmp_path):
     db.migrate(conn)
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(chat_messages)")}
     assert cols == {"id", "user_id", "role", "content", "created_at"}
+
+
+def test_migration_007_creates_dashboards(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(dashboards)")}
+    assert cols == {
+        "id",
+        "user_id",
+        "name",
+        "charts_json",
+        "created_at",
+        "updated_at",
+    }
