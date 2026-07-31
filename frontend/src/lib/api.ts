@@ -304,8 +304,11 @@ export const testCoachConnection = (body: {
 }) => apiPost<{ ok: boolean; error: string | null }>("/api/coach/settings/test", body)
 export type ChatMessage = { role: string; content: string; created_at: string }
 export const fetchCoachChat = () => apiGet<{ messages: ChatMessage[] }>("/api/coach/chat")
-export const sendCoachChat = (message: string) =>
-  apiPost<{ reply: string; proposed_goal_id: number | null }>("/api/coach/chat", { message })
+export const sendCoachChat = (message: string, pageContext?: string) =>
+  apiPost<{ reply: string; proposed_goal_id: number | null }>("/api/coach/chat", {
+    message,
+    ...(pageContext ? { page_context: pageContext } : {}),
+  })
 export const clearCoachChat = () => apiDelete<{ ok: boolean }>("/api/coach/chat")
 export const explainChart = (spec: ChartSpec) =>
   apiPost<{ explanation: string }>("/api/coach/explain", spec)

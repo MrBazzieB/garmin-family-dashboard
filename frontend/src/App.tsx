@@ -9,6 +9,7 @@ import SavedDashboard from "@/pages/SavedDashboard"
 import Login from "@/pages/Login"
 import Settings from "@/pages/Settings"
 import Setup from "@/pages/Setup"
+import { CoachPopup } from "@/components/CoachPopup"
 import { fetchMe, fetchSetupStatus } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="/dashboards/:id" element={<SavedDashboard />} />
             <Route path="/" element={<Gate />} />
           </Routes>
+          <CoachPopup />
         </BrowserRouter>
       </ThemeProvider>
     </QueryClientProvider>

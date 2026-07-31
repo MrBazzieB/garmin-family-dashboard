@@ -28,7 +28,7 @@ export default function Coach() {
   const [proposed, setProposed] = useState(false)
 
   const send = useMutation({
-    mutationFn: sendCoachChat,
+    mutationFn: (message: string) => sendCoachChat(message),
     onMutate: (message) => {
       setExtra((prev) => [...prev, { role: "user", content: message }])
       setDraft("")
