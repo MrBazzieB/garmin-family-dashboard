@@ -9,6 +9,7 @@ from garmin_dashboard import auth, db, scheduler
 from garmin_dashboard.api import activities as activities_api
 from garmin_dashboard.api import auth as auth_api
 from garmin_dashboard.api import coach as coach_api
+from garmin_dashboard.api import dashboards as dashboards_api
 from garmin_dashboard.api import gear as gear_api
 from garmin_dashboard.api import goals as goals_api
 from garmin_dashboard.api import intraday as intraday_api
@@ -63,6 +64,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
 
     app.include_router(auth_api.router)
     app.include_router(coach_api.router)
+    app.include_router(dashboards_api.router)
     app.include_router(setup_api.router)
     app.include_router(sync_api.router)
     app.include_router(metrics_api.router)
