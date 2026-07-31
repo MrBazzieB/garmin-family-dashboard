@@ -47,6 +47,9 @@ export function AppHeader({ title, actions }: { title: string; actions?: ReactNo
             <DropdownMenuItem onSelect={() => navigate("/dashboards")}>
               Saved dashboards
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate("/plans")}>
+              Training plans
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate("/data")}>
               Browse data
             </DropdownMenuItem>

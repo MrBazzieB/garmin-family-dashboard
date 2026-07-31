@@ -46,6 +46,7 @@ describe("AppHeader", () => {
       "Dashboard",
       "Coach",
       "Saved dashboards",
+      "Training plans",
       "Browse data",
       "Settings",
       "Sync now",
