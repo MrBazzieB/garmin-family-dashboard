@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 7
+    assert first == second == 8
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -311,3 +311,82 @@ def test_migration_007_creates_dashboards(tmp_path):
         "created_at",
         "updated_at",
     }
+
+
+def test_migration_008_creates_plan_tables(tmp_path):
+    """Plans are chat-negotiated: state starts at 'proposed' and only the
+    user's Accept activates. Targets cascade off both the plan and the user."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    plan_cols = {r["name"] for r in conn.execute("PRAGMA table_info(plans)")}
+    assert plan_cols == {
+        "id",
+        "user_id",
+        "goal_id",
+        "name",
+        "rationale",
+        "start_date",
+        "end_date",
+        "state",
+        "created_at",
+    }
+    target_cols = {r["name"] for r in conn.execute("PRAGMA table_info(plan_targets)")}
+    assert target_cols == {
+        "id",
+        "plan_id",
+        "user_id",
+        "week",
+        "metric",
+        "comparison",
+        "target",
+    }
+    conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h')")
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period)"
+        " VALUES (1, 'steps', 10000, 'at_least', 'week')"
+    )
+    # CHECK constraints hold the state machine's vocabulary at the schema level.
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO plans (user_id, goal_id, name, start_date, end_date, state)"
+            " VALUES (1, 1, 'p', '2026-08-03', '2026-08-30', 'paused')"
+        )
+    conn.execute(
+        "INSERT INTO plans (user_id, goal_id, name, start_date, end_date)"
+        " VALUES (1, 1, 'p', '2026-08-03', '2026-08-30')"
+    )
+    assert conn.execute("SELECT state FROM plans").fetchone()["state"] == "proposed"
+    conn.execute(
+        "INSERT INTO plan_targets (plan_id, user_id, week, metric, comparison, target)"
+        " VALUES (1, 1, 1, 'steps', 'at_least', 50000)"
+    )
+    with pytest.raises(
+        sqlite3.IntegrityError
+    ):  # UNIQUE (plan_id, week, metric, comparison)
+        conn.execute(
+            "INSERT INTO plan_targets (plan_id, user_id, week, metric, comparison, target)"
+            " VALUES (1, 1, 1, 'steps', 'at_least', 60000)"
+        )
+
+
+def test_deleting_a_goal_cascades_its_plan(tmp_path):
+    """Spec error table: 'Goal deleted while plan proposed → CASCADE removes
+    plan (FK)'. Also the mechanism the discard endpoint relies on."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    conn.execute("INSERT INTO users (username, password_hash) VALUES ('a', 'h')")
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period)"
+        " VALUES (1, 'steps', 10000, 'at_least', 'week')"
+    )
+    conn.execute(
+        "INSERT INTO plans (user_id, goal_id, name, start_date, end_date)"
+        " VALUES (1, 1, 'p', '2026-08-03', '2026-08-30')"
+    )
+    conn.execute(
+        "INSERT INTO plan_targets (plan_id, user_id, week, metric, comparison, target)"
+        " VALUES (1, 1, 1, 'steps', 'at_least', 50000)"
+    )
+    conn.execute("DELETE FROM goals WHERE id = 1")
+    assert conn.execute("SELECT COUNT(*) AS n FROM plans").fetchone()["n"] == 0
+    assert conn.execute("SELECT COUNT(*) AS n FROM plan_targets").fetchone()["n"] == 0
