@@ -432,8 +432,11 @@ def run_chat(
     config: llm.LLMConfig,
     history: list[dict],
     message: str,
+    page_context: str | None = None,
 ) -> ChatResult:
     system = _CHAT_SYSTEM.format(snapshot=build_snapshot(conn, user_id))
+    if page_context:
+        system += f"\n\nThe user is currently looking at: {page_context}"
     ctx = ToolContext(conn=conn, user_id=user_id)
     messages = list(history) + [{"role": "user", "content": message}]
     try:

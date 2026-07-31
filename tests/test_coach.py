@@ -622,6 +622,39 @@ def test_build_chart_title_falls_back_to_metric_label(monkeypatch):
     assert result.title == "Resting heart rate"
 
 
+def test_page_context_reaches_the_system_prompt(conn, monkeypatch):
+    seen = {}
+
+    def fake_chat(config, system, messages, tools=None, **kw):
+        seen["system"] = system
+        return llm.LLMReply(text="ok")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    coach.run_chat(
+        conn,
+        1,
+        _config(),
+        [],
+        "why is my HR high?",
+        page_context="Viewing activity 123: trail run, 2026-07-29",
+    )
+    assert "Viewing activity 123: trail run, 2026-07-29" in seen["system"]
+
+
+def test_absent_page_context_leaves_prompt_unchanged(conn, monkeypatch):
+    systems = []
+
+    def fake_chat(config, system, messages, tools=None, **kw):
+        systems.append(system)
+        return llm.LLMReply(text="ok")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    coach.run_chat(conn, 1, _config(), [], "hi")
+    coach.run_chat(conn, 1, _config(), [], "hi", page_context=None)
+    assert systems[0] == systems[1]
+    assert "currently looking at" not in systems[0]
+
+
 def test_run_explain_sends_series_no_tools(conn, monkeypatch):
     uid = _user(conn)
     conn.execute(

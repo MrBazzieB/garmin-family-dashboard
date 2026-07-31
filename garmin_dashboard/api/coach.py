@@ -113,6 +113,7 @@ class ChatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     message: str
+    page_context: str | None = Field(default=None, max_length=500)
 
 
 class ChatOut(BaseModel):
@@ -159,7 +160,14 @@ def chat(
     ).fetchall()
     history = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
     try:
-        result = coach.run_chat(conn, user_id, config, history, payload.message)
+        result = coach.run_chat(
+            conn,
+            user_id,
+            config,
+            history,
+            payload.message,
+            page_context=payload.page_context,
+        )
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     conn.execute(

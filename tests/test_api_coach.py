@@ -182,7 +182,7 @@ def test_chat_passes_history_to_run_chat(client, conn, monkeypatch):
     _configure(client)
     seen = {}
 
-    def fake_run(conn_, uid, config, history, message):
+    def fake_run(conn_, uid, config, history, message, page_context=None):
         seen["history"] = history
         return coach.ChatResult("r", None)
 
@@ -406,3 +406,35 @@ def test_test_connection_rejects_blank_api_url(client, conn):
         ).status_code
         == 422
     )
+
+
+def test_chat_accepts_and_forwards_page_context(client, conn, monkeypatch):
+    _login(client, conn)
+    _configure(client)
+    seen = {}
+
+    def fake_run_chat(conn_, user_id, config, history, message, page_context=None):
+        seen["page_context"] = page_context
+        return coach.ChatResult(reply="ok", proposed_goal_id=None)
+
+    monkeypatch.setattr(coach, "run_chat", fake_run_chat)
+    response = client.post(
+        "/api/coach/chat",
+        json={"message": "hi", "page_context": "Viewing the day view for 2026-07-29"},
+    )
+    assert response.status_code == 200
+    assert seen["page_context"] == "Viewing the day view for 2026-07-29"
+    # Context is prompt-only: the persisted user turn is the bare message.
+    row = conn.execute(
+        "SELECT content FROM chat_messages WHERE role = 'user'"
+    ).fetchone()
+    assert row["content"] == "hi"
+
+
+def test_page_context_over_500_chars_is_422(client, conn):
+    _login(client, conn)
+    _configure(client)
+    response = client.post(
+        "/api/coach/chat", json={"message": "hi", "page_context": "x" * 501}
+    )
+    assert response.status_code == 422
