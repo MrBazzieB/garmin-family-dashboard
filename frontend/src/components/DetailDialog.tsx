@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import type { DateRange } from "react-day-picker"
 import { useNavigate } from "react-router"
 import { DataTable } from "@/components/DataTable"
+import { Markdown } from "@/components/Markdown"
 import { MetricChart } from "@/components/MetricChart"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -171,7 +172,9 @@ export function DetailDialog({
               {explain.isPending ? "Explaining…" : "Explain"}
             </Button>
             {explain.data && (
-              <p className="mt-2 text-sm whitespace-pre-wrap">{explain.data.explanation}</p>
+              <div className="mt-2">
+                <Markdown>{explain.data.explanation}</Markdown>
+              </div>
             )}
             {explain.isError && (
               <p className="mt-2 text-sm">

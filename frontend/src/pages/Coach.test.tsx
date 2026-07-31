@@ -166,4 +166,38 @@ describe("Coach", () => {
     const link = await screen.findByRole("link", { name: /configure it in settings/i })
     expect(link).toHaveAttribute("href", "/settings")
   })
+
+  it("renders assistant Markdown as formatted elements — bold becomes strong", async () => {
+    // LLM output with **bold** must produce a <strong> element, not literal asterisks.
+    vi.mocked(fetchCoachChat).mockResolvedValue({
+      messages: [
+        {
+          role: "assistant",
+          content: "Here is **bold** text.",
+          created_at: "2026-07-31T10:00:00Z",
+        },
+      ],
+    })
+    renderPage()
+    // strong element with text "bold" must be present in the DOM
+    const strong = await screen.findByText("bold", { selector: "strong" })
+    expect(strong).toBeInTheDocument()
+  })
+
+  it("does NOT render user messages as Markdown — asterisks stay literal", async () => {
+    // User input is plain text; rendering it as Markdown would mangle e.g. * in a message.
+    vi.mocked(fetchCoachChat).mockResolvedValue({
+      messages: [
+        {
+          role: "user",
+          content: "What about **intervals**?",
+          created_at: "2026-07-31T10:00:00Z",
+        },
+      ],
+    })
+    renderPage()
+    // The literal asterisks must appear in the DOM, not a <strong> element
+    await screen.findByText("What about **intervals**?")
+    expect(screen.queryByRole("strong")).not.toBeInTheDocument()
+  })
 })

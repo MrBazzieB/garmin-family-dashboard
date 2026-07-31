@@ -225,6 +225,25 @@ describe("DetailDialog", () => {
     expect(await screen.findByText("Your steps trend looks healthy.")).toBeInTheDocument()
   })
 
+  it("renders explanation Markdown — **trend** becomes a strong element", async () => {
+    // The explanation is rendered via the Markdown component; bold markers must
+    // produce <strong> elements, not literal asterisks.
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      configured: true,
+      provider: "anthropic",
+      api_url: null,
+      model: "claude-3-haiku-20240307",
+    })
+    vi.mocked(explainChart).mockResolvedValue({
+      explanation: "Your **trend** is improving.",
+    })
+    renderDialog()
+    const explainBtn = await screen.findByRole("button", { name: /^explain$/i })
+    await userEvent.click(explainBtn)
+    const strong = await screen.findByText("trend", { selector: "strong" })
+    expect(strong).toBeInTheDocument()
+  })
+
   it("shows an honest error when explain fails", async () => {
     // On rejection the dialog shows "Couldn't explain: <message>" rather than
     // silently hiding the failure — the user must know the explanation isn't available.

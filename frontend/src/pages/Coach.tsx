@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router"
+import { Markdown } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -90,10 +91,14 @@ export default function Coach() {
                 ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
                 : b.role === "error"
                   ? "mr-12 rounded-lg border border-red-500/40 p-3 text-sm"
-                  : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3 text-sm whitespace-pre-wrap"
+                  : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3"
             }
           >
-            {b.content}
+            {b.role === "assistant" ? (
+              <Markdown>{b.content}</Markdown>
+            ) : (
+              b.content
+            )}
           </div>
         ))}
         {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
