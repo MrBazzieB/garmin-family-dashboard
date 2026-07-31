@@ -1,0 +1,141 @@
+import { useQuery } from "@tanstack/react-query"
+import { useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { fetchCatalog, type ChartSpec, type DashboardChart } from "@/lib/api"
+
+const RANGES = ["7d", "30d", "90d", "1y"] as const
+const CHARTS = ["line", "bar", "area", "stacked_bar"] as const
+
+// Manual chart form: dropdowns over the metric catalogue. This is the
+// zero-LLM path — saved dashboards must be fully usable with no coach
+// configured. Also reused (prefilled) as the per-chart Edit form.
+export function ChartForm({
+  initial,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: DashboardChart
+  onSubmit: (chart: DashboardChart) => void
+  onCancel: () => void
+}) {
+  const catalog = useQuery({ queryKey: ["catalog"], queryFn: fetchCatalog })
+  const metrics = catalog.data?.metrics ?? []
+  const [metric, setMetric] = useState(initial?.spec.metric ?? "steps")
+  const [compareTo, setCompareTo] = useState(initial?.spec.compare_to ?? "")
+  const [range, setRange] = useState<ChartSpec["range"]>(initial?.spec.range ?? "30d")
+  const [granularity, setGranularity] = useState<ChartSpec["granularity"]>(
+    initial?.spec.granularity ?? "day",
+  )
+  const [chart, setChart] = useState<ChartSpec["chart"]>(initial?.spec.chart ?? "line")
+  const [title, setTitle] = useState(initial?.title ?? "")
+
+  const label = (name: string) => metrics.find((m) => m.name === name)?.label ?? name
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const spec: ChartSpec = { metric, range, granularity, chart }
+        if (compareTo) spec.compare_to = compareTo
+        onSubmit({ title: title.trim() || label(metric), spec })
+      }}
+    >
+      <div className="space-y-1">
+        <Label htmlFor="chart-metric">Metric</Label>
+        <select
+          id="chart-metric"
+          className="w-full rounded-md border border-[var(--color-hairline)] bg-transparent p-2 text-sm"
+          value={metric}
+          onChange={(e) => setMetric(e.target.value)}
+        >
+          {metrics.map((m) => (
+            <option key={m.name} value={m.name}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="chart-compare">Compare to (optional)</Label>
+        <select
+          id="chart-compare"
+          className="w-full rounded-md border border-[var(--color-hairline)] bg-transparent p-2 text-sm"
+          value={compareTo}
+          onChange={(e) => setCompareTo(e.target.value)}
+        >
+          <option value="">None</option>
+          {metrics
+            .filter((m) => m.name !== metric)
+            .map((m) => (
+              <option key={m.name} value={m.name}>
+                {m.label}
+              </option>
+            ))}
+        </select>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="space-y-1">
+          <Label htmlFor="chart-range">Range</Label>
+          <select
+            id="chart-range"
+            className="w-full rounded-md border border-[var(--color-hairline)] bg-transparent p-2 text-sm"
+            value={range}
+            onChange={(e) => setRange(e.target.value as ChartSpec["range"])}
+          >
+            {RANGES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="chart-granularity">Buckets</Label>
+          <select
+            id="chart-granularity"
+            className="w-full rounded-md border border-[var(--color-hairline)] bg-transparent p-2 text-sm"
+            value={granularity}
+            onChange={(e) => setGranularity(e.target.value as ChartSpec["granularity"])}
+          >
+            <option value="day">day</option>
+            <option value="week">week</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="chart-type">Chart</Label>
+          <select
+            id="chart-type"
+            className="w-full rounded-md border border-[var(--color-hairline)] bg-transparent p-2 text-sm"
+            value={chart}
+            onChange={(e) => setChart(e.target.value as ChartSpec["chart"])}
+          >
+            {CHARTS.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="chart-title">Title</Label>
+        <Input
+          id="chart-title"
+          value={title}
+          maxLength={120}
+          placeholder={label(metric)}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit">Save</Button>
+      </div>
+    </form>
+  )
+}
