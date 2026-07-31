@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from garmin_dashboard import auth, chart_spec, plans
+from garmin_dashboard import auth, chart_spec, coach, llm, plans
 
 router = APIRouter(prefix="/api/plans", tags=["plans"])
 
@@ -283,3 +283,31 @@ def discard_plan(
     # standalone), remove the plan row directly rather than leaving it.
     conn.execute("DELETE FROM plans WHERE id = ? AND user_id = ?", (plan_id, user_id))
     return {"ok": True}
+
+
+class SuggestOut(BaseModel):
+    suggestion: str
+
+
+@router.post("/{plan_id}/suggest-workouts", response_model=SuggestOut)
+def suggest_workouts(
+    plan_id: int,
+    week: int,
+    request: Request,
+    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+) -> SuggestOut:
+    """Ephemeral prose only — nothing is stored, per the design's 'some weeks
+    the user does their own thing' model."""
+    conn = request.app.state.conn
+    user_id = int(user["id"])
+    config = coach.load_coach_config(conn, user_id, request.app.state.settings)
+    if config is None:
+        raise HTTPException(status_code=503, detail="coach not configured")
+    row = _fetch_owned(conn, user_id, plan_id)
+    if week < 1 or week > _num_weeks(row):
+        raise HTTPException(status_code=422, detail="week out of range for this plan")
+    try:
+        text = coach.run_suggest_workouts(conn, user_id, config, row, week)
+    except llm.LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return SuggestOut(suggestion=text)

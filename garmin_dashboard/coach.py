@@ -681,6 +681,69 @@ def run_explain(
     return reply.text
 
 
+_SUGGEST_SYSTEM = """You suggest training sessions for one week of a user's
+training plan on a personal Garmin fitness dashboard. Based on the week's
+targets, progress so far, and recent activities, suggest 2-4 concrete
+sessions in Markdown (a short list, each with a one-line why). Only use the
+data provided — never invent numbers. You are not a doctor; keep advice to
+general training guidance and suggest a professional for medical concerns."""
+
+
+def run_suggest_workouts(
+    conn: ConnectionLike,
+    user_id: int,
+    config: llm.LLMConfig,
+    plan_row,
+    week: int,
+) -> str:
+    """One-shot prose suggestion for one plan week. No tools, nothing stored:
+    suggestions are ephemeral by design (the user asked for weekly targets,
+    not a prescribed calendar)."""
+    window = plans_mod.week_window(plan_row["start_date"], week)
+    lines = [
+        f"Training plan: {plan_row['name']} — week {week} ({window[0]} to {window[1]})."
+    ]
+    if plan_row["rationale"]:
+        lines.append(f"Plan rationale: {plan_row['rationale']}")
+    targets = conn.execute(
+        "SELECT * FROM plan_targets WHERE plan_id = ? AND user_id = ? AND week = ?"
+        " ORDER BY id",
+        (plan_row["id"], user_id, week),
+    ).fetchall()
+    if targets:
+        lines.append("This week's targets and progress so far:")
+        for t in targets:
+            progress = plans_mod.target_progress(conn, user_id, t, window)
+            lines.append(
+                f"- {t['metric']} {t['comparison']} {t['target']}:"
+                f" current {_fmt(progress.current_value)}"
+            )
+    else:
+        lines.append("This week has no targets (rest week).")
+    acts = conn.execute(
+        "SELECT date, activity_type, name, duration_seconds, distance_m, avg_hr"
+        " FROM activities WHERE user_id = ?"
+        " ORDER BY date DESC, start_time_local DESC LIMIT 10",
+        (user_id,),
+    ).fetchall()
+    lines.append("Recent activities:" if acts else "Recent activities: none")
+    for act in acts:
+        minutes = round((act["duration_seconds"] or 0) / 60)
+        km = round((act["distance_m"] or 0) / 1000, 1)
+        lines.append(
+            f"- {act['date']} {act['activity_type'] or '?'}"
+            f' "{act["name"] or ""}" {minutes} min, {km} km,'
+            f" avg HR {_fmt(act['avg_hr'])}"
+        )
+    lines.append("Suggest sessions for the remainder of this week.")
+    reply = llm.chat(
+        config, _SUGGEST_SYSTEM, [{"role": "user", "content": "\n".join(lines)}]
+    )
+    if reply.stop == "refusal":
+        return "The model declined to suggest workouts."
+    return reply.text
+
+
 _TOOL_FUNCS = {
     "get_metric_series": _tool_get_metric_series,
     "get_summary_stats": _tool_get_summary_stats,

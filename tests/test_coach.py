@@ -872,3 +872,77 @@ def test_snapshot_is_scoped_for_plans(conn, settings):
     coach.dispatch_tool(_ctx(conn, other), _call("propose_plan", _plan_args()))
     snapshot = coach.build_snapshot(conn, uid)
     assert "5k build-up" not in snapshot
+
+
+# ---------------------------------------------------------------------------
+# Task 5: run_suggest_workouts
+# ---------------------------------------------------------------------------
+
+
+def test_suggest_workouts_sends_targets_actuals_and_activities(conn, monkeypatch):
+    from datetime import datetime, timedelta
+
+    uid = _user(conn)
+    today = datetime.now().astimezone().date()
+    start = (today - timedelta(days=today.weekday())).isoformat()
+    end = (today - timedelta(days=today.weekday()) + timedelta(days=6)).isoformat()
+    goal_id = conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period, source,"
+        " state) VALUES (?, 'steps', 70000, 'at_least', 'week', 'coach', 'active')"
+        " RETURNING id",
+        (uid,),
+    ).fetchone()["id"]
+    plan = conn.execute(
+        "INSERT INTO plans (user_id, goal_id, name, rationale, start_date,"
+        " end_date, state) VALUES (?, ?, 'Live plan', 'why', ?, ?, 'active')"
+        " RETURNING *",
+        (uid, goal_id, start, end),
+    ).fetchone()
+    conn.execute(
+        "INSERT INTO plan_targets (plan_id, user_id, week, metric, comparison,"
+        " target) VALUES (?, ?, 1, 'steps', 'at_least', 40000)",
+        (plan["id"], uid),
+    )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 15000)",
+        (uid, today.isoformat()),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type,"
+        " name, duration_seconds, distance_m) VALUES (?, 'a1', ?, 'running',"
+        " 'Easy run', 1800, 5000)",
+        (uid, today.isoformat()),
+    )
+    captured = {}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        captured["system"] = system
+        captured["user"] = messages[0]["content"]
+        return llm.LLMReply(text="- Tuesday: intervals", tool_calls=[], stop="stop")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_suggest_workouts(conn, uid, _config(), plan, week=1)
+    assert result == "- Tuesday: intervals"
+    assert "Live plan" in captured["user"]
+    assert "steps at_least 40000" in captured["user"]
+    assert "15000" in captured["user"]  # this week's actual so far
+    assert "Easy run" in captured["user"]
+    assert "never invent numbers" in captured["system"].lower()
+
+
+def test_suggest_workouts_refusal_is_honest(conn, monkeypatch):
+    uid = _user(conn)
+    plan = {
+        "id": 1,
+        "name": "P",
+        "rationale": None,
+        "start_date": "2026-08-03",
+        "end_date": "2026-08-09",
+    }
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda *a, **k: llm.LLMReply(text="", tool_calls=[], stop="refusal"),
+    )
+    result = coach.run_suggest_workouts(conn, uid, _config(), plan, week=1)
+    assert "declined" in result
