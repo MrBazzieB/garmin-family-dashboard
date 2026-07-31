@@ -68,7 +68,14 @@ export type User = {
 
 export type SeriesPoint = { date: string; value: number | null }
 export type Series = { metric: string; label: string; unit: string; points: SeriesPoint[] }
-export type MetricInfo = { name: string; label: string; unit: string; table: string }
+export type MetricInfo = {
+  name: string
+  label: string
+  unit: string
+  table: string
+  description: string
+  category: string
+}
 
 export type ChartSpec = {
   metric: string
