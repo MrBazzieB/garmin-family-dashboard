@@ -36,7 +36,10 @@ export function CoachPopup() {
       setExtra([])
       queryClient.invalidateQueries({ queryKey: ["coachChat"] })
       if (r.proposed_goal_id != null) queryClient.invalidateQueries({ queryKey: ["goals"] })
-      if (r.proposed_plan_id != null) queryClient.invalidateQueries({ queryKey: ["plans"] })
+      if (r.proposed_plan_id != null) {
+        queryClient.invalidateQueries({ queryKey: ["plans"] })
+        queryClient.invalidateQueries({ queryKey: ["plan"] })
+      }
     },
     onError: (e) => {
       const message = e instanceof Error ? e.message : "request failed"

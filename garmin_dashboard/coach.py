@@ -545,7 +545,7 @@ def _tool_propose_plan(ctx: ToolContext, args: dict) -> str:
 def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
     try:
         plan_id = int(args.get("plan_id"))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):  # fmt: skip
         return "Error: plan_id must be an integer."
     row = ctx.conn.execute(
         "SELECT * FROM plans WHERE id = ? AND user_id = ?",

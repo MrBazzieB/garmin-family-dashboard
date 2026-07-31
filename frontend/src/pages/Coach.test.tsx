@@ -145,6 +145,19 @@ describe("Coach", () => {
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "suggest something")
     await userEvent.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.getByText(/proposed a goal/i)).toBeInTheDocument())
+    // Plan notice must NOT appear when only a goal was proposed.
+    expect(screen.queryByText(/proposed a training plan/i)).toBeNull()
+  })
+
+  it("shows plan proposal notice when a plan was proposed", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 99, proposed_plan_id: 3 })
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "build me a plan")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.getByText(/proposed a training plan/i)).toBeInTheDocument())
+    // Goal-only notice must NOT appear when a plan was proposed (plan wins).
+    expect(screen.queryByText(/proposed a goal/i)).toBeNull()
   })
 
   it("renders coach offline on error", async () => {

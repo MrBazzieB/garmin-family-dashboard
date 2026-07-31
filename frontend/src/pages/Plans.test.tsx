@@ -85,6 +85,8 @@ describe("Plans", () => {
       "href",
       "/plans/5",
     )
+    // Goal target must be rendered with locale-formatted thousands separator (70,000 not 70000).
+    expect(screen.getByText(/70,000/i)).toBeInTheDocument()
   })
 
   it("redirects to /login on 401", async () => {

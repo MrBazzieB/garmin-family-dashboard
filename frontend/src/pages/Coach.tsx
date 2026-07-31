@@ -25,7 +25,7 @@ export default function Coach() {
   const [draft, setDraft] = useState("")
   // Bubbles appended this session on top of the persisted history.
   const [extra, setExtra] = useState<Bubble[]>([])
-  const [proposed, setProposed] = useState(false)
+  const [proposed, setProposed] = useState<"goal" | "plan" | null>(null)
 
   const send = useMutation({
     mutationFn: (message: string) => sendCoachChat(message),
@@ -36,13 +36,13 @@ export default function Coach() {
     onSuccess: (r) => {
       setExtra([])
       queryClient.invalidateQueries({ queryKey: ["coachChat"] })
-      if (r.proposed_goal_id != null) {
-        setProposed(true)
-        queryClient.invalidateQueries({ queryKey: ["goals"] })
-      }
       if (r.proposed_plan_id != null) {
-        setProposed(true)
+        setProposed("plan")
         queryClient.invalidateQueries({ queryKey: ["plans"] })
+        queryClient.invalidateQueries({ queryKey: ["plan"] })
+      } else if (r.proposed_goal_id != null) {
+        setProposed("goal")
+        queryClient.invalidateQueries({ queryKey: ["goals"] })
       }
     },
     onError: (e) => {
@@ -55,7 +55,7 @@ export default function Coach() {
     mutationFn: clearCoachChat,
     onSuccess: () => {
       setExtra([])
-      setProposed(false)
+      setProposed(null)
       queryClient.invalidateQueries({ queryKey: ["coachChat"] })
     },
   })
@@ -106,7 +106,13 @@ export default function Coach() {
             </div>
           ))}
           {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
-          {proposed && (
+          {proposed === "plan" && (
+            <p className="text-sm">
+              The coach proposed a training plan —{" "}
+              <Link to="/plans" className="underline">review it on your dashboard</Link>.
+            </p>
+          )}
+          {proposed === "goal" && (
             <p className="text-sm">
               The coach proposed a goal —{" "}
               <Link to="/" className="underline">review it on your dashboard</Link>.

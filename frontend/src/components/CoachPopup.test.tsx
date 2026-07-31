@@ -23,13 +23,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 function renderPopup(initialPath = "/activity/123") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  return { qc, ...render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialPath]}>
         <CoachPopup />
       </MemoryRouter>
     </QueryClientProvider>,
-  )
+  ) }
 }
 
 beforeEach(() => {
@@ -79,5 +79,28 @@ describe("CoachPopup", () => {
     renderPopup("/coach")
     await waitFor(() => expect(fetchCoachSettings).toHaveBeenCalled())
     expect(screen.queryByRole("button", { name: /coach/i })).toBeNull()
+  })
+
+  it("invalidates ['plans'] and ['plan'] when a plan is proposed", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({
+      reply: "plan ready",
+      proposed_goal_id: null,
+      proposed_plan_id: 5,
+    })
+    const { qc } = renderPopup()
+    const invalidate = vi.spyOn(qc, "invalidateQueries")
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.type(
+      await screen.findByPlaceholderText(/ask about this page/i),
+      "make me a plan",
+    )
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() => expect(sendCoachChat).toHaveBeenCalled())
+    // Both ["plans"] (list) and ["plan"] (prefix-matching ["plan", id]) must be invalidated.
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] }).queryKey)
+      expect(keys).toContainEqual(["plans"])
+      expect(keys).toContainEqual(["plan"])
+    })
   })
 })
