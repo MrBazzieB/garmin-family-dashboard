@@ -1,3 +1,5 @@
+import { Panel } from "@/components/Panel"
+
 // Local type — not exported. A typo'd key (e.g. "time21K") is a compile error.
 type PredictionKey = "time5K" | "time10K" | "timeHalfMarathon" | "timeMarathon"
 
@@ -25,8 +27,8 @@ export function RacePredictions({
   const rows = DISTANCES.filter(({ key }) => typeof predictions?.[key] === "number")
   if (rows.length === 0) return null
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-      <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+    <Panel>
+      <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
         Race predictions
       </p>
       <dl className="mt-2 space-y-1">
@@ -39,6 +41,6 @@ export function RacePredictions({
           </div>
         ))}
       </dl>
-    </div>
+    </Panel>
   )
 }

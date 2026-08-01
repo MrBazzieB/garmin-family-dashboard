@@ -21,7 +21,7 @@ export function ZoneBars({
   if (zones.length === 0 || max === 0) return null
   return (
     <section>
-      <p className="mb-2 text-xs font-semibold">{title}</p>
+      <p className="mb-2 text-sm font-semibold">{title}</p>
       <div className="space-y-1.5">
         {zones.map((zone) => {
           const secs = zone.secs_in_zone ?? 0

@@ -17,6 +17,8 @@ import {
   type MetricInfo,
 } from "@/lib/api"
 import { DEFAULT_LAYOUT } from "@/lib/layout"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 // Fixed category render order per spec.
 const CATEGORY_ORDER = [
@@ -129,7 +131,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
       {expanded && (
         <div className="px-4 pb-4 pt-1">
           {series.isError ? (
-            <p className="text-sm text-red-500">Failed to load preview</p>
+            <p className="text-sm text-[var(--color-danger)]">Failed to load preview</p>
           ) : series.data ? (
             <MetricChart series={series.data.series} chart="line" height={160} />
           ) : (
@@ -140,7 +142,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {added ? (
-              <span className="text-sm text-green-600">Added ✓</span>
+              <span className="text-sm text-[var(--color-good)]">Added ✓</span>
             ) : (
               <button
                 type="button"
@@ -150,7 +152,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
                 Add to my dashboard
               </button>
             )}
-            {addError && <span className="text-xs text-red-500">{addError}</span>}
+            {addError && <span className="text-xs text-[var(--color-danger)]">{addError}</span>}
 
             {hasSavedDashboards && (
               <div className="flex items-center gap-2">
@@ -179,8 +181,8 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
                     Add
                   </button>
                 )}
-                {dashAdded && <span className="text-sm text-green-600">Added ✓</span>}
-                {dashError && <span className="text-xs text-red-500">{dashError}</span>}
+                {dashAdded && <span className="text-sm text-[var(--color-good)]">Added ✓</span>}
+                {dashError && <span className="text-xs text-[var(--color-danger)]">{dashError}</span>}
               </div>
             )}
           </div>
@@ -206,17 +208,17 @@ export default function DataExplorer() {
     <div className="min-h-screen">
       <AppHeader title="Browse data" />
 
-      <main className="mx-auto max-w-3xl p-6 space-y-8">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6 space-y-8">
         {catalog.isError && (
-          <p className="text-sm text-red-500">Failed to load metric catalog</p>
+          <p className="text-sm text-[var(--color-danger)]">Failed to load metric catalog</p>
         )}
 
         {grouped.map(([category, metrics]) => (
           <section key={category}>
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
               {category}
             </h2>
-            <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)]">
+            <div className={cn(panelClass, "p-0")}>
               {metrics.map((m) => (
                 <MetricRow key={m.name} metric={m} />
               ))}
@@ -226,10 +228,10 @@ export default function DataExplorer() {
 
         {/* Beyond metrics — static section */}
         <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
             Beyond metrics
           </h2>
-          <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] divide-y divide-[var(--color-hairline)]">
+          <div className={cn(panelClass, "p-0 divide-y divide-[var(--color-hairline)]")}>
             <div className="px-4 py-3">
               <p className="text-sm font-medium">Per-activity detail</p>
               <p className="mt-0.5 text-xs text-[var(--color-ink-muted)]">

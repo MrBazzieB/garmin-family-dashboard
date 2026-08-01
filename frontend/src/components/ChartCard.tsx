@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query"
 import { MetricChart } from "@/components/MetricChart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { fetchSeries, type ChartSpec } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 export function ChartCard({
   title,
@@ -20,9 +22,9 @@ export function ChartCard({
     <button
       type="button"
       onClick={onOpen}
-      className="w-full rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 text-left transition hover:border-[var(--color-series-1)]"
+      className={cn(panelClass, "w-full text-left transition-[box-shadow,border-color] hover:shadow-[var(--shadow-card-hover)] hover:border-[var(--color-accent-brand)]/50")}
     >
-      <p className="mb-2 text-xs font-semibold">{title}</p>
+      <p className="mb-2 text-sm font-semibold">{title}</p>
       {isLoading ? (
         <Skeleton className="h-[200px] w-full" />
       ) : (

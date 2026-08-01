@@ -26,6 +26,8 @@ import {
 } from "@/lib/api"
 import { isISODate } from "@/lib/dates"
 import { BUILTIN_CARDS, DEFAULT_LAYOUT } from "@/lib/layout"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 // The URL is user-editable and shareable, so nothing here is trusted. An
 // invalid value degrades to the card's own default rather than reaching the
@@ -185,7 +187,7 @@ export default function Dashboard({ user }: { user: User }) {
     const removeBtn = editMode ? (
       <button
         type="button"
-        className="absolute right-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
+        className="absolute right-1 top-1 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
         aria-label={`Remove ${name}`}
         onClick={() => removeCard(cardIndex)}
       >
@@ -261,8 +263,8 @@ export default function Dashboard({ user }: { user: User }) {
         // In edit mode, show a placeholder so the card is visible and removable.
         return wrap(
           editMode && !(gear.data && gear.data.gear.length > 0) ? (
-            <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-              <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+            <div className={panelClass}>
+              <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
                 Gear
               </p>
             </div>
@@ -272,8 +274,8 @@ export default function Dashboard({ user }: { user: User }) {
         )
       case "recent_activities":
         return wrap(
-          <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-            <h2 className="mb-2 text-xs font-semibold">Recent activities</h2>
+          <section className={panelClass}>
+            <h2 className="mb-2 text-sm font-semibold">Recent activities</h2>
             <ActivityList activities={activities.data?.activities ?? []} />
           </section>,
         )
@@ -350,7 +352,7 @@ export default function Dashboard({ user }: { user: User }) {
       <AppHeader title={user.display_name ?? user.username} actions={headerActions} />
 
       {user.garmin_linked === false || user.last_sync_error ? (
-        <div className="mx-6 mt-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3 text-sm">
+        <div className={cn(panelClass, "mx-4 sm:mx-6 mt-4 p-3 text-sm")}>
           {user.garmin_linked
             ? `Last sync problem: ${user.last_sync_error}`
             : "Your Garmin account isn't linked yet."}{" "}
@@ -361,12 +363,12 @@ export default function Dashboard({ user }: { user: User }) {
       ) : null}
 
       {saveError ? (
-        <div className="mx-6 mt-4 rounded-lg border border-red-500 bg-[var(--color-surface)] p-3 text-sm text-red-500">
+        <div className={cn(panelClass, "mx-4 sm:mx-6 mt-4 p-3 text-sm border-[var(--color-danger)] text-[var(--color-danger)]")}>
           {saveError}
         </div>
       ) : null}
 
-      <main className="space-y-4 p-6">
+      <main className="space-y-4 p-4 sm:p-6">
         {tileCards.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {tileCards.map((card, i) => {
@@ -390,7 +392,7 @@ export default function Dashboard({ user }: { user: User }) {
               const removeBtn = editMode ? (
                 <button
                   type="button"
-                  className="absolute right-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
+                  className="absolute right-1 top-1 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
                   aria-label={`Remove ${name}`}
                   onClick={() => removeCard(globalIndex !== -1 ? globalIndex : i)}
                 >

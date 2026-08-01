@@ -1,5 +1,6 @@
 import { Line, LineChart, ResponsiveContainer } from "recharts"
 import type { SeriesPoint } from "@/lib/api"
+import { Panel } from "@/components/Panel"
 
 export function BodyBatteryHero({
   value,
@@ -9,8 +10,8 @@ export function BodyBatteryHero({
   sparkline: SeriesPoint[]
 }) {
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-      <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+    <Panel>
+      <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
         Body Battery
       </p>
       <p className="text-5xl font-semibold leading-tight">{value ?? "—"}</p>
@@ -29,6 +30,6 @@ export function BodyBatteryHero({
           </ResponsiveContainer>
         ) : null}
       </div>
-    </div>
+    </Panel>
   )
 }

@@ -73,7 +73,7 @@ export default function Settings() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Settings" />
-      <div className="mx-auto max-w-xl p-6">
+      <div className="mx-auto max-w-xl p-4 sm:p-6">
       <Card>
         <CardHeader>
           <CardTitle>AI Coach</CardTitle>

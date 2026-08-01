@@ -95,12 +95,12 @@ export function DetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
 
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {PRESETS.map((option) => (
             <Button
               key={option}

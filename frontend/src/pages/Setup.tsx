@@ -75,7 +75,7 @@ export default function Setup() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-6">
+    <div className="flex min-h-screen items-center justify-center p-4 sm:p-6">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>
@@ -108,7 +108,7 @@ export default function Setup() {
                 <Input id="displayName" value={form.displayName} onChange={set("displayName")} />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-[var(--color-danger)]">
                   {error}
                 </p>
               )}
@@ -144,7 +144,7 @@ export default function Setup() {
                 />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-[var(--color-danger)]">
                   {error}
                 </p>
               )}
@@ -161,7 +161,7 @@ export default function Setup() {
                 <Input id="code" value={form.code} onChange={set("code")} required />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-[var(--color-danger)]">
                   {error}
                 </p>
               )}

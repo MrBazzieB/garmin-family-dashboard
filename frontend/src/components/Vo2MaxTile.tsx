@@ -1,5 +1,6 @@
 import { fromISODate, isISODate } from "@/lib/dates"
 import type { Summary } from "@/lib/api"
+import { Panel } from "@/components/Panel"
 
 // Garmin's readiness feedback arrives as SCREAMING_SNAKE constants.
 function humanise(value: string | null): string | null {
@@ -25,14 +26,14 @@ export function Vo2MaxTile({ summary }: { summary: Summary }) {
   // and calling toFixed on it would blank the whole dashboard.
   const hasValue = typeof summary.vo2_max === "number"
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-      <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+    <Panel>
+      <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
         VO2 max
       </p>
       {!hasValue ? (
         <>
           <p className="mt-1 text-sm font-medium">No VO2 max yet</p>
-          <p className="mt-1 text-[11px] text-[var(--color-ink-secondary)]">
+          <p className="mt-1 text-xs text-[var(--color-ink-secondary)]">
             Garmin needs an outdoor run or ride with heart rate.
           </p>
         </>
@@ -47,15 +48,15 @@ export function Vo2MaxTile({ summary }: { summary: Summary }) {
             </span>
           </p>
           {measured ? (
-            <p className="mt-1 text-[11px] text-[var(--color-ink-secondary)]">{measured}</p>
+            <p className="mt-1 text-xs text-[var(--color-ink-secondary)]">{measured}</p>
           ) : null}
         </>
       )}
       {summary.hrv_status ? (
-        <p className="mt-2 text-[11px] text-[var(--color-ink-secondary)]">
+        <p className="mt-2 text-xs text-[var(--color-ink-secondary)]">
           HRV {humanise(summary.hrv_status)}
         </p>
       ) : null}
-    </div>
+    </Panel>
   )
 }

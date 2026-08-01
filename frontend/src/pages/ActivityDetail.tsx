@@ -5,6 +5,8 @@ import { SplitsTable } from "@/components/SplitsTable"
 import { ZoneBars } from "@/components/ZoneBars"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, fetchActivityDetail, type ActivityWeather, type ExerciseSet } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 function duration(seconds: number | null) {
   if (!seconds) return "—"
@@ -65,7 +67,7 @@ export default function ActivityDetail() {
   }
   if (error instanceof ApiError && error.status === 404) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Activity not found.</p>
         <Link className="text-sm underline" to="/">
           Back to dashboard
@@ -75,7 +77,7 @@ export default function ActivityDetail() {
   }
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this activity.</p>
         <Link className="text-sm underline" to="/">Back to dashboard</Link>
       </main>
@@ -83,7 +85,7 @@ export default function ActivityDetail() {
   }
   if (isLoading || !data) {
     return (
-      <main className="mx-auto max-w-3xl space-y-4 p-6">
+      <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-[200px] w-full" />
       </main>
@@ -96,7 +98,7 @@ export default function ActivityDetail() {
   return (
     <div className="min-h-screen">
       <AppHeader title={activity.name ?? activity.activity_type ?? "Activity"} />
-      <main className="mx-auto max-w-3xl space-y-6 p-6">
+      <main className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
         <header className="space-y-1">
           <p className="text-sm text-[var(--color-ink-muted)]">
             <Link className="underline" to={`/day/${activity.date}`}>
@@ -112,7 +114,7 @@ export default function ActivityDetail() {
           )}
         </header>
 
-      <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-6">
+      <section className={cn(panelClass, "grid grid-cols-3 gap-4 sm:grid-cols-6")}>
         {activity.distance_m != null && activity.distance_m > 0 && (
           <Stat label="Distance" value={`${(activity.distance_m / 1000).toFixed(2)} km`} />
         )}
@@ -132,7 +134,7 @@ export default function ActivityDetail() {
 
       {activeSets.length > 0 && (
         <section>
-          <p className="mb-2 text-xs font-semibold">Exercise sets</p>
+          <p className="mb-2 text-sm font-semibold">Exercise sets</p>
           <ul className="divide-y divide-[var(--color-hairline)] text-sm">
             {activeSets.map((set, index) => (
               <li key={index} className="flex items-baseline justify-between py-2">

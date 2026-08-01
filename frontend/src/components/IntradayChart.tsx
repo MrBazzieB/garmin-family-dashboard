@@ -9,6 +9,7 @@ import {
   YAxis,
 } from "recharts"
 import type { DayActivity, IntradaySeries } from "@/lib/api"
+import { Panel } from "@/components/Panel"
 
 const DAY_SECONDS = 86400
 const TICKS = [0, 21600, 43200, 64800, 86400]
@@ -53,9 +54,9 @@ export function IntradayChart({
     .filter((s): s is { start: number; end: number } => s !== null)
 
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
+    <Panel>
       <div className="mb-2 flex items-baseline justify-between">
-        <p className="text-xs font-semibold">{series.label}</p>
+        <p className="text-sm font-semibold">{series.label}</p>
         <p className="text-xs text-[var(--color-ink-muted)]">{series.unit}</p>
       </div>
       <ResponsiveContainer width="100%" height={height}>
@@ -114,6 +115,6 @@ export function IntradayChart({
           />
         </AreaChart>
       </ResponsiveContainer>
-    </div>
+    </Panel>
   )
 }

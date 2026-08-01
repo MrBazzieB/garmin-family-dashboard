@@ -4,12 +4,15 @@ import { Link, Navigate, useNavigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   ApiError,
   createDashboard,
   deleteDashboard,
   fetchDashboards,
 } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 export default function Dashboards() {
   const queryClient = useQueryClient()
@@ -38,7 +41,7 @@ export default function Dashboards() {
 
   if (list.error) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading your dashboards.</p>
       </div>
     )
@@ -47,7 +50,7 @@ export default function Dashboards() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Saved dashboards" />
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
 
       <form
         className="mb-6 flex gap-2"
@@ -67,12 +70,20 @@ export default function Dashboards() {
         </Button>
       </form>
       {create.error && (
-        <p className="mb-4 text-sm text-red-500">
+        <p className="mb-4 text-sm text-[var(--color-danger)]">
           {create.error instanceof Error ? create.error.message : "Create failed"}
         </p>
       )}
 
-      {list.isLoading ? null : dashboards.length === 0 ? (
+      {list.isLoading ? (
+        <ul className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className={cn(panelClass, "flex items-center justify-between p-3")}>
+              <Skeleton className="h-4 w-1/2" />
+            </li>
+          ))}
+        </ul>
+      ) : dashboards.length === 0 ? (
         <p className="text-sm opacity-70">
           No saved dashboards yet. Create one above, then add charts by hand or
           build them with AI.
@@ -82,7 +93,7 @@ export default function Dashboards() {
           {dashboards.map((d) => (
             <li
               key={d.id}
-              className="flex items-center justify-between rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3"
+              className={cn(panelClass, "flex items-center justify-between p-3 transition-colors hover:bg-[var(--color-plane)]")}
             >
               <Link to={`/dashboards/${d.id}`} className="flex-1">
                 <span className="text-sm font-semibold">{d.name}</span>

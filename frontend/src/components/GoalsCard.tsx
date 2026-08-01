@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
+import { Panel } from "@/components/Panel"
 import {
   Dialog,
   DialogContent,
@@ -83,7 +84,7 @@ function PlanProposal({ plan }: { plan: PlanListItem }) {
     <div className="rounded-lg border border-[var(--color-series-1)]/40 p-3 space-y-1">
       <p className="text-sm">
         <span className="font-semibold">{plan.name}</span>
-        <span className="ml-2 text-[11px] text-[var(--color-ink-muted)]">
+        <span className="ml-2 text-xs text-[var(--color-ink-muted)]">
           proposed plan · {plan.weeks} weeks
         </span>
       </p>
@@ -98,11 +99,11 @@ function PlanProposal({ plan }: { plan: PlanListItem }) {
         <Button size="sm" variant="ghost" onClick={() => discard.mutate()} disabled={discard.isPending}>
           Discard
         </Button>
-        <Link to={`/plans/${plan.id}`} className="text-[11px] underline text-[var(--color-ink-muted)]">
+        <Link to={`/plans/${plan.id}`} className="text-xs underline text-[var(--color-ink-muted)]">
           Details
         </Link>
       </div>
-      <p className="text-[11px] text-[var(--color-ink-muted)]">
+      <p className="text-xs text-[var(--color-ink-muted)]">
         Want changes? Refine it in the coach chat before accepting.
       </p>
     </div>
@@ -134,7 +135,7 @@ function GoalRow({
         <div className="flex items-baseline justify-between text-sm">
           <span>
             {goal.label}
-            <span className="ml-2 text-[11px] text-[var(--color-ink-muted)]">
+            <span className="ml-2 text-xs text-[var(--color-ink-muted)]">
               proposed by coach
             </span>
           </span>
@@ -170,21 +171,21 @@ function GoalRow({
             {goal.current_value != null ? `${formatValue(goal.current_value, "")} / ` : ""}
             {targetText}
           </span>
-          <span className="text-[11px] text-[var(--color-ink-muted)]">{status}</span>
+          <span className="text-xs text-[var(--color-ink-muted)]">{status}</span>
           <button
-            className="text-[11px] underline text-[var(--color-ink-muted)]"
+            className="text-xs underline text-[var(--color-ink-muted)]"
             onClick={() => onEdit(goal)}
           >
             Edit
           </button>
           <button
-            className="text-[11px] underline text-[var(--color-ink-muted)]"
+            className="text-xs underline text-[var(--color-ink-muted)]"
             onClick={() => archive.mutate()}
           >
             Archive
           </button>
           {planId != null ? (
-            <Link to={`/plans/${planId}`} className="text-[11px] underline text-[var(--color-ink-muted)]">
+            <Link to={`/plans/${planId}`} className="text-xs underline text-[var(--color-ink-muted)]">
               View plan →
             </Link>
           ) : null}
@@ -369,9 +370,9 @@ export function GoalsCard() {
   )
 
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
+    <Panel>
       <div className="flex items-center justify-between">
-        <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+        <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
           Goals
         </p>
         <Button variant="ghost" size="sm" onClick={openCreate}>
@@ -404,6 +405,6 @@ export function GoalsCard() {
           {formOpen ? <GoalForm editing={editing} onClose={() => setFormOpen(false)} /> : null}
         </DialogContent>
       </Dialog>
-    </div>
+    </Panel>
   )
 }

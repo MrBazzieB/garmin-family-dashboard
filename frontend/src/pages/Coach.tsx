@@ -62,10 +62,10 @@ export default function Coach() {
 
   if (settings.data && !settings.data.configured) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p>
           The coach isn't configured yet.{" "}
-          <Link to="/settings" className="underline">Configure it in Settings</Link>.
+          <Link to="/settings" className="underline underline-offset-4">Configure it in Settings</Link>.
         </p>
       </div>
     )
@@ -83,19 +83,19 @@ export default function Coach() {
   )
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col md:min-h-screen">
       <AppHeader title="AI Coach" actions={clearAction} />
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-6">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-4 sm:p-6">
         <div className="flex-1 space-y-3">
           {bubbles.map((b, i) => (
             <div
               key={i}
               className={
                 b.role === "user"
-                  ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
+                  ? "ml-12 rounded-2xl bg-[var(--color-accent-brand)]/15 p-3 text-sm"
                   : b.role === "error"
-                    ? "mr-12 rounded-lg border border-red-500/40 p-3 text-sm"
-                    : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3"
+                    ? "mr-12 rounded-2xl border border-[var(--color-danger)]/40 p-3 text-sm"
+                    : "mr-12 rounded-2xl border border-[var(--color-hairline)] p-3"
               }
             >
               {b.role === "assistant" ? (
@@ -105,17 +105,17 @@ export default function Coach() {
               )}
             </div>
           ))}
-          {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
+          {send.isPending && <p className="animate-pulse text-sm opacity-70">Thinking…</p>}
           {proposed === "plan" && (
             <p className="text-sm">
               The coach proposed a training plan —{" "}
-              <Link to="/plans" className="underline">review it on your dashboard</Link>.
+              <Link to="/plans" className="underline underline-offset-4">review it on your dashboard</Link>.
             </p>
           )}
           {proposed === "goal" && (
             <p className="text-sm">
               The coach proposed a goal —{" "}
-              <Link to="/" className="underline">review it on your dashboard</Link>.
+              <Link to="/" className="underline underline-offset-4">review it on your dashboard</Link>.
             </p>
           )}
         </div>
@@ -130,6 +130,7 @@ export default function Coach() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Ask your coach…"
+            enterKeyHint="send"
           />
           <Button type="submit" disabled={send.isPending || !draft.trim()}>
             Send

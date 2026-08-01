@@ -60,7 +60,7 @@ export function BuildChartDialog({
         </form>
         {build.isPending && <p className="text-sm opacity-70">Building…</p>}
         {build.error && (
-          <p className="text-sm text-red-500">
+          <p className="text-sm text-[var(--color-danger)]">
             {build.error instanceof Error ? build.error.message : "Request failed"}
           </p>
         )}
@@ -71,7 +71,7 @@ export function BuildChartDialog({
         )}
         {preview && (
           <div className="space-y-2">
-            <p className="text-xs font-semibold">{preview.title}</p>
+            <p className="text-sm font-semibold">{preview.title}</p>
             <MetricChart
               series={preview.series ?? []}
               chart={preview.spec?.chart ?? "line"}

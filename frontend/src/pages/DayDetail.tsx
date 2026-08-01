@@ -5,6 +5,8 @@ import { IntradayChart } from "@/components/IntradayChart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, fetchDay } from "@/lib/api"
 import { fromISODate, isISODate, toISODate } from "@/lib/dates"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 const SERIES_COLORS: Record<string, string> = {
   heart_rate: "var(--color-series-1)",
@@ -41,7 +43,7 @@ export default function DayDetail() {
 
   if (!validDate) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">
           That's not a valid date.
         </p>
@@ -56,7 +58,7 @@ export default function DayDetail() {
   }
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">
           Something went wrong loading this day.
         </p>
@@ -68,7 +70,7 @@ export default function DayDetail() {
   }
   if (isLoading || !data) {
     return (
-      <main className="mx-auto max-w-3xl space-y-4 p-6">
+      <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-[140px] w-full" />
         <Skeleton className="h-[140px] w-full" />
@@ -101,9 +103,9 @@ export default function DayDetail() {
   return (
     <div className="min-h-screen">
       <AppHeader title={data.date} actions={dayNav} />
-      <main className="mx-auto max-w-3xl space-y-6 p-6">
+      <main className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
 
-      <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-4">
+      <section className={cn(panelClass, "grid grid-cols-3 gap-4 sm:grid-cols-4")}>
         {aggregates.steps != null && (
           <Stat label="Steps" value={aggregates.steps.toLocaleString("en-US")} />
         )}
@@ -135,8 +137,8 @@ export default function DayDetail() {
       </section>
 
       {activities.length > 0 && (
-        <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-          <h2 className="mb-2 text-xs font-semibold">Activities</h2>
+        <section className={panelClass}>
+          <h2 className="mb-2 text-sm font-semibold">Activities</h2>
           <ul className="space-y-1">
             {activities.map((a) => (
               <li key={a.activity_id}>

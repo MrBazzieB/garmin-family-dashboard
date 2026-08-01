@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, fetchPlans, type PlanListItem } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 function formatValue(value: number, unit: string): string {
   const rounded = Number.isInteger(value)
@@ -25,7 +28,7 @@ export default function Plans() {
   }
   if (list.error) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">
           Something went wrong loading your plans.
         </p>
@@ -38,8 +41,17 @@ export default function Plans() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Training plans" />
-      <div className="mx-auto max-w-2xl p-6">
-        {list.isLoading ? null : plans.length === 0 ? (
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
+        {list.isLoading ? (
+          <ul className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className={cn(panelClass, "p-3")}>
+                <Skeleton className="mb-2 h-4 w-1/3" />
+                <Skeleton className="h-3 w-2/3" />
+              </li>
+            ))}
+          </ul>
+        ) : plans.length === 0 ? (
           <p className="text-sm opacity-70">
             No training plans yet. Ask the coach for a training plan in the
             chat — describe your objective, refine the proposal, then accept
@@ -50,7 +62,7 @@ export default function Plans() {
             {plans.map((p) => (
               <li
                 key={p.id}
-                className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3"
+                className={cn(panelClass, "p-3 transition-colors hover:bg-[var(--color-plane)]")}
               >
                 <Link to={`/plans/${p.id}`} className="block">
                   <span className="text-sm font-semibold">{p.name}</span>

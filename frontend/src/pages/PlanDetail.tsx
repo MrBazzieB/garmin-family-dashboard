@@ -17,6 +17,7 @@ import {
   type Plan,
   type PlanTarget,
 } from "@/lib/api"
+import { panelClass } from "@/components/Panel"
 
 function formatValue(value: number, unit: string): string {
   const rounded = Number.isInteger(value)
@@ -91,7 +92,7 @@ export default function PlanDetail() {
     return (
       <div className="min-h-screen">
         <AppHeader title="Training plan" />
-        <div className="mx-auto max-w-3xl p-6">
+        <div className="mx-auto max-w-3xl p-4 sm:p-6">
           <p className="text-sm text-[var(--color-ink-muted)]">Plan not found.</p>
         </div>
       </div>
@@ -101,7 +102,7 @@ export default function PlanDetail() {
     return (
       <div className="min-h-screen">
         <AppHeader title="Training plan" />
-        <div className="mx-auto max-w-3xl p-6">
+        <div className="mx-auto max-w-3xl p-4 sm:p-6">
           <p className="text-sm text-[var(--color-ink-muted)]">
             Something went wrong loading this plan.
           </p>
@@ -156,9 +157,9 @@ export default function PlanDetail() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Training plan" actions={headerActions} />
-      <div className="mx-auto max-w-3xl space-y-6 p-6">
+      <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
         <div>
-          <h2 className="text-lg font-bold">{p.name}</h2>
+          <h2 className="text-xl font-semibold tracking-tight">{p.name}</h2>
           <p className="text-xs text-[var(--color-ink-muted)]">
             {p.state} · {p.start_date} – {p.end_date} · goal: {p.goal.label}{" "}
             {p.goal.comparison === "at_least" ? "≥" : "≤"}{" "}
@@ -190,7 +191,7 @@ export default function PlanDetail() {
                 <p className="text-sm font-semibold">
                   Week {w.week}
                   {w.current ? (
-                    <span className="ml-2 text-[11px] text-[var(--color-series-1)]">
+                    <span className="ml-2 text-xs text-[var(--color-series-1)]">
                       current
                     </span>
                   ) : null}
@@ -226,13 +227,13 @@ export default function PlanDetail() {
         </ul>
 
         {suggest.error ? (
-          <p className="text-sm text-red-500">
+          <p className="text-sm text-[var(--color-danger)]">
             {suggest.error instanceof Error ? suggest.error.message : "Suggestion failed"}
           </p>
         ) : null}
         {suggestion ? (
-          <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-            <p className="mb-2 text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+          <div className={panelClass}>
+            <p className="mb-2 text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
               Suggested workouts
             </p>
             <Markdown>{suggestion}</Markdown>
@@ -264,8 +265,8 @@ function HorizonChart({
   if (!data?.series?.length) return null
   const label = data.series[0].label ?? metric
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-      <p className="mb-2 text-xs font-semibold">{label} over the plan</p>
+    <div className={panelClass}>
+      <p className="mb-2 text-sm font-semibold">{label} over the plan</p>
       <MetricChart series={data.series} chart="line" height={160} />
     </div>
   )
