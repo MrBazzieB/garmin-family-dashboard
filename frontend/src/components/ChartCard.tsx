@@ -22,7 +22,7 @@ export function ChartCard({
     <button
       type="button"
       onClick={onOpen}
-      className={cn(panelClass, "w-full text-left transition-[box-shadow,border-color] hover:shadow-[var(--shadow-card-hover)] hover:border-[var(--color-accent-brand)]/50")}
+      className={cn(panelClass, "w-full text-left transition-[box-shadow,border-color] hover:shadow-card-hover hover:border-[var(--color-accent-brand)]/50")}
     >
       <p className="mb-2 text-sm font-semibold">{title}</p>
       {isLoading ? (
