@@ -58,7 +58,7 @@ export function CoachPopup() {
   ]
 
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
+    <div className="fixed right-4 bottom-20 z-50 flex flex-col items-end gap-2 md:bottom-4">
       {open && (
         <div className={cn(panelClass, "flex h-[60vh] w-[min(380px,90vw)] flex-col p-0 shadow-lg")}>
           <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-3 py-2">
