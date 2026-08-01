@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { fetchGear, fetchLayout, fetchSummary, saveLayout, type User } from "@/lib/api"
+import { fetchGear, fetchLayout, fetchRaces, fetchSummary, saveLayout, type User } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 import Dashboard from "./Dashboard"
 
@@ -19,6 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchSummary: vi.fn(async () => ({ date: "2026-07-25", steps: 1000 })),
     fetchActivities: vi.fn(async () => ({ activities: [] })),
     fetchGear: vi.fn(async () => ({ gear: [] })),
+    fetchRaces: vi.fn(async () => ({ races: [] })),
     fetchGoals: vi.fn(async () => ({ goals: [] })),
     fetchCatalog: vi.fn(async () => ({ metrics: [] })),
     fetchCoachSettings: vi.fn(async () => ({
@@ -204,6 +205,25 @@ describe("Dashboard wiring — performance tiles", () => {
       expect(screen.getByText("2:00:52")).toBeInTheDocument()
       expect(screen.getByText("48.5")).toBeInTheDocument()
     })
+  })
+
+  it("renders the upcoming races card when the API returns races", async () => {
+    vi.mocked(fetchRaces).mockResolvedValueOnce({
+      races: [
+        {
+          event_id: 1,
+          name: "HYROX",
+          date: "2099-08-15",
+          location: "Cape Town",
+          event_type: "other",
+          target_value: 8,
+          target_unit: "kilometer",
+        },
+      ],
+    })
+    renderDashboard()
+    expect(await screen.findByText("HYROX")).toBeInTheDocument()
+    expect(screen.getByText("Upcoming races")).toBeInTheDocument()
   })
 })
 

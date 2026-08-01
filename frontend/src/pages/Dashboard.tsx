@@ -8,6 +8,7 @@ import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
 import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
 import { GearCard } from "@/components/GearCard"
+import { UpcomingRacesCard } from "@/components/UpcomingRacesCard"
 import { GoalsCard } from "@/components/GoalsCard"
 import { RacePredictions } from "@/components/RacePredictions"
 import { StatTile } from "@/components/StatTile"
@@ -17,6 +18,7 @@ import {
   fetchActivities,
   fetchGear,
   fetchLayout,
+  fetchRaces,
   fetchSummary,
   runSync,
   saveLayout,
@@ -73,6 +75,7 @@ export default function Dashboard({ user }: { user: User }) {
   const summary = useQuery({ queryKey: ["summary"], queryFn: fetchSummary })
   const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities(10) })
   const gear = useQuery({ queryKey: ["gear"], queryFn: fetchGear })
+  const races = useQuery({ queryKey: ["races"], queryFn: fetchRaces })
   const layout = useQuery({ queryKey: ["layout"], queryFn: fetchLayout })
 
   const effectiveCards: LayoutCard[] = layout.data?.cards ?? DEFAULT_LAYOUT
@@ -272,6 +275,20 @@ export default function Dashboard({ user }: { user: User }) {
             <GearCard gear={gear.data?.gear ?? []} />
           ),
         )
+      case "upcoming_races":
+        // Same pattern as gear: the card returns null with no races, so edit
+        // mode substitutes a placeholder to keep the card visible/removable.
+        return wrap(
+          editMode && !(races.data && races.data.races.length > 0) ? (
+            <div className={panelClass}>
+              <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
+                Upcoming races
+              </p>
+            </div>
+          ) : (
+            <UpcomingRacesCard races={races.data?.races ?? []} />
+          ),
+        )
       case "recent_activities":
         return wrap(
           <section className={panelClass}>
@@ -289,7 +306,7 @@ export default function Dashboard({ user }: { user: User }) {
   // Chart builtin ids (rendered in the chart grid)
   const CHART_IDS = new Set(Object.keys(BUILTIN_CHART_SPECS))
   // Section builtin ids (rendered in the section grid)
-  const SECTION_IDS = new Set(["goals", "race_predictions", "gear", "recent_activities"])
+  const SECTION_IDS = new Set(["goals", "race_predictions", "gear", "upcoming_races", "recent_activities"])
 
   // Group by kind: tiles first, then charts + custom cards, then sections.
   const tileCards = activeCards.filter(

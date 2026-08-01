@@ -17,6 +17,7 @@ export const BUILTIN_CARDS: { id: string; name: string }[] = [
   { id: "goals", name: "Goals" },
   { id: "race_predictions", name: "Race predictions" },
   { id: "gear", name: "Gear" },
+  { id: "upcoming_races", name: "Upcoming races" },
   { id: "recent_activities", name: "Recent activities" },
 ]
 
