@@ -65,7 +65,7 @@ export default function Coach() {
       <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p>
           The coach isn't configured yet.{" "}
-          <Link to="/settings" className="underline">Configure it in Settings</Link>.
+          <Link to="/settings" className="underline underline-offset-4 hover:underline">Configure it in Settings</Link>.
         </p>
       </div>
     )
@@ -105,17 +105,17 @@ export default function Coach() {
               )}
             </div>
           ))}
-          {send.isPending && <p className="text-sm opacity-70">Thinking…</p>}
+          {send.isPending && <p className="animate-pulse text-sm opacity-70">Thinking…</p>}
           {proposed === "plan" && (
             <p className="text-sm">
               The coach proposed a training plan —{" "}
-              <Link to="/plans" className="underline">review it on your dashboard</Link>.
+              <Link to="/plans" className="underline underline-offset-4 hover:underline">review it on your dashboard</Link>.
             </p>
           )}
           {proposed === "goal" && (
             <p className="text-sm">
               The coach proposed a goal —{" "}
-              <Link to="/" className="underline">review it on your dashboard</Link>.
+              <Link to="/" className="underline underline-offset-4 hover:underline">review it on your dashboard</Link>.
             </p>
           )}
         </div>

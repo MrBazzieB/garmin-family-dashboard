@@ -60,7 +60,7 @@ export function CoachPopup() {
   return (
     <div className="fixed right-4 bottom-20 z-50 flex flex-col items-end gap-2 md:bottom-4">
       {open && (
-        <div className={cn(panelClass, "fixed inset-0 z-50 flex flex-col rounded-none border-0 p-0 shadow-lg sm:relative sm:inset-auto sm:h-[60vh] sm:w-[380px] sm:rounded-xl sm:border")}>
+        <div className={cn(panelClass, "animate-in fade-in-0 slide-in-from-bottom-2 fixed inset-0 z-50 flex flex-col rounded-none border-0 p-0 shadow-lg sm:relative sm:inset-auto sm:h-[60vh] sm:w-[380px] sm:rounded-xl sm:border")}>
           <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-3 py-2">
             <span className="text-sm font-semibold">AI Coach</span>
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>✕</Button>
@@ -80,7 +80,7 @@ export function CoachPopup() {
                 {b.role === "assistant" ? <Markdown>{b.content}</Markdown> : b.content}
               </div>
             ))}
-            {send.isPending && <p className="text-xs opacity-70">Thinking…</p>}
+            {send.isPending && <p className="animate-pulse text-xs opacity-70">Thinking…</p>}
           </div>
           <form
             className="flex gap-2 border-t border-[var(--color-hairline)] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"

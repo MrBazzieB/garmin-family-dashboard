@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   ApiError,
   createDashboard,
@@ -74,7 +75,15 @@ export default function Dashboards() {
         </p>
       )}
 
-      {list.isLoading ? null : dashboards.length === 0 ? (
+      {list.isLoading ? (
+        <ul className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className={cn(panelClass, "flex items-center justify-between p-3")}>
+              <Skeleton className="h-4 w-1/2" />
+            </li>
+          ))}
+        </ul>
+      ) : dashboards.length === 0 ? (
         <p className="text-sm opacity-70">
           No saved dashboards yet. Create one above, then add charts by hand or
           build them with AI.
@@ -84,7 +93,7 @@ export default function Dashboards() {
           {dashboards.map((d) => (
             <li
               key={d.id}
-              className={cn(panelClass, "flex items-center justify-between p-3")}
+              className={cn(panelClass, "flex items-center justify-between p-3 transition-colors hover:bg-[var(--color-plane)]")}
             >
               <Link to={`/dashboards/${d.id}`} className="flex-1">
                 <span className="text-sm font-semibold">{d.name}</span>
