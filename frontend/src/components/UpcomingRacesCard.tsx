@@ -10,6 +10,7 @@ function daysUntil(dateStr: string): number {
 }
 
 function countdownLabel(days: number): string {
+  if (days < 0) return "past"
   if (days === 0) return "today"
   if (days === 1) return "tomorrow"
   return `in ${days} days`

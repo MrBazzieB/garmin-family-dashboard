@@ -998,3 +998,37 @@ def test_snapshot_races_omit_missing_location_and_target(conn, settings):
     line = next(ln for ln in text.splitlines() if "Bare Race" in ln)
     assert "target" not in line
     assert line.endswith("days)")
+
+
+def test_snapshot_races_today_and_tomorrow_grammar(conn, settings, monkeypatch):
+    """0-day gap must say '(today)' and 1-day gap must say '(tomorrow)', not
+    '(in 0 days)' / '(in 1 days)'. The coach's words feed directly into LLM
+    context, so grammar matters."""
+    from datetime import date
+
+    uid = _user(conn)
+    today = date(2026, 8, 1)
+    tomorrow = date(2026, 8, 2)
+
+    # Monkeypatch date_type.today() inside the coach module only.
+    class _FakeDate(date):
+        @classmethod
+        def today(cls):
+            return today
+
+    monkeypatch.setattr(coach, "date_type", _FakeDate)
+
+    for i, (d, expected) in enumerate(
+        [(today.isoformat(), "(today)"), (tomorrow.isoformat(), "(tomorrow)")]
+    ):
+        conn.execute(
+            "INSERT INTO race_events (user_id, event_id, name, date, location,"
+            " event_type, target_value, target_unit)"
+            " VALUES (?, ?, 'TestRace', ?, NULL, NULL, NULL, NULL)",
+            (uid, 100 + i, d),
+        )
+    text = coach.build_snapshot(conn, uid)
+    assert "(today)" in text
+    assert "(tomorrow)" in text
+    assert "(in 0 days)" not in text
+    assert "(in 1 days)" not in text

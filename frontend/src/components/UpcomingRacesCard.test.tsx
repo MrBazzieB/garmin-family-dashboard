@@ -62,4 +62,10 @@ describe("UpcomingRacesCard", () => {
     const { container } = render(<UpcomingRacesCard races={[]} />)
     expect(container).toBeEmptyDOMElement()
   })
+
+  it("says 'past' for a race dated yesterday", () => {
+    // Clock is pinned to 2026-08-01; yesterday is 2026-07-31.
+    render(<UpcomingRacesCard races={[race({ date: "2026-07-31" })]} />)
+    expect(screen.getByText("past")).toBeInTheDocument()
+  })
 })

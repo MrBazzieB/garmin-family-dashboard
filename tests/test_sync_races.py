@@ -122,6 +122,29 @@ def test_malformed_events_are_skipped_not_fatal(conn):
     assert rows[2]["target_value"] is None
 
 
+def test_all_malformed_payload_keeps_the_previous_list(conn):
+    """If every event in a non-empty payload fails parsing, the previous list
+    must survive — the call is indistinguishable from a schema change, not from
+    Garmin confirming 'no races'."""
+    uid = auth.create_user(conn, "a", "pw123456")
+    races.sync_races(conn, uid, FakeCalendarClient([_event()]))
+    # All three events are malformed: no id, no name, and bad date.
+    count = races.sync_races(
+        conn,
+        uid,
+        FakeCalendarClient(
+            [
+                {"id": None, "eventName": "X", "date": "2026-09-01"},  # no valid id
+                {"id": 2, "eventName": None, "date": "2026-09-02"},  # no name
+                _event(3, date="not-a-date"),  # bad date
+            ]
+        ),
+    )
+
+    assert count == 0
+    assert [r["name"] for r in _rows(conn, uid)] == ["HYROX"]
+
+
 def test_sync_races_only_touches_the_given_user(conn):
     """The privacy invariant applied to the replace-all DELETE."""
     a = auth.create_user(conn, "a", "pw123456")

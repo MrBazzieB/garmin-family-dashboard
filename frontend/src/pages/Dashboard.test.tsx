@@ -250,6 +250,14 @@ describe("Dashboard layout customization", () => {
     expect(screen.getByText(/^gear$/i)).toBeInTheDocument()
   })
 
+  it("shows upcoming races placeholder in edit mode when races list is empty", async () => {
+    vi.mocked(fetchRaces).mockResolvedValue({ races: [] })
+    renderDashboard()
+    await screen.findByText(/steps — last 30 days/i)
+    await userEvent.click(screen.getByRole("button", { name: /edit dashboard/i }))
+    expect(screen.getByText(/^upcoming races$/i)).toBeInTheDocument()
+  })
+
   it("renders only the stored layout's cards", async () => {
     vi.mocked(fetchLayout).mockResolvedValue({
       cards: [

@@ -44,6 +44,13 @@ def sync_races(conn: ConnectionLike, user_id: int, client: Any) -> int:
             )
             continue
         rows.append((user_id, *parsed))
+    if events and not rows:
+        logger.warning(
+            "all %d race events malformed for user %s; keeping previous list",
+            len(events),
+            user_id,
+        )
+        return 0
     # Connections are autocommit; delete + insert must be one transaction so a
     # mid-write failure can't leave a half-replaced list.
     conn.execute("BEGIN")

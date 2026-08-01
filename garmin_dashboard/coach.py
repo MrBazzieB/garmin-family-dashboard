@@ -195,7 +195,13 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
         lines.append("Upcoming races:")
         for race in races:
             days = (date_type.fromisoformat(race["date"]) - date_type.today()).days  # noqa: DTZ011
-            parts = [f"- {race['name']} on {race['date']} (in {days} days)"]
+            if days == 0:
+                countdown = "(today)"
+            elif days == 1:
+                countdown = "(tomorrow)"
+            else:
+                countdown = f"(in {days} days)"
+            parts = [f"- {race['name']} on {race['date']} {countdown}"]
             if race["location"]:
                 parts.append(race["location"])
             if race["target_value"] is not None:

@@ -4,6 +4,7 @@ sync rather than once per day."""
 import pytest
 
 from garmin_dashboard import auth, sync
+from garmin_dashboard.sync import races as races_mod
 
 # Every endpoint this client intentionally exposes. Any attribute access
 # outside this set is recorded and will fail the read-only assertion.
@@ -182,6 +183,13 @@ class FakeSnapshotClient:
     def get_gear_stats(self, gearUUID):
         self._check("get_gear_stats")
         return {"totalDistance": 494579.46, "totalActivities": 52}
+
+    def connectapi(self, path):
+        assert path == races_mod.EVENTS_PATH, (
+            f"connectapi called with unexpected path {path!r}; expected {races_mod.EVENTS_PATH!r}"
+        )
+        self._check("connectapi")
+        return []
 
 
 def test_range_endpoints_are_called_once_not_once_per_day(conn, settings):
