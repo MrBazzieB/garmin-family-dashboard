@@ -67,7 +67,7 @@ export default function ActivityDetail() {
   }
   if (error instanceof ApiError && error.status === 404) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Activity not found.</p>
         <Link className="text-sm underline" to="/">
           Back to dashboard
@@ -77,7 +77,7 @@ export default function ActivityDetail() {
   }
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this activity.</p>
         <Link className="text-sm underline" to="/">Back to dashboard</Link>
       </main>
@@ -85,7 +85,7 @@ export default function ActivityDetail() {
   }
   if (isLoading || !data) {
     return (
-      <main className="mx-auto max-w-3xl space-y-4 p-6">
+      <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-[200px] w-full" />
       </main>
@@ -98,7 +98,7 @@ export default function ActivityDetail() {
   return (
     <div className="min-h-screen">
       <AppHeader title={activity.name ?? activity.activity_type ?? "Activity"} />
-      <main className="mx-auto max-w-3xl space-y-6 p-6">
+      <main className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
         <header className="space-y-1">
           <p className="text-sm text-[var(--color-ink-muted)]">
             <Link className="underline" to={`/day/${activity.date}`}>

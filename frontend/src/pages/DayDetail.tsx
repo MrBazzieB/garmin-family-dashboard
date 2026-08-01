@@ -43,7 +43,7 @@ export default function DayDetail() {
 
   if (!validDate) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">
           That's not a valid date.
         </p>
@@ -58,7 +58,7 @@ export default function DayDetail() {
   }
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">
           Something went wrong loading this day.
         </p>
@@ -70,7 +70,7 @@ export default function DayDetail() {
   }
   if (isLoading || !data) {
     return (
-      <main className="mx-auto max-w-3xl space-y-4 p-6">
+      <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-[140px] w-full" />
         <Skeleton className="h-[140px] w-full" />
@@ -103,7 +103,7 @@ export default function DayDetail() {
   return (
     <div className="min-h-screen">
       <AppHeader title={data.date} actions={dayNav} />
-      <main className="mx-auto max-w-3xl space-y-6 p-6">
+      <main className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
 
       <section className={cn(panelClass, "grid grid-cols-3 gap-4 sm:grid-cols-4")}>
         {aggregates.steps != null && (

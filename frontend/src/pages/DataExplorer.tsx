@@ -208,7 +208,7 @@ export default function DataExplorer() {
     <div className="min-h-screen">
       <AppHeader title="Browse data" />
 
-      <main className="mx-auto max-w-3xl p-6 space-y-8">
+      <main className="mx-auto max-w-3xl p-4 sm:p-6 space-y-8">
         {catalog.isError && (
           <p className="text-sm text-[var(--color-danger)]">Failed to load metric catalog</p>
         )}

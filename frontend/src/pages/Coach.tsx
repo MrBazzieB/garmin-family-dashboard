@@ -62,7 +62,7 @@ export default function Coach() {
 
   if (settings.data && !settings.data.configured) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p>
           The coach isn't configured yet.{" "}
           <Link to="/settings" className="underline">Configure it in Settings</Link>.
@@ -85,17 +85,17 @@ export default function Coach() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader title="AI Coach" actions={clearAction} />
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-6">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-4 sm:p-6">
         <div className="flex-1 space-y-3">
           {bubbles.map((b, i) => (
             <div
               key={i}
               className={
                 b.role === "user"
-                  ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
+                  ? "ml-12 rounded-2xl bg-[var(--color-accent-brand)]/15 p-3 text-sm"
                   : b.role === "error"
-                    ? "mr-12 rounded-lg border border-[var(--color-danger)]/40 p-3 text-sm"
-                    : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3"
+                    ? "mr-12 rounded-2xl border border-[var(--color-danger)]/40 p-3 text-sm"
+                    : "mr-12 rounded-2xl border border-[var(--color-hairline)] p-3"
               }
             >
               {b.role === "assistant" ? (
@@ -130,6 +130,7 @@ export default function Coach() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Ask your coach…"
+            enterKeyHint="send"
           />
           <Button type="submit" disabled={send.isPending || !draft.trim()}>
             Send

@@ -27,7 +27,7 @@ export default function Plans() {
   }
   if (list.error) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">
           Something went wrong loading your plans.
         </p>
@@ -40,7 +40,7 @@ export default function Plans() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Training plans" />
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         {list.isLoading ? null : plans.length === 0 ? (
           <p className="text-sm opacity-70">
             No training plans yet. Ask the coach for a training plan in the

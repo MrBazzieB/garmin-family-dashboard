@@ -187,7 +187,7 @@ export default function Dashboard({ user }: { user: User }) {
     const removeBtn = editMode ? (
       <button
         type="button"
-        className="absolute right-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
+        className="absolute right-1 top-1 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
         aria-label={`Remove ${name}`}
         onClick={() => removeCard(cardIndex)}
       >
@@ -368,7 +368,7 @@ export default function Dashboard({ user }: { user: User }) {
         </div>
       ) : null}
 
-      <main className="space-y-4 p-6">
+      <main className="space-y-4 p-4 sm:p-6">
         {tileCards.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {tileCards.map((card, i) => {
@@ -392,7 +392,7 @@ export default function Dashboard({ user }: { user: User }) {
               const removeBtn = editMode ? (
                 <button
                   type="button"
-                  className="absolute right-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
+                  className="absolute right-1 top-1 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface)] text-xs leading-none shadow hover:opacity-80"
                   aria-label={`Remove ${name}`}
                   onClick={() => removeCard(globalIndex !== -1 ? globalIndex : i)}
                 >

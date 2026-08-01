@@ -93,7 +93,7 @@ export function MetricChart({
         tick={{ fontSize: 11, fill: "var(--color-ink-muted)" }}
         tickLine={false}
         axisLine={false}
-        width={44}
+        width={38}
       />
       <Tooltip
         contentStyle={{

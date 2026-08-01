@@ -18,7 +18,7 @@ export function ActivityList({ activities }: { activities: Activity[] }) {
         <li key={a.activity_id} className="text-sm">
           <Link
             to={`/activity/${a.activity_id}`}
-            className="flex items-baseline justify-between py-2 hover:text-[var(--color-series-1)]"
+            className="flex items-baseline justify-between py-2.5 hover:text-[var(--color-series-1)]"
           >
             <span>
               <span className="font-medium">{a.name ?? a.activity_type}</span>

@@ -92,7 +92,7 @@ export default function PlanDetail() {
     return (
       <div className="min-h-screen">
         <AppHeader title="Training plan" />
-        <div className="mx-auto max-w-3xl p-6">
+        <div className="mx-auto max-w-3xl p-4 sm:p-6">
           <p className="text-sm text-[var(--color-ink-muted)]">Plan not found.</p>
         </div>
       </div>
@@ -102,7 +102,7 @@ export default function PlanDetail() {
     return (
       <div className="min-h-screen">
         <AppHeader title="Training plan" />
-        <div className="mx-auto max-w-3xl p-6">
+        <div className="mx-auto max-w-3xl p-4 sm:p-6">
           <p className="text-sm text-[var(--color-ink-muted)]">
             Something went wrong loading this plan.
           </p>
@@ -157,7 +157,7 @@ export default function PlanDetail() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Training plan" actions={headerActions} />
-      <div className="mx-auto max-w-3xl space-y-6 p-6">
+      <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">{p.name}</h2>
           <p className="text-xs text-[var(--color-ink-muted)]">

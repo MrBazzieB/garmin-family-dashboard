@@ -73,7 +73,7 @@ export default function SavedDashboard() {
   }
   if (dashboard.error instanceof ApiError && dashboard.error.status === 404) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p>
           Dashboard not found.{" "}
           <Link to="/dashboards" className="underline">Back to dashboards</Link>.
@@ -83,7 +83,7 @@ export default function SavedDashboard() {
   }
   if (dashboard.error) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this dashboard.</p>
         <Link to="/dashboards" className="text-sm underline">Back to dashboards</Link>
       </div>
@@ -170,7 +170,7 @@ export default function SavedDashboard() {
     <div className="min-h-screen">
       <AppHeader title={dashboard.data.name} actions={pageActions} />
 
-      <main className="p-6">
+      <main className="p-4 sm:p-6">
         {save.error && (
           <p className="mb-4 text-sm text-[var(--color-danger)]">
             {save.error instanceof Error ? save.error.message : "Save failed"}

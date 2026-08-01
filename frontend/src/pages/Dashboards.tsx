@@ -40,7 +40,7 @@ export default function Dashboards() {
 
   if (list.error) {
     return (
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading your dashboards.</p>
       </div>
     )
@@ -49,7 +49,7 @@ export default function Dashboards() {
   return (
     <div className="min-h-screen">
       <AppHeader title="Saved dashboards" />
-      <div className="mx-auto max-w-2xl p-6">
+      <div className="mx-auto max-w-2xl p-4 sm:p-6">
 
       <form
         className="mb-6 flex gap-2"
