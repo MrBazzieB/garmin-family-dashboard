@@ -6,3 +6,7 @@ __pycache__/
 frontend/dist/
 frontend/node_modules/
 .pytest_cache/
+CLAUDE.md
+.claude/
+docs/
+.ui-design/

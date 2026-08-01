@@ -140,21 +140,15 @@ This runs over plain HTTP with no rate limiting, no HTTPS, and no brute-force
 protection. It is designed for a trusted home network. Do not expose it to the
 internet.
 
-## Project status
+## Deployment notes
 
-All designed milestones are complete — this is a working, deployed product:
-the dashboard, performance/readiness metrics, per-activity detail, intraday
-time series, goals, the AI Coach, saved dashboards, customizable layout, and
-training plans. See [docs/STATUS.md](docs/STATUS.md) for the detail,
-including known gaps.
-
-## Deploying it for real
-
-`docker compose up -d` from the checkout is fine for trying it out and for
-development. For a managed, backed-up deployment — a dedicated service
-directory, image pinned by commit, timezone handling, backup and rollback
-notes — see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It is written against one
-specific machine (a home server) but the reasoning generalises.
+`docker compose up -d --build` from the checkout works fine for a home server.
+For a longer-lived deployment, consider pinning the image to a specific build
+(`docker build -t garmin-dashboard:<tag> .`), setting `TZ` in the container
+environment so the daily sync runs at the intended local hour and activities
+land on the right calendar day, and backing up the data directory (use
+`sqlite3 garmin.db ".backup ..."` for a consistent copy while the app is
+running — the DB is in WAL mode, so a plain file copy can catch it mid-write).
 
 ## License
 
