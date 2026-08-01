@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { fetchCoachChat, fetchCoachSettings, sendCoachChat } from "@/lib/api"
 import { pageContext } from "@/lib/pageContext"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 type Bubble = { role: string; content: string }
 
@@ -58,9 +60,9 @@ export function CoachPopup() {
   return (
     <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
       {open && (
-        <div className="flex h-[60vh] w-[min(380px,90vw)] flex-col rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] shadow-lg">
+        <div className={cn(panelClass, "flex h-[60vh] w-[min(380px,90vw)] flex-col p-0 shadow-lg")}>
           <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-3 py-2">
-            <span className="text-xs font-semibold">AI Coach</span>
+            <span className="text-sm font-semibold">AI Coach</span>
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>✕</Button>
           </div>
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
@@ -71,7 +73,7 @@ export function CoachPopup() {
                   b.role === "user"
                     ? "ml-8 rounded-lg bg-[var(--color-hairline)]/40 p-2 text-sm"
                     : b.role === "error"
-                      ? "mr-8 rounded-lg border border-red-500/40 p-2 text-sm"
+                      ? "mr-8 rounded-lg border border-[var(--color-danger)]/40 p-2 text-sm"
                       : "mr-8 rounded-lg border border-[var(--color-hairline)] p-2 text-sm"
                 }
               >

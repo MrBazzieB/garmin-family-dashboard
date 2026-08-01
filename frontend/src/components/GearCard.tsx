@@ -1,10 +1,11 @@
 import type { GearItem } from "@/lib/api"
+import { Panel } from "@/components/Panel"
 
 export function GearCard({ gear }: { gear: GearItem[] }) {
   if (gear.length === 0) return null
   return (
-    <div className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-      <p className="text-[10px] uppercase tracking-wide text-[var(--color-ink-muted)]">
+    <Panel>
+      <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
         Gear
       </p>
       <ul className="mt-2 space-y-2">
@@ -13,7 +14,7 @@ export function GearCard({ gear }: { gear: GearItem[] }) {
             <span className="truncate">
               {item.display_name ?? item.gear_type ?? "Unnamed"}
               {item.status === "retired" ? (
-                <span className="ml-1 text-[11px] text-[var(--color-ink-muted)]">retired</span>
+                <span className="ml-1 text-xs text-[var(--color-ink-muted)]">retired</span>
               ) : null}
             </span>
             <span className="ml-2 shrink-0 tabular-nums text-[var(--color-ink-secondary)]">
@@ -37,6 +38,6 @@ export function GearCard({ gear }: { gear: GearItem[] }) {
           </li>
         ))}
       </ul>
-    </div>
+    </Panel>
   )
 }

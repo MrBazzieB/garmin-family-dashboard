@@ -10,6 +10,8 @@ import {
   deleteDashboard,
   fetchDashboards,
 } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 export default function Dashboards() {
   const queryClient = useQueryClient()
@@ -67,7 +69,7 @@ export default function Dashboards() {
         </Button>
       </form>
       {create.error && (
-        <p className="mb-4 text-sm text-red-500">
+        <p className="mb-4 text-sm text-[var(--color-danger)]">
           {create.error instanceof Error ? create.error.message : "Create failed"}
         </p>
       )}
@@ -82,7 +84,7 @@ export default function Dashboards() {
           {dashboards.map((d) => (
             <li
               key={d.id}
-              className="flex items-center justify-between rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3"
+              className={cn(panelClass, "flex items-center justify-between p-3")}
             >
               <Link to={`/dashboards/${d.id}`} className="flex-1">
                 <span className="text-sm font-semibold">{d.name}</span>

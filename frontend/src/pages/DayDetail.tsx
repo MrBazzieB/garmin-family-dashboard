@@ -5,6 +5,8 @@ import { IntradayChart } from "@/components/IntradayChart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, fetchDay } from "@/lib/api"
 import { fromISODate, isISODate, toISODate } from "@/lib/dates"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 const SERIES_COLORS: Record<string, string> = {
   heart_rate: "var(--color-series-1)",
@@ -103,7 +105,7 @@ export default function DayDetail() {
       <AppHeader title={data.date} actions={dayNav} />
       <main className="mx-auto max-w-3xl space-y-6 p-6">
 
-      <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-4">
+      <section className={cn(panelClass, "grid grid-cols-3 gap-4 sm:grid-cols-4")}>
         {aggregates.steps != null && (
           <Stat label="Steps" value={aggregates.steps.toLocaleString("en-US")} />
         )}
@@ -135,8 +137,8 @@ export default function DayDetail() {
       </section>
 
       {activities.length > 0 && (
-        <section className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4">
-          <h2 className="mb-2 text-xs font-semibold">Activities</h2>
+        <section className={panelClass}>
+          <h2 className="mb-2 text-sm font-semibold">Activities</h2>
           <ul className="space-y-1">
             {activities.map((a) => (
               <li key={a.activity_id}>

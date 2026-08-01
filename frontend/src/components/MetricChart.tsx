@@ -99,9 +99,10 @@ export function MetricChart({
         contentStyle={{
           background: "var(--color-surface)",
           border: "1px solid var(--color-hairline)",
-          borderRadius: 8,
+          borderRadius: 10,
           fontSize: 12,
           color: "var(--color-ink)",
+          boxShadow: "var(--shadow-pop)",
         }}
       />
       {series.length > 1 ? <Legend wrapperStyle={{ fontSize: 11 }} /> : null}

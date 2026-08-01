@@ -172,7 +172,7 @@ export default function SavedDashboard() {
 
       <main className="p-6">
         {save.error && (
-          <p className="mb-4 text-sm text-red-500">
+          <p className="mb-4 text-sm text-[var(--color-danger)]">
             {save.error instanceof Error ? save.error.message : "Save failed"}
           </p>
         )}

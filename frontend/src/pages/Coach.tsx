@@ -94,7 +94,7 @@ export default function Coach() {
                 b.role === "user"
                   ? "ml-12 rounded-lg bg-[var(--color-surface)] p-3 text-sm"
                   : b.role === "error"
-                    ? "mr-12 rounded-lg border border-red-500/40 p-3 text-sm"
+                    ? "mr-12 rounded-lg border border-[var(--color-danger)]/40 p-3 text-sm"
                     : "mr-12 rounded-lg border border-[var(--color-hairline)] p-3"
               }
             >

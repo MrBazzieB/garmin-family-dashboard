@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { ApiError, fetchPlans, type PlanListItem } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 function formatValue(value: number, unit: string): string {
   const rounded = Number.isInteger(value)
@@ -50,7 +52,7 @@ export default function Plans() {
             {plans.map((p) => (
               <li
                 key={p.id}
-                className="rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-3"
+                className={cn(panelClass, "p-3")}
               >
                 <Link to={`/plans/${p.id}`} className="block">
                   <span className="text-sm font-semibold">{p.name}</span>

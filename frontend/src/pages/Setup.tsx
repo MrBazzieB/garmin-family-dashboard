@@ -108,7 +108,7 @@ export default function Setup() {
                 <Input id="displayName" value={form.displayName} onChange={set("displayName")} />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-[var(--color-danger)]">
                   {error}
                 </p>
               )}
@@ -144,7 +144,7 @@ export default function Setup() {
                 />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-[var(--color-danger)]">
                   {error}
                 </p>
               )}
@@ -161,7 +161,7 @@ export default function Setup() {
                 <Input id="code" value={form.code} onChange={set("code")} required />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-[var(--color-danger)]">
                   {error}
                 </p>
               )}

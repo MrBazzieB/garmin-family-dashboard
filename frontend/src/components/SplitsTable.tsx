@@ -32,7 +32,7 @@ export function SplitsTable({ splits }: { splits: SplitRow[] }) {
   const hasPower = splits.some((s) => s.avg_power != null)
   return (
     <section>
-      <p className="mb-2 text-xs font-semibold">Splits</p>
+      <p className="mb-2 text-sm font-semibold">Splits</p>
       <div className="max-h-[400px] overflow-auto">
         <Table>
           <TableHeader>

@@ -5,6 +5,8 @@ import { SplitsTable } from "@/components/SplitsTable"
 import { ZoneBars } from "@/components/ZoneBars"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, fetchActivityDetail, type ActivityWeather, type ExerciseSet } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { panelClass } from "@/components/Panel"
 
 function duration(seconds: number | null) {
   if (!seconds) return "—"
@@ -112,7 +114,7 @@ export default function ActivityDetail() {
           )}
         </header>
 
-      <section className="grid grid-cols-3 gap-4 rounded-lg border border-[var(--color-hairline)] bg-[var(--color-surface)] p-4 sm:grid-cols-6">
+      <section className={cn(panelClass, "grid grid-cols-3 gap-4 sm:grid-cols-6")}>
         {activity.distance_m != null && activity.distance_m > 0 && (
           <Stat label="Distance" value={`${(activity.distance_m / 1000).toFixed(2)} km`} />
         )}
@@ -132,7 +134,7 @@ export default function ActivityDetail() {
 
       {activeSets.length > 0 && (
         <section>
-          <p className="mb-2 text-xs font-semibold">Exercise sets</p>
+          <p className="mb-2 text-sm font-semibold">Exercise sets</p>
           <ul className="divide-y divide-[var(--color-hairline)] text-sm">
             {activeSets.map((set, index) => (
               <li key={index} className="flex items-baseline justify-between py-2">
