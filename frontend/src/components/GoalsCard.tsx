@@ -372,7 +372,7 @@ export function GoalsCard() {
   return (
     <Panel>
       <div className="flex items-center justify-between">
-        <p className="text-xs font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
+        <p className="text-[11px] font-medium tracking-wider uppercase text-[var(--color-ink-muted)]">
           Goals
         </p>
         <Button variant="ghost" size="sm" onClick={openCreate}>
