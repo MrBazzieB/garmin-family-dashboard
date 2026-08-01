@@ -146,6 +146,18 @@ export type GearItem = {
 
 export const fetchGear = () => apiGet<{ gear: GearItem[] }>("/api/gear")
 
+export type RaceEvent = {
+  event_id: number
+  name: string
+  date: string
+  location: string | null
+  event_type: string | null
+  target_value: number | null
+  target_unit: string | null
+}
+
+export const fetchRaces = () => apiGet<{ races: RaceEvent[] }>("/api/races")
+
 export type SplitRow = {
   split_index: number
   distance_m: number | null
