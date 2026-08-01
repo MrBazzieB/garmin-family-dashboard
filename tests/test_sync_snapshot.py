@@ -32,6 +32,8 @@ _READ_ONLY_ENDPOINTS = frozenset(
         "get_stress_data",
         "get_spo2_data",
         "get_respiration_data",
+        # Races tier: one passthrough call for the calendar service.
+        "connectapi",
     }
 )
 
