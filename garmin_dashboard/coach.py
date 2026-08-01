@@ -186,6 +186,26 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
             f" avg HR {_fmt(act['avg_hr'])}"
         )
 
+    races = conn.execute(
+        "SELECT name, date, location, target_value, target_unit FROM race_events"
+        " WHERE user_id = ? AND date >= date('now', 'localtime') ORDER BY date",
+        (user_id,),
+    ).fetchall()
+    if races:
+        lines.append("Upcoming races:")
+        for race in races:
+            days = (date_type.fromisoformat(race["date"]) - date_type.today()).days  # noqa: DTZ011
+            parts = [f"- {race['name']} on {race['date']} (in {days} days)"]
+            if race["location"]:
+                parts.append(race["location"])
+            if race["target_value"] is not None:
+                unit = race["target_unit"] or ""
+                unit = "km" if unit == "kilometer" else unit
+                parts.append(f"target {_fmt(race['target_value'])} {unit}".rstrip())
+            lines.append(", ".join(parts))
+    else:
+        lines.append("Upcoming races: none scheduled")
+
     goal_rows = conn.execute(
         "SELECT * FROM goals WHERE user_id = ? AND archived_at IS NULL",
         (user_id,),

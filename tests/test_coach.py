@@ -946,3 +946,55 @@ def test_suggest_workouts_refusal_is_honest(conn, monkeypatch):
     )
     result = coach.run_suggest_workouts(conn, uid, _config(), plan, week=1)
     assert "declined" in result
+
+
+# ---------------------------------------------------------------------------
+# Task 3: upcoming-races — coach snapshot section
+# ---------------------------------------------------------------------------
+
+
+def test_snapshot_lists_upcoming_races(conn, settings):
+    uid = _user(conn)
+    conn.execute(
+        "INSERT INTO race_events (user_id, event_id, name, date, location,"
+        " event_type, target_value, target_unit)"
+        " VALUES (?, 1, 'HYROX', '2099-08-15', 'Cape Town', 'other', 8.0, 'kilometer')",
+        (uid,),
+    )
+    text = coach.build_snapshot(conn, uid)
+    assert "Upcoming races:" in text
+    assert "HYROX on 2099-08-15 (in " in text
+    assert "Cape Town" in text
+    assert "target 8.0 km" in text
+
+
+def test_snapshot_races_degrade_to_none_scheduled(conn, settings):
+    uid = _user(conn)
+    text = coach.build_snapshot(conn, uid)
+    assert "Upcoming races: none scheduled" in text
+
+
+def test_snapshot_races_are_scoped_to_the_user(conn, settings):
+    a = _user(conn, "a")
+    b = _user(conn, "b")
+    conn.execute(
+        "INSERT INTO race_events (user_id, event_id, name, date, location,"
+        " event_type, target_value, target_unit)"
+        " VALUES (?, 1, 'SecretRace', '2099-08-15', NULL, NULL, NULL, NULL)",
+        (b,),
+    )
+    assert "SecretRace" not in coach.build_snapshot(conn, a)
+
+
+def test_snapshot_races_omit_missing_location_and_target(conn, settings):
+    uid = _user(conn)
+    conn.execute(
+        "INSERT INTO race_events (user_id, event_id, name, date, location,"
+        " event_type, target_value, target_unit)"
+        " VALUES (?, 1, 'Bare Race', '2099-08-15', NULL, NULL, NULL, NULL)",
+        (uid,),
+    )
+    text = coach.build_snapshot(conn, uid)
+    line = next(ln for ln in text.splitlines() if "Bare Race" in ln)
+    assert "target" not in line
+    assert line.endswith("days)")
