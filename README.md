@@ -1,12 +1,25 @@
 # Garmin Family Dashboard
 
 A self-hosted Garmin Connect dashboard for a household. Everyone gets their own
-account and their own private dashboard: steps, sleep, resting heart rate, Body
-Battery, training load, weight, and activities — synced daily from Garmin
-Connect, stored in SQLite, and browsable with adjustable time ranges and
-drill-down charts. Set personal goals against any metric the dashboard knows
-("10,000 steps a day", "keep resting HR under 52") and track them with
-progress bars — goals live in this app and are never written to Garmin.
+account and their own private dashboard — synced daily from Garmin Connect,
+stored in SQLite, and browsable with adjustable time ranges and drill-down
+charts.
+
+- **40 metrics**: steps, sleep, resting heart rate, Body Battery, VO2 max,
+  HRV, training readiness, endurance score, race predictions, weight, and
+  more — browsable in a data explorer with per-metric previews.
+- **Per-activity detail** (`/activity/:id`): splits with pace, HR/power
+  zones, weather, gear, exercise sets.
+- **Minute-level day view** (`/day/:date`): heart rate, stress, Body Battery,
+  SpO2, and respiration through the day, with activity-span shading.
+- **Personal goals** ("10,000 steps a day", "keep resting HR under 52") with
+  progress bars — goals live in this app and are never written to Garmin.
+- **Customizable dashboards**: add/remove cards on the main dashboard, and
+  build any number of saved dashboards from the metric catalog.
+- **Upcoming races** synced from your Garmin race calendar, with countdowns.
+- **Optional AI Coach** (bring your own key — or a local model): chat with
+  your data, "Explain this chart", build charts from a prompt, propose goals,
+  and negotiate multi-week training plans with weekly target tracking.
 
 FastAPI + SQLite backend, React SPA frontend, one Docker container.
 
@@ -18,8 +31,8 @@ be added._
 ## Quick start (Docker)
 
 ```bash
-git clone <your-fork-url> garmin-dashboard
-cd garmin-dashboard
+git clone https://github.com/MrBazzieB/garmin-family-dashboard.git
+cd garmin-family-dashboard
 docker compose up -d --build
 ```
 
@@ -83,8 +96,8 @@ For instance-wide seed defaults, add these optional keys to `config.yaml`:
 
 A user's saved settings always override instance defaults. Chart data and chat
 messages are sent to whichever provider you configure. API keys are stored in
-`garmin.db` on your machine. The coach can read your synced data; its only write
-is a goal proposal you must accept.
+`garmin.db` on your machine. The coach can read your synced data; its only
+writes are goal and training-plan proposals you must explicitly accept.
 
 ## Local development
 
@@ -129,10 +142,11 @@ internet.
 
 ## Project status
 
-Milestones 1–4 and 7–11 are complete — this is a working dashboard with
-performance/readiness metrics, per-activity detail, intraday time series, and
-goals. The AI Coach (milestones 12–13) is not built yet. See
-[docs/STATUS.md](docs/STATUS.md) for the detail, including known gaps.
+All designed milestones are complete — this is a working, deployed product:
+the dashboard, performance/readiness metrics, per-activity detail, intraday
+time series, goals, the AI Coach, saved dashboards, customizable layout, and
+training plans. See [docs/STATUS.md](docs/STATUS.md) for the detail,
+including known gaps.
 
 ## Deploying it for real
 
@@ -141,13 +155,6 @@ development. For a managed, backed-up deployment — a dedicated service
 directory, image pinned by commit, timezone handling, backup and rollback
 notes — see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It is written against one
 specific machine (a home server) but the reasoning generalises.
-
-## Coming next
-
-An optional, provider-agnostic **AI Coach** that explains your charts, builds
-new charts on request, and answers training questions — with the model choosing
-from a validated chart-spec layer rather than writing SQL. Bring your own Claude
-or OpenAI key; it degrades gracefully when unconfigured.
 
 ## License
 
