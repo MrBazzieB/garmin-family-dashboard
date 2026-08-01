@@ -20,7 +20,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 8
+    assert first == second == 9
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):

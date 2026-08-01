@@ -58,7 +58,7 @@ def guarded(client: Any, method: str, *args: Any, **kwargs: Any) -> Any:
         return None
 
 
-from garmin_dashboard.sync import activity, daily, intraday, snapshot
+from garmin_dashboard.sync import activity, daily, intraday, races, snapshot
 
 __all__ = [
     "SyncResult",
@@ -68,6 +68,7 @@ __all__ = [
     "dates_to_sync",
     "guarded",
     "intraday",
+    "races",
     "snapshot",
     "sync_all",
     "sync_user",
@@ -146,6 +147,11 @@ def sync_user(
         logger.warning(
             "intraday prune failed for user %s: %s", user_id, exc, exc_info=True
         )
+
+    try:
+        races.sync_races(conn, user_id, client)
+    except Exception as exc:
+        logger.warning("race sync failed for user %s: %s", user_id, exc, exc_info=True)
 
     conn.execute(
         "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = NULL,"
