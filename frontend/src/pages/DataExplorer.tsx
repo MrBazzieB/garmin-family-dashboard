@@ -142,7 +142,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {added ? (
-              <span className="text-sm text-green-600">Added ✓</span>
+              <span className="text-sm text-[var(--color-good)]">Added ✓</span>
             ) : (
               <button
                 type="button"
@@ -181,7 +181,7 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
                     Add
                   </button>
                 )}
-                {dashAdded && <span className="text-sm text-green-600">Added ✓</span>}
+                {dashAdded && <span className="text-sm text-[var(--color-good)]">Added ✓</span>}
                 {dashError && <span className="text-xs text-[var(--color-danger)]">{dashError}</span>}
               </div>
             )}
@@ -228,7 +228,7 @@ export default function DataExplorer() {
 
         {/* Beyond metrics — static section */}
         <section>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
             Beyond metrics
           </h2>
           <div className={cn(panelClass, "p-0 divide-y divide-[var(--color-hairline)]")}>

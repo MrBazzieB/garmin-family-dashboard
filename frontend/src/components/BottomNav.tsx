@@ -45,7 +45,7 @@ export function BottomNav() {
   return (
     <>
       {/* Flow spacer — occupies the same height as the fixed bar in normal flow on mobile */}
-      <div className="h-16 md:hidden" aria-hidden="true" />
+      <div className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden="true" />
       <nav
         aria-label="Bottom navigation"
         className="fixed bottom-0 left-0 right-0 z-40 flex border-t border-[var(--color-hairline)] bg-[var(--color-surface)]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"

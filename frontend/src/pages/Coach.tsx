@@ -83,7 +83,7 @@ export default function Coach() {
   )
 
   return (
-    <div className="flex min-h-[calc(100dvh-4rem)] flex-col md:min-h-screen">
+    <div className="flex min-h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col md:min-h-screen">
       <AppHeader title="AI Coach" actions={clearAction} />
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-4 sm:p-6">
         <div className="flex-1 space-y-3">

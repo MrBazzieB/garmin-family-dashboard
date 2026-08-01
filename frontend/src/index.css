@@ -104,7 +104,7 @@ body {
   --secondary: var(--color-surface-raised);
   --secondary-foreground: var(--color-ink);
   --muted: var(--color-surface-raised);
-  --muted-foreground: var(--color-ink-muted);
+  --muted-foreground: var(--color-ink-secondary);
   --accent: var(--color-surface-raised);
   --accent-foreground: var(--color-ink);
   --destructive: var(--color-danger);

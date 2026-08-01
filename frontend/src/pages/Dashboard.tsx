@@ -352,7 +352,7 @@ export default function Dashboard({ user }: { user: User }) {
       <AppHeader title={user.display_name ?? user.username} actions={headerActions} />
 
       {user.garmin_linked === false || user.last_sync_error ? (
-        <div className={cn(panelClass, "mx-6 mt-4 p-3 text-sm")}>
+        <div className={cn(panelClass, "mx-4 sm:mx-6 mt-4 p-3 text-sm")}>
           {user.garmin_linked
             ? `Last sync problem: ${user.last_sync_error}`
             : "Your Garmin account isn't linked yet."}{" "}
@@ -363,7 +363,7 @@ export default function Dashboard({ user }: { user: User }) {
       ) : null}
 
       {saveError ? (
-        <div className={cn(panelClass, "mx-6 mt-4 p-3 text-sm border-[var(--color-danger)] text-[var(--color-danger)]")}>
+        <div className={cn(panelClass, "mx-4 sm:mx-6 mt-4 p-3 text-sm border-[var(--color-danger)] text-[var(--color-danger)]")}>
           {saveError}
         </div>
       ) : null}

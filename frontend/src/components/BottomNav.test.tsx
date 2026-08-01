@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { fetchCoachSettings } from "@/lib/api"
@@ -62,15 +62,16 @@ describe("BottomNav", () => {
       configured: false,
     })
     renderNav("/")
-    // Wait for settings to load (Home is always shown)
-    expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument()
+    // Wait for query to settle: without coach there are exactly 4 nav links
+    await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(4))
     expect(screen.queryByRole("link", { name: "Coach" })).toBeNull()
   })
 
   it("hides Coach item when fetchCoachSettings rejects", async () => {
     vi.mocked(fetchCoachSettings).mockRejectedValue(new Error("network error"))
     renderNav("/")
-    expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument()
+    // Wait for query to settle: without coach there are exactly 4 nav links
+    await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(4))
     expect(screen.queryByRole("link", { name: "Coach" })).toBeNull()
   })
 
