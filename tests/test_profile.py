@@ -500,10 +500,16 @@ def test_generate_raises_without_data(conn, monkeypatch):
 def test_generate_sends_digest_and_stores_only_ai_columns(conn, monkeypatch):
     """Storing only the three AI columns is what makes Regenerate safe for
     the user's notes and memories; the digest as the sole user message with
-    no tools and a 2048-token budget keeps generation one deterministic,
-    provider-agnostic call. Also: a slow local model writing 500 words
-    exceeds the 120 s chat default (observed live: 502 after two 120 s
-    attempts), so generation must pass its own longer per-call timeout."""
+    no tools keeps generation one deterministic, provider-agnostic call.
+    The token budget is GENERATE_MAX_TOKENS (8192), not a smaller figure:
+    a live diagnostic call to DeepSeek's deepseek-v4-flash (which thinks by
+    default) returned finish_reason=length after spending 1263 of a
+    2048-token budget on reasoning, leaving too little for the profile
+    itself, so the budget must be large enough to survive reasoning models
+    spending part of it on thinking. Also: a slow local model writing 500
+    words exceeds the 120 s chat default (observed live: 502 after two
+    120 s attempts), so generation must pass its own longer per-call
+    timeout."""
     uid = _user(conn)
     _seed_six_months(conn, uid)
     profile.save_profile(conn, uid, user_notes="keep me")
@@ -525,7 +531,7 @@ def test_generate_sends_digest_and_stores_only_ai_columns(conn, monkeypatch):
     # the digest is the user message; no tools; a generous budget for prose
     assert "Two Oceans Half" in seen["user"]
     assert seen["tools"] is None
-    assert seen["max_tokens"] == 2048
+    assert seen["max_tokens"] == profile.GENERATE_MAX_TOKENS
     assert seen["timeout"] == profile.GENERATE_TIMEOUT_SECONDS
     # prompt rules that must never be softened
     for phrase in ("never invent numbers", "open questions", "third person"):
@@ -547,6 +553,29 @@ def test_generate_replaces_previous_ai_text(conn, monkeypatch):
     monkeypatch.setattr(llm, "chat", lambda *a, **k: llm.LLMReply(text="new text"))
     profile.generate(conn, uid, _config())
     assert profile.get_profile(conn, uid)["ai_text"] == "new text"
+
+
+def test_generate_truncated_reply_stores_nothing(conn, monkeypatch):
+    """A reasoning model can burn its whole max_tokens budget on thinking and
+    get cut off mid-profile with finish_reason=length — observed live on
+    DeepSeek's deepseek-v4-flash. Storing that half-written text would
+    silently corrupt the profile the coach reads on every turn, so a
+    length stop must be treated as an honest failure that leaves the
+    previous profile untouched, not a success."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    profile.save_profile(conn, uid, ai_text="previous")
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda *a, **k: llm.LLMReply(
+            text="## Training pattern\nRuns three times a we", stop="length"
+        ),
+    )
+    result = profile.generate(conn, uid, _config())
+    assert result.ok is False
+    assert "ran out of output room" in result.message
+    assert profile.get_profile(conn, uid)["ai_text"] == "previous"
 
 
 def test_generate_refusal_stores_nothing(conn, monkeypatch):

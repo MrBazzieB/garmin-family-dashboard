@@ -24,6 +24,9 @@ MEMORY_MAX_COUNT = 60
 DIGEST_DAYS = 180
 DIGEST_MAX_CHARS = 6000
 GENERATE_TIMEOUT_SECONDS = 300  # slow local models: ~6 tok/s × ~800 tokens ≈ 130 s
+GENERATE_MAX_TOKENS = (
+    8192  # reasoning models (DeepSeek, o-series) spend part of the budget thinking
+)
 
 
 # ---------------------------------------------------------------------------
@@ -565,12 +568,21 @@ def generate(
         config,
         _PROFILE_SYSTEM,
         [{"role": "user", "content": digest}],
-        max_tokens=2048,
+        max_tokens=GENERATE_MAX_TOKENS,
         timeout=GENERATE_TIMEOUT_SECONDS,
     )
     if reply.stop == "refusal":
         return GenerateResult(
             ok=False, message="The model declined to write a profile."
+        )
+    if reply.stop == "length":
+        return GenerateResult(
+            ok=False,
+            message=(
+                "The model ran out of output room before finishing the profile,"
+                " so nothing was saved. Try again; if it keeps happening, the"
+                " model is spending most of its budget on reasoning."
+            ),
         )
     text = (reply.text or "").strip()[:AI_TEXT_MAX]
     if not text:
