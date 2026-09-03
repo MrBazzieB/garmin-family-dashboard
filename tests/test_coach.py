@@ -1004,11 +1004,13 @@ def test_snapshot_races_today_and_tomorrow_grammar(conn, settings, monkeypatch):
     """0-day gap must say '(today)' and 1-day gap must say '(tomorrow)', not
     '(in 0 days)' / '(in 1 days)'. The coach's words feed directly into LLM
     context, so grammar matters."""
-    from datetime import date
+    from datetime import date, datetime, timedelta
 
     uid = _user(conn)
-    today = date(2026, 8, 1)
-    tomorrow = date(2026, 8, 2)
+    # Real dates: build_snapshot filters races in SQL with date('now'), so a
+    # fixed calendar date silently drops both rows once it is in the past.
+    today = datetime.now().astimezone().date()
+    tomorrow = today + timedelta(days=1)
 
     # Monkeypatch date_type.today() inside the coach module only.
     class _FakeDate(date):
