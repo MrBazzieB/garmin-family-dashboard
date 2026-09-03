@@ -20,6 +20,8 @@ charts.
 - **Optional AI Coach** (bring your own key — or a local model): chat with
   your data, "Explain this chart", build charts from a prompt, propose goals,
   and negotiate multi-week training plans with weekly target tracking.
+  It builds an **athlete profile** from your last six months of data — a briefing
+  you can read and edit — and remembers what you tell it in chat.
 
 FastAPI + SQLite backend, React SPA frontend, one Docker container.
 
