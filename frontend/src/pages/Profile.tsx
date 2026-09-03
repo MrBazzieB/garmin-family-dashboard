@@ -153,7 +153,7 @@ export default function Profile() {
                   ) : (
                     <span className="flex flex-wrap items-center gap-2 text-sm">
                       Replaces the AI-written section. Your notes and memories are kept.
-                      <Button size="sm" onClick={() => generate.mutate()}>Confirm</Button>
+                      <Button size="sm" disabled={generate.isPending} onClick={() => generate.mutate()}>Confirm</Button>
                       <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
                     </span>
                   )}
@@ -188,10 +188,12 @@ export default function Profile() {
               reads this every time.
             </p>
             <Label htmlFor="user-notes">Your notes</Label>
+            {/* disabled until the stored notes have loaded, so typing can't be clobbered by the prefill */}
             <textarea
               id="user-notes"
               className={textareaClass}
               value={notes}
+              disabled={!data}
               onChange={(e) => setNotes(e.target.value)}
             />
             <div className="flex items-center gap-2">

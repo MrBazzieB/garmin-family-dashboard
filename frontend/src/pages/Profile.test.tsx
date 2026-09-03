@@ -159,6 +159,23 @@ describe("Profile", () => {
     await waitFor(() => expect(saveProfile).toHaveBeenCalledWith({ ai_text: "## Corrected" }))
   })
 
+  it("disables the notes textarea until the profile has loaded", async () => {
+    // typing while fetchProfile is still pending would get clobbered by the
+    // one-shot prefill once it resolves — the field must stay disabled until then
+    let resolveProfile!: (value: ProfileData) => void
+    vi.mocked(fetchProfile).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveProfile = resolve
+      }),
+    )
+    renderPage()
+    const notes = await screen.findByLabelText(/your notes/i)
+    expect(notes).toBeDisabled()
+    resolveProfile(FILLED)
+    await waitFor(() => expect(notes).toBeEnabled())
+    expect(notes).toHaveValue("Marathon in April.")
+  })
+
   it("saves notes only via user_notes", async () => {
     vi.mocked(fetchProfile).mockResolvedValue(FILLED)
     renderPage()
