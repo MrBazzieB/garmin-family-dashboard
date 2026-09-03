@@ -10,9 +10,11 @@ garmin_client or garmin_dashboard.sync — enforced by the import-graph test.
 import json
 import sqlite3
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date as date_type
 from datetime import datetime, timedelta
 
+from garmin_dashboard import llm
 from garmin_dashboard.db import ConnectionLike
 
 AI_TEXT_MAX = 6000
@@ -488,3 +490,80 @@ def build_digest(
         longest_lines.pop()
         text = "\n".join(lines + longest_lines)
     return text[:DIGEST_MAX_CHARS]
+
+
+# ---------------------------------------------------------------------------
+# generation — one LLM call, provider-agnostic
+# ---------------------------------------------------------------------------
+
+
+class NoDataError(Exception):
+    """Nothing synced yet; there is no data to build a profile from."""
+
+
+@dataclass
+class GenerateResult:
+    ok: bool
+    text: str | None = None
+    message: str | None = None
+
+
+_PROFILE_SYSTEM = """You write an athlete profile for the AI Coach of a personal
+Garmin fitness dashboard: the briefing a new coach reads before a first
+session. You receive a deterministic digest of the athlete's last six months
+of synced data. Write in the THIRD PERSON ("the athlete"), in Markdown, at
+most 500 words, with exactly these sections:
+
+## Training pattern
+## Fitness markers and trends
+## Strengths and gaps
+## Events and inferred goals
+## How to coach this athlete
+## Open questions
+
+Rules:
+- State only what the digest supports. Mark inferences as such ("appears
+  to", "suggests").
+- Never invent numbers; quote the digest's numbers or omit them.
+- Past events are NOT synced: only activity names and distances hint at
+  them. Say so when you infer one.
+- Open questions: two or three things the data cannot tell you (why they
+  train, injuries, schedule, target events), for the athlete to answer in
+  their notes or in chat.
+- You are not a doctor: no diagnosis; keep observations to training."""
+
+
+def generate(
+    conn: ConnectionLike, user_id: int, config: llm.LLMConfig
+) -> GenerateResult:
+    """Build the digest, make ONE chat call, store the prose. A refusal or a
+    blank reply stores nothing. LLMError propagates (the API maps it to 502).
+    Only the three AI columns are written; user_notes and memories are
+    untouched by construction."""
+    if not has_data(conn, user_id):
+        raise NoDataError("no synced data yet")
+    digest = build_digest(conn, user_id)
+    reply = llm.chat(
+        config,
+        _PROFILE_SYSTEM,
+        [{"role": "user", "content": digest}],
+        max_tokens=2048,
+    )
+    if reply.stop == "refusal":
+        return GenerateResult(
+            ok=False, message="The model declined to write a profile."
+        )
+    text = (reply.text or "").strip()[:AI_TEXT_MAX]
+    if not text:
+        return GenerateResult(
+            ok=False, message="The model returned an empty profile. Try again."
+        )
+    conn.execute(
+        "INSERT INTO athlete_profile (user_id, ai_text, ai_generated_at, ai_model,"
+        " updated_at) VALUES (?, ?, datetime('now'), ?, datetime('now'))"
+        " ON CONFLICT(user_id) DO UPDATE SET ai_text = excluded.ai_text,"
+        " ai_generated_at = excluded.ai_generated_at, ai_model = excluded.ai_model,"
+        " updated_at = excluded.updated_at",
+        (user_id, text, f"{config.provider}/{config.model}"),
+    )
+    return GenerateResult(ok=True, text=text)

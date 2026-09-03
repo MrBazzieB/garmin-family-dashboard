@@ -422,3 +422,131 @@ def test_digest_survives_malformed_race_predictions(conn):
     )
     text = profile.build_digest(conn, uid)
     assert "Race predictions: no data" in text
+
+
+# ---------------------------------------------------------------------------
+# generate
+# ---------------------------------------------------------------------------
+
+
+def test_generate_raises_without_data(conn, monkeypatch):
+    """The Build-my-profile button is gated on has_data; generating anyway
+    would send the LLM an empty digest and store fabricated prose as if it
+    described a real athlete."""
+    import pytest
+
+    uid = _user(conn)
+
+    def no_call(*a, **k):
+        raise AssertionError("no LLM call expected without data")
+
+    monkeypatch.setattr(llm, "chat", no_call)
+    with pytest.raises(profile.NoDataError):
+        profile.generate(conn, uid, _config())
+
+
+def test_generate_sends_digest_and_stores_only_ai_columns(conn, monkeypatch):
+    """Storing only the three AI columns is what makes Regenerate safe for
+    the user's notes and memories; the digest as the sole user message with
+    no tools and a 2048-token budget keeps generation one deterministic,
+    provider-agnostic call."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    profile.save_profile(conn, uid, user_notes="keep me")
+    profile.add_memory(conn, uid, "keep me too")
+    seen = {}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        seen["system"] = system
+        seen["user"] = messages[0]["content"]
+        seen["tools"] = tools
+        seen["max_tokens"] = max_tokens
+        return llm.LLMReply(text="## Training pattern\nRuns three times a week.")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = profile.generate(conn, uid, _config())
+    assert result.ok is True
+    assert result.text.startswith("## Training pattern")
+    # the digest is the user message; no tools; a generous budget for prose
+    assert "Two Oceans Half" in seen["user"]
+    assert seen["tools"] is None
+    assert seen["max_tokens"] == 2048
+    # prompt rules that must never be softened
+    for phrase in ("never invent numbers", "open questions", "third person"):
+        assert phrase in seen["system"].lower(), phrase
+    row = profile.get_profile(conn, uid)
+    assert row["ai_text"] == "## Training pattern\nRuns three times a week."
+    assert row["ai_model"] == "local/m"
+    assert row["ai_generated_at"] is not None
+    assert row["user_notes"] == "keep me"
+    assert [m["content"] for m in profile.list_memories(conn, uid)] == ["keep me too"]
+
+
+def test_generate_replaces_previous_ai_text(conn, monkeypatch):
+    """Regenerate must overwrite stale prose rather than append to or merge
+    with it — the Profile page always shows the latest generation."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    profile.save_profile(conn, uid, ai_text="old text")
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: llm.LLMReply(text="new text"))
+    profile.generate(conn, uid, _config())
+    assert profile.get_profile(conn, uid)["ai_text"] == "new text"
+
+
+def test_generate_refusal_stores_nothing(conn, monkeypatch):
+    """Storing nothing on refusal keeps the previous profile intact instead
+    of overwriting it with an empty or apologetic reply the user would see
+    as a broken profile."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    profile.save_profile(conn, uid, ai_text="previous")
+    monkeypatch.setattr(
+        llm, "chat", lambda *a, **k: llm.LLMReply(text="", stop="refusal")
+    )
+    result = profile.generate(conn, uid, _config())
+    assert result.ok is False
+    assert "declined" in result.message
+    assert profile.get_profile(conn, uid)["ai_text"] == "previous"
+
+
+def test_generate_blank_reply_stores_nothing(conn, monkeypatch):
+    """A blank reply must not create a row at all — an empty ai_text would
+    read as "generated but has nothing to say" instead of "generation
+    failed, try again"."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    monkeypatch.setattr(llm, "chat", lambda *a, **k: llm.LLMReply(text="   "))
+    result = profile.generate(conn, uid, _config())
+    assert result.ok is False
+    assert profile.get_profile(conn, uid) is None
+
+
+def test_generate_clips_to_cap(conn, monkeypatch):
+    """The cap protects the prompt budget: an unbounded reply stored verbatim
+    would grow every future coach prompt (prompt_block re-reads ai_text) on
+    every household member's chat turn."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    monkeypatch.setattr(
+        llm,
+        "chat",
+        lambda *a, **k: llm.LLMReply(text="x" * (profile.AI_TEXT_MAX + 1000)),
+    )
+    result = profile.generate(conn, uid, _config())
+    assert len(result.text) == profile.AI_TEXT_MAX
+    assert len(profile.get_profile(conn, uid)["ai_text"]) == profile.AI_TEXT_MAX
+
+
+def test_generate_lets_llm_errors_propagate(conn, monkeypatch):
+    """The API maps LLMError to 502; profile.py must not swallow it."""
+    import pytest
+
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+
+    def boom(*a, **k):
+        raise llm.LLMError("connection failed", retryable=True)
+
+    monkeypatch.setattr(llm, "chat", boom)
+    with pytest.raises(llm.LLMError):
+        profile.generate(conn, uid, _config())
