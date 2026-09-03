@@ -173,6 +173,7 @@ def test_chat_persists_history_and_returns_reply(client, conn, monkeypatch):
         "reply": "hi there",
         "proposed_goal_id": None,
         "proposed_plan_id": None,
+        "remembered": 0,
     }
     history = client.get("/api/coach/chat").json()["messages"]
     assert [(m["role"], m["content"]) for m in history] == [
@@ -455,3 +456,17 @@ def test_chat_returns_proposed_plan_id(client, conn, monkeypatch):
     body = client.post("/api/coach/chat", json={"message": "plan me"}).json()
     assert body["proposed_plan_id"] == 3
     assert body["proposed_goal_id"] == 7
+
+
+def test_chat_returns_remembered_count(client, conn, monkeypatch):
+    """The remember-tool count drives a UI notice ("I'll remember that");
+    it must flow from ChatResult through to the response body."""
+    _login(client, conn)
+    _configure(client)
+
+    def fake_run_chat(conn_, user_id, config, history, message, page_context=None):
+        return coach.ChatResult("noted", proposed_goal_id=None, remembered=2)
+
+    monkeypatch.setattr(coach, "run_chat", fake_run_chat)
+    body = client.post("/api/coach/chat", json={"message": "knee sore"}).json()
+    assert body["remembered"] == 2

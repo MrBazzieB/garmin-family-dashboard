@@ -433,6 +433,7 @@ def test_coach_modules_cannot_reach_garmin():
     import garmin_dashboard.api.coach
     import garmin_dashboard.api.dashboards
     import garmin_dashboard.api.plans
+    import garmin_dashboard.api.profile
     import garmin_dashboard.coach
     import garmin_dashboard.llm.anthropic
     import garmin_dashboard.llm.openai_compat
@@ -445,6 +446,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
         "garmin_dashboard.api.plans",
+        "garmin_dashboard.api.profile",
         "garmin_dashboard.profile",
     }
 
@@ -502,6 +504,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
         "garmin_dashboard.api.plans",
+        "garmin_dashboard.api.profile",
         "garmin_dashboard.llm.anthropic",
         "garmin_dashboard.llm.openai_compat",
         "garmin_dashboard.profile",

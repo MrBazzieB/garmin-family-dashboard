@@ -120,6 +120,7 @@ class ChatOut(BaseModel):
     reply: str
     proposed_goal_id: int | None
     proposed_plan_id: int | None
+    remembered: int = 0
 
 
 class ChatHistoryItem(BaseModel):
@@ -183,6 +184,7 @@ def chat(
         reply=result.reply,
         proposed_goal_id=result.proposed_goal_id,
         proposed_plan_id=result.proposed_plan_id,
+        remembered=result.remembered,
     )
 
 
