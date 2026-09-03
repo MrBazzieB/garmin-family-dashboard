@@ -355,6 +355,22 @@ def test_digest_empty_user_is_all_no_data(conn):
         assert heading in text, heading
 
 
+def test_digest_sessions_per_week_uses_covered_span(conn):
+    """Dividing by the full 180-day lookback instead of the athlete's actual
+    history dilutes a real 2 sessions/week down to ~0.3 and the prompt then
+    forbids the model from correcting the number it's given."""
+    uid = _user(conn)
+    for i, offset in enumerate((27, 24, 20, 17, 13, 10, 6, 3)):
+        conn.execute(
+            "INSERT INTO activities (user_id, activity_id, date, activity_type,"
+            " name, duration_seconds, distance_m) VALUES (?, ?, ?, 'running',"
+            " 'Run', 1800, 5000)",
+            (uid, f"a{i}", _day(offset)),
+        )
+    text = profile.build_digest(conn, uid)
+    assert "Average 2.0 sessions/week." in text
+
+
 def test_digest_summarises_the_window(conn):
     """Pins the digest's exact rendering — pace/speed conversion, prediction
     formatting, race countdown — so a refactor can't silently change what

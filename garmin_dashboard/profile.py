@@ -344,7 +344,11 @@ def build_digest(
     # 4. frequency
     lines.append("## Frequency")
     if acts:
-        weeks = max(days / 7, 1)
+        first_activity = acts[0]["date"]
+        span_days = (
+            date_type.fromisoformat(end) - date_type.fromisoformat(first_activity)
+        ).days + 1
+        weeks = max(span_days, 7) / 7
         weekday_counts = Counter(
             date_type.fromisoformat(a["date"]).weekday() for a in acts
         )
