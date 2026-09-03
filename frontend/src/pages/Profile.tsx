@@ -160,7 +160,7 @@ export default function Profile() {
                 </div>
               </>
             )}
-            {generate.isPending && hasText && (
+            {generate.isPending && (
               <p className="animate-pulse text-sm opacity-70">Building your profile… this can take a minute.</p>
             )}
             {generateError && (
@@ -230,7 +230,7 @@ export default function Profile() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label="Delete memory"
+                      aria-label={`Delete memory: ${m.content}`}
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(m.id)}
                     >

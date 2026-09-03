@@ -89,6 +89,23 @@ describe("Profile", () => {
     expect(await screen.findByText("three", { selector: "strong" })).toBeInTheDocument()
   })
 
+  it("shows the pending copy while building the first profile", async () => {
+    // regression: the pending copy used to require an existing ai_text, so it
+    // never appeared during the very first build
+    let resolveGenerate!: (value: { ok: true; profile: ProfileData; message: null }) => void
+    vi.mocked(generateProfile).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveGenerate = resolve
+      }),
+    )
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: /build my profile/i }))
+    expect(
+      await screen.findByText(/building your profile… this can take a minute/i),
+    ).toBeInTheDocument()
+    resolveGenerate({ ok: true, profile: FILLED, message: null })
+  })
+
   it("disables the build button until data is synced", async () => {
     // no synced data → the API would 409 anyway, so the button should never be clickable
     vi.mocked(fetchProfile).mockResolvedValue({ ...EMPTY, has_data: false })
@@ -195,7 +212,11 @@ describe("Profile", () => {
     vi.mocked(fetchProfile).mockResolvedValue(FILLED)
     renderPage()
     await screen.findByText("Left knee sore since Sunday.")
-    await userEvent.click(screen.getByRole("button", { name: /delete memory/i }))
+    const button = screen.getByRole("button", { name: /delete memory/i })
+    // with several memories, an identical aria-label on every delete button
+    // would leave the accessible name ambiguous about which one gets removed
+    expect(button.getAttribute("aria-label")).toContain("Left knee sore since Sunday.")
+    await userEvent.click(button)
     await waitFor(() => expect(deleteMemory).toHaveBeenCalledWith(4))
   })
 

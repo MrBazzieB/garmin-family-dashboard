@@ -70,7 +70,6 @@ export default function Settings() {
     onSuccess: () => {
       setApiKey("")
       queryClient.invalidateQueries({ queryKey: ["coachSettings"] })
-      queryClient.invalidateQueries({ queryKey: ["profile"] })
     },
   })
 
