@@ -42,6 +42,7 @@ export function CoachPopup() {
         queryClient.invalidateQueries({ queryKey: ["plans"] })
         queryClient.invalidateQueries({ queryKey: ["plan"] })
       }
+      if (r.remembered > 0) queryClient.invalidateQueries({ queryKey: ["profile"] })
     },
     onError: (e) => {
       const message = e instanceof Error ? e.message : "request failed"

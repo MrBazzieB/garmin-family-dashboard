@@ -9,6 +9,7 @@ import {
   clearCoachChat,
   fetchCoachChat,
   fetchCoachSettings,
+  fetchProfile,
   sendCoachChat,
 } from "@/lib/api"
 
@@ -22,16 +23,23 @@ export default function Coach() {
     queryFn: fetchCoachChat,
     enabled: settings.data?.configured === true,
   })
+  const profile = useQuery({
+    queryKey: ["profile"],
+    queryFn: fetchProfile,
+    enabled: settings.data?.configured === true,
+  })
   const [draft, setDraft] = useState("")
   // Bubbles appended this session on top of the persisted history.
   const [extra, setExtra] = useState<Bubble[]>([])
   const [proposed, setProposed] = useState<"goal" | "plan" | null>(null)
+  const [remembered, setRemembered] = useState(0)
 
   const send = useMutation({
     mutationFn: (message: string) => sendCoachChat(message),
     onMutate: (message) => {
       setExtra((prev) => [...prev, { role: "user", content: message }])
       setDraft("")
+      setRemembered(0)
     },
     onSuccess: (r) => {
       setExtra([])
@@ -43,6 +51,10 @@ export default function Coach() {
       } else if (r.proposed_goal_id != null) {
         setProposed("goal")
         queryClient.invalidateQueries({ queryKey: ["goals"] })
+      }
+      if (r.remembered > 0) {
+        setRemembered(r.remembered)
+        queryClient.invalidateQueries({ queryKey: ["profile"] })
       }
     },
     onError: (e) => {
@@ -56,6 +68,7 @@ export default function Coach() {
     onSuccess: () => {
       setExtra([])
       setProposed(null)
+      setRemembered(0)
       queryClient.invalidateQueries({ queryKey: ["coachChat"] })
     },
   })
@@ -87,6 +100,13 @@ export default function Coach() {
       <AppHeader title="AI Coach" actions={clearAction} />
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-4 sm:p-6">
         <div className="flex-1 space-y-3">
+          {profile.data && !profile.data.ai_text && (
+            <p className="rounded-xl border border-[var(--color-hairline)] p-3 text-sm">
+              The coach doesn't have your athlete profile yet —{" "}
+              <Link to="/profile" className="underline underline-offset-4">build it</Link>{" "}
+              so advice fits you.
+            </p>
+          )}
           {bubbles.map((b, i) => (
             <div
               key={i}
@@ -116,6 +136,12 @@ export default function Coach() {
             <p className="text-sm">
               The coach proposed a goal —{" "}
               <Link to="/" className="underline underline-offset-4">review it on your dashboard</Link>.
+            </p>
+          )}
+          {remembered > 0 && (
+            <p className="text-sm">
+              Saved {remembered} {remembered === 1 ? "memory" : "memories"} —{" "}
+              <Link to="/profile" className="underline underline-offset-4">see your profile</Link>.
             </p>
           )}
         </div>

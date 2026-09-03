@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   fetchCoachSettings,
+  fetchProfile,
   saveCoachSettings,
   testCoachConnection,
 } from "@/lib/api"
@@ -28,6 +29,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
       configured: false,
     })),
     testCoachConnection: vi.fn(async () => ({ ok: true, error: null })),
+    fetchProfile: vi.fn(async () => ({
+      ai_text: null,
+      ai_generated_at: null,
+      ai_model: null,
+      user_notes: null,
+      memories: [],
+      has_data: true,
+    })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
   }
@@ -127,5 +136,45 @@ describe("Settings", () => {
     expect(saveBtn).toBeDisabled()
     await userEvent.type(modelInput, "gpt-4o")
     expect(saveBtn).not.toBeDisabled()
+  })
+
+  it("points to the profile page after saving when no profile exists yet", async () => {
+    vi.mocked(saveCoachSettings).mockResolvedValue({
+      provider: "local",
+      api_url: "http://x",
+      model: "m",
+      configured: true,
+    })
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
+    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
+    await userEvent.click(screen.getByRole("button", { name: /save/i }))
+    const link = await screen.findByRole("link", { name: /build your athlete profile/i })
+    expect(link).toHaveAttribute("href", "/profile")
+  })
+
+  it("does not nag about the profile when one already exists", async () => {
+    // Uses the mutation's returned settings (not the settings query) so the
+    // link can't flash on-screen while ["coachSettings"] refetches.
+    vi.mocked(fetchProfile).mockResolvedValue({
+      ai_text: "## Training pattern",
+      ai_generated_at: "2026-09-03 08:00:00",
+      ai_model: "local/m",
+      user_notes: null,
+      memories: [],
+      has_data: true,
+    })
+    vi.mocked(saveCoachSettings).mockResolvedValue({
+      provider: "local",
+      api_url: "http://x",
+      model: "m",
+      configured: true,
+    })
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
+    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
+    await userEvent.click(screen.getByRole("button", { name: /save/i }))
+    expect(await screen.findByText("Saved")).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /build your athlete profile/i })).toBeNull()
   })
 })

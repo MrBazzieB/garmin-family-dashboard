@@ -45,6 +45,7 @@ describe("AppHeader", () => {
     for (const entry of [
       "Dashboard",
       "Coach",
+      "Athlete profile",
       "Saved dashboards",
       "Training plans",
       "Browse data",
@@ -67,6 +68,7 @@ describe("AppHeader", () => {
     await userEvent.click(screen.getByRole("button", { name: /menu/i }))
     expect(await screen.findByText("Dashboard")).toBeInTheDocument()
     expect(screen.queryByText("Coach")).toBeNull()
+    expect(screen.queryByText("Athlete profile")).toBeNull()
   })
 
   it("hides Coach and shows other entries when fetchCoachSettings rejects", async () => {
