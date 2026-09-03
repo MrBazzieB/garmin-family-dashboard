@@ -7,6 +7,8 @@ the user deleting one). This module reads SQLite only and never imports
 garmin_client or garmin_dashboard.sync — enforced by the import-graph test.
 """
 
+import sqlite3
+
 from garmin_dashboard.db import ConnectionLike
 
 AI_TEXT_MAX = 6000
@@ -22,7 +24,7 @@ DIGEST_MAX_CHARS = 6000
 # ---------------------------------------------------------------------------
 
 
-def get_profile(conn: ConnectionLike, user_id: int):
+def get_profile(conn: ConnectionLike, user_id: int) -> sqlite3.Row | None:
     return conn.execute(
         "SELECT * FROM athlete_profile WHERE user_id = ?", (user_id,)
     ).fetchone()
@@ -70,7 +72,7 @@ def has_data(conn: ConnectionLike, user_id: int) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def list_memories(conn: ConnectionLike, user_id: int) -> list:
+def list_memories(conn: ConnectionLike, user_id: int) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT id, content, created_at FROM coach_memories WHERE user_id = ?"
         " ORDER BY id",

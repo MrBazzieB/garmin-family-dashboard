@@ -72,12 +72,17 @@ def test_editing_ai_text_keeps_generated_stamp(conn):
 
 
 def test_profile_is_per_user(conn):
+    """Every row is per-user; a missing WHERE user_id = ? would leak one
+    household member's profile into another's coach prompt — the project's
+    critical privacy invariant."""
     a, b = _user(conn, "a"), _user(conn, "b")
     profile.save_profile(conn, a, user_notes="mine")
     assert profile.get_profile(conn, b) is None
 
 
 def test_has_data_needs_an_activity_or_a_daily_row(conn):
+    """Gates the Build-my-profile button and the 409 on generate, so all
+    three branches matter: activity-only, daily-only, and neither."""
     a, b, c = _user(conn, "a"), _user(conn, "b"), _user(conn, "c")
     conn.execute(
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 1)",
@@ -98,6 +103,9 @@ def test_has_data_needs_an_activity_or_a_daily_row(conn):
 
 
 def test_add_memory_writes_one_scoped_row(conn):
+    """A missing WHERE user_id = ? in list_memories would leak one household
+    member's memories into another's coach prompt — the project's critical
+    privacy invariant."""
     a, b = _user(conn, "a"), _user(conn, "b")
     assert (
         profile.add_memory(conn, a, "  Left knee sore since Sunday.  ") == "Remembered."
@@ -138,6 +146,9 @@ def test_add_memory_refuses_when_full(conn):
 
 
 def test_delete_memory_is_scoped(conn):
+    """A missing AND user_id = ? would let one household member delete — or
+    even just target — another's memory row; the project's critical privacy
+    invariant is that every row is per-user."""
     a, b = _user(conn, "a"), _user(conn, "b")
     profile.add_memory(conn, a, "a's fact")
     memory_id = profile.list_memories(conn, a)[0]["id"]
@@ -183,6 +194,9 @@ def test_prompt_block_renders_all_three_parts_with_dates(conn):
 
 
 def test_prompt_block_is_scoped(conn):
+    """The prompt block is what the LLM reads verbatim; a scoping bug here
+    would leak another household member's notes/memories straight into the
+    coach's context — the project's critical privacy invariant."""
     a, b = _user(conn, "a"), _user(conn, "b")
     profile.save_profile(conn, b, user_notes="B-SECRET")
     profile.add_memory(conn, b, "B-MEMORY")
