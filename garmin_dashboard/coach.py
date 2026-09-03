@@ -40,9 +40,12 @@ def save_coach_settings(
     api_url: str,
     model: str,
     api_key: str | None,
+    thinking: str | None = None,
 ) -> None:
     """Empty/omitted api_key keeps the stored one: the key is write-only
-    over HTTP, so the browser round-trips settings without ever seeing it."""
+    over HTTP, so the browser round-trips settings without ever seeing it.
+    Omitted/None thinking means default (no flag sent) — re-saving without
+    it clears any previously stored value."""
     existing = stored_coach_settings(conn, user_id) or {}
     if not api_key:
         api_key = existing.get("api_key")
@@ -62,6 +65,7 @@ def save_coach_settings(
         "api_url": api_url,
         "model": model,
         "api_key": api_key,
+        "thinking": thinking,
     }
     conn.execute(
         "INSERT INTO user_settings (user_id, raw_json, synced_at)"
@@ -87,6 +91,7 @@ def load_coach_config(
             api_url=stored["api_url"],
             model=stored["model"],
             api_key=stored.get("api_key") or None,
+            thinking=stored.get("thinking") or None,
         )
     if settings.llm_provider and settings.llm_api_url and settings.llm_model:
         return llm.LLMConfig(
@@ -94,6 +99,7 @@ def load_coach_config(
             api_url=settings.llm_api_url,
             model=settings.llm_model,
             api_key=settings.llm_api_key or None,
+            thinking=None,
         )
     return None
 

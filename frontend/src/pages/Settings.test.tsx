@@ -72,7 +72,7 @@ describe("Settings", () => {
     const select = await screen.findByLabelText(/provider/i)
     await userEvent.selectOptions(select, "anthropic")
     expect(screen.getByLabelText(/api url/i)).toHaveValue("https://api.anthropic.com")
-    expect(screen.getByLabelText(/model/i)).toHaveValue("claude-opus-5")
+    expect(screen.getByLabelText(/^model$/i)).toHaveValue("claude-opus-5")
   })
 
   it("shows the real error from test connection", async () => {
@@ -82,7 +82,7 @@ describe("Settings", () => {
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
-    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
+    await userEvent.type(screen.getByLabelText(/^model$/i), "gemma")
     await userEvent.click(screen.getByRole("button", { name: /test connection/i }))
     expect(await screen.findByText(/401: bad key/)).toBeInTheDocument()
   })
@@ -112,10 +112,63 @@ describe("Settings", () => {
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
-    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
+    await userEvent.type(screen.getByLabelText(/^model$/i), "gemma")
     await userEvent.click(screen.getByRole("button", { name: /save/i }))
     await waitFor(() => expect(saveCoachSettings).toHaveBeenCalled())
     expect(vi.mocked(saveCoachSettings).mock.calls[0][0].provider).toBe("local")
+  })
+
+  it("shows the thinking checkbox for openai_compatible and local, not anthropic", async () => {
+    // DeepSeek-style thinking toggle only makes sense on openai_compatible/local
+    // endpoints — anthropic must never see this option or send the field.
+    renderPage()
+    const select = await screen.findByLabelText(/provider/i)
+    await userEvent.selectOptions(select, "openai_compatible")
+    expect(screen.getByLabelText(/disable model thinking/i)).toBeInTheDocument()
+    await userEvent.selectOptions(select, "local")
+    expect(screen.getByLabelText(/disable model thinking/i)).toBeInTheDocument()
+    await userEvent.selectOptions(select, "anthropic")
+    expect(screen.queryByLabelText(/disable model thinking/i)).toBeNull()
+  })
+
+  it("saves thinking:disabled when the checkbox is ticked", async () => {
+    vi.mocked(saveCoachSettings).mockResolvedValue({
+      provider: "openai_compatible",
+      api_url: "http://x",
+      model: "m",
+      configured: true,
+      thinking: "disabled",
+    })
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "openai_compatible")
+    await userEvent.type(screen.getByLabelText(/^model$/i), "deepseek-v4-flash")
+    await userEvent.click(screen.getByLabelText(/disable model thinking/i))
+    await userEvent.click(screen.getByRole("button", { name: /save/i }))
+    await waitFor(() => expect(saveCoachSettings).toHaveBeenCalled())
+    expect(vi.mocked(saveCoachSettings).mock.calls[0][0].thinking).toBe("disabled")
+  })
+
+  it("omits thinking from the save body when the checkbox is unticked", async () => {
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "openai_compatible")
+    await userEvent.type(screen.getByLabelText(/^model$/i), "gpt-4o")
+    await userEvent.click(screen.getByRole("button", { name: /save/i }))
+    await waitFor(() => expect(saveCoachSettings).toHaveBeenCalled())
+    expect(vi.mocked(saveCoachSettings).mock.calls[0][0]).not.toHaveProperty("thinking")
+  })
+
+  it("prefills the thinking checkbox checked when stored as disabled", async () => {
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      provider: "openai_compatible",
+      api_url: "https://x",
+      model: "m",
+      configured: true,
+      thinking: "disabled",
+    })
+    renderPage()
+    await waitFor(() =>
+      expect(screen.getByLabelText(/disable model thinking/i)).toBeChecked(),
+    )
   })
 
   it("save button is disabled when model is empty", async () => {
@@ -131,7 +184,7 @@ describe("Settings", () => {
     renderPage()
     const select = await screen.findByLabelText(/provider/i)
     await userEvent.selectOptions(select, "openai_compatible")
-    const modelInput = screen.getByLabelText(/model/i)
+    const modelInput = screen.getByLabelText(/^model$/i)
     const saveBtn = screen.getByRole("button", { name: /save/i })
     expect(saveBtn).toBeDisabled()
     await userEvent.type(modelInput, "gpt-4o")
@@ -147,7 +200,7 @@ describe("Settings", () => {
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
-    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
+    await userEvent.type(screen.getByLabelText(/^model$/i), "gemma")
     await userEvent.click(screen.getByRole("button", { name: /save/i }))
     const link = await screen.findByRole("link", { name: /build your athlete profile/i })
     expect(link).toHaveAttribute("href", "/profile")
@@ -172,7 +225,7 @@ describe("Settings", () => {
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
-    await userEvent.type(screen.getByLabelText(/model/i), "gemma")
+    await userEvent.type(screen.getByLabelText(/^model$/i), "gemma")
     await userEvent.click(screen.getByRole("button", { name: /save/i }))
     expect(await screen.findByText("Saved")).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /build your athlete profile/i })).toBeNull()

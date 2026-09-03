@@ -89,6 +89,8 @@ def chat(
             }
             for t in tools
         ]
+    if config.thinking == "disabled":
+        payload["thinking"] = {"type": "disabled"}
     headers = {}
     if config.api_key:
         headers["Authorization"] = f"Bearer {config.api_key}"

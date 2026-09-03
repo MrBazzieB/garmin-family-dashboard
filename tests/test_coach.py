@@ -61,6 +61,32 @@ def test_settings_are_per_user(conn, settings):
     assert coach.load_coach_config(conn, b, settings) is None
 
 
+def test_thinking_flag_round_trips_and_resets_to_none(conn, settings):
+    # The DeepSeek thinking toggle must persist per user, and re-saving
+    # without it must clear it back to the default (no flag sent).
+    uid = _user(conn)
+    coach.save_coach_settings(
+        conn, uid, "openai_compatible", "https://x", "m", "sk-1", thinking="disabled"
+    )
+    assert coach.load_coach_config(conn, uid, settings).thinking == "disabled"
+    coach.save_coach_settings(conn, uid, "openai_compatible", "https://x", "m", None)
+    assert coach.load_coach_config(conn, uid, settings).thinking is None
+
+
+def test_yaml_seed_never_sets_thinking(conn, settings):
+    # The YAML-seed path has no thinking field at all — it must always be None.
+    uid = _user(conn)
+    seeded = settings.model_copy(
+        update={
+            "llm_provider": "local",
+            "llm_api_url": "http://seed:8081/v1",
+            "llm_model": "gemma",
+        }
+    )
+    config = coach.load_coach_config(conn, uid, seeded)
+    assert config.thinking is None
+
+
 from datetime import datetime, timedelta
 
 

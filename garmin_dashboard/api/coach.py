@@ -18,6 +18,7 @@ class CoachSettingsIn(BaseModel):
     api_url: str = Field(min_length=1)
     model: str = Field(min_length=1)
     api_key: str | None = None  # omitted/empty keeps the stored key
+    thinking: Literal["disabled"] | None = None
 
     @field_validator("api_url", "model")
     @classmethod
@@ -33,6 +34,7 @@ class CoachSettingsOut(BaseModel):
     api_url: str | None
     model: str | None
     configured: bool
+    thinking: str | None = None
 
 
 def _settings_out(config: llm.LLMConfig | None) -> CoachSettingsOut:
@@ -40,13 +42,14 @@ def _settings_out(config: llm.LLMConfig | None) -> CoachSettingsOut:
     # so no serialization path can ever leak it.
     if config is None:
         return CoachSettingsOut(
-            provider=None, api_url=None, model=None, configured=False
+            provider=None, api_url=None, model=None, configured=False, thinking=None
         )
     return CoachSettingsOut(
         provider=config.provider,
         api_url=config.api_url,
         model=config.model,
         configured=True,
+        thinking=config.thinking,
     )
 
 
@@ -69,7 +72,13 @@ def put_settings(
     conn = request.app.state.conn
     user_id = int(user["id"])
     coach.save_coach_settings(
-        conn, user_id, payload.provider, payload.api_url, payload.model, payload.api_key
+        conn,
+        user_id,
+        payload.provider,
+        payload.api_url,
+        payload.model,
+        payload.api_key,
+        thinking=payload.thinking,
     )
     return _settings_out(
         coach.load_coach_config(conn, user_id, request.app.state.settings)
@@ -96,6 +105,7 @@ def test_connection(
         api_url=payload.api_url,
         model=payload.model,
         api_key=api_key or None,
+        thinking=payload.thinking,
     )
     try:
         llm.chat(

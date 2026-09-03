@@ -197,6 +197,65 @@ def test_openai_5xx_retries_once_then_raises_retryable(monkeypatch):
     assert exc.value.retryable
 
 
+def test_openai_compat_sends_thinking_disabled_only_when_set(monkeypatch):
+    # DeepSeek reasons at "high" effort by default and burns tokens/cost on
+    # every call; the flag must be opt-in and absent unless requested, or
+    # every other openai_compatible/local endpoint gets a body it never asked
+    # for (some, like plain OpenAI, 400 on unknown fields).
+    import json
+
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]},
+        )
+
+    _mock(monkeypatch, handler)
+    llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+    assert "thinking" not in captured["body"]
+
+    config = llm.LLMConfig(
+        provider="local",
+        api_url="http://llm.test/v1",
+        model="gemma",
+        thinking="disabled",
+    )
+    llm.chat(config, "s", [{"role": "user", "content": "x"}])
+    assert captured["body"]["thinking"] == {"type": "disabled"}
+
+
+def test_anthropic_ignores_thinking_flag(monkeypatch):
+    # Claude's extended thinking must stay off unless requested elsewhere;
+    # this flag is DeepSeek/openai_compatible-shaped and must never leak in.
+    import json
+
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "ok"}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    _mock(monkeypatch, handler)
+    config = llm.LLMConfig(
+        provider="anthropic",
+        api_url="https://api.test",
+        model="claude-opus-5",
+        api_key="sk-test",
+        thinking="disabled",
+    )
+    llm.chat(config, "s", [{"role": "user", "content": "x"}])
+    assert "thinking" not in captured["body"]
+
+
 def test_openai_length_stop(monkeypatch):
     _mock(
         monkeypatch,

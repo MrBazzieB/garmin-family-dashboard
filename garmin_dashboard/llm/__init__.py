@@ -17,6 +17,7 @@ class LLMConfig:
     api_url: str
     model: str
     api_key: str | None = None
+    thinking: str | None = None  # "disabled": DeepSeek-style; opt-in only
 
 
 @dataclass(frozen=True)

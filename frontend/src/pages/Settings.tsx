@@ -27,6 +27,7 @@ export default function Settings() {
   const [apiUrl, setApiUrl] = useState("")
   const [model, setModel] = useState("")
   const [apiKey, setApiKey] = useState("")
+  const [thinkingDisabled, setThinkingDisabled] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [testResult, setTestResult] = useState<string | null>(null)
 
@@ -35,7 +36,13 @@ export default function Settings() {
     setProvider(settings.data.provider ?? "")
     setApiUrl(settings.data.api_url ?? "")
     setModel(settings.data.model ?? "")
+    setThinkingDisabled(settings.data.thinking === "disabled")
   }
+
+  // DeepSeek-style request field; only openai_compatible/local endpoints
+  // understand it, so anthropic never sees the option or sends it.
+  const showThinking = provider === "openai_compatible" || provider === "local"
+  const thinkingBody = showThinking && thinkingDisabled ? { thinking: "disabled" as const } : {}
 
   function changeProvider(next: string) {
     setProvider(next)
@@ -53,6 +60,7 @@ export default function Settings() {
         api_url: apiUrl,
         model,
         ...(apiKey ? { api_key: apiKey } : {}),
+        ...thinkingBody,
       }),
     onMutate: () => setTestResult(null),
     onSuccess: (r) => setTestResult(r.ok ? "✓ Connected" : r.error ?? "failed"),
@@ -66,6 +74,7 @@ export default function Settings() {
         api_url: apiUrl,
         model,
         ...(apiKey ? { api_key: apiKey } : {}),
+        ...thinkingBody,
       }),
     onSuccess: () => {
       setApiKey("")
@@ -119,6 +128,17 @@ export default function Settings() {
               placeholder={settings.data?.configured ? "(unchanged)" : ""}
             />
           </div>
+          {showThinking && (
+            <div className="flex items-center gap-2">
+              <input
+                id="thinking"
+                type="checkbox"
+                checked={thinkingDisabled}
+                onChange={(e) => setThinkingDisabled(e.target.checked)}
+              />
+              <Label htmlFor="thinking">Disable model thinking (DeepSeek)</Label>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

@@ -31,7 +31,72 @@ def test_settings_unconfigured(client, conn):
         "api_url": None,
         "model": None,
         "configured": False,
+        "thinking": None,
     }
+
+
+def test_put_settings_thinking_round_trips_and_resets(client, conn):
+    # PUT with thinking:disabled must show up on GET; PUT again without it
+    # must clear it back to null — the byte-identical-by-default guarantee.
+    _login(client, conn)
+    response = client.put(
+        "/api/coach/settings",
+        json={
+            "provider": "openai_compatible",
+            "api_url": "https://x",
+            "model": "m",
+            "thinking": "disabled",
+        },
+    )
+    assert response.json()["thinking"] == "disabled"
+    body = client.get("/api/coach/settings").json()
+    assert body["thinking"] == "disabled"
+
+    client.put(
+        "/api/coach/settings",
+        json={"provider": "openai_compatible", "api_url": "https://x", "model": "m"},
+    )
+    body = client.get("/api/coach/settings").json()
+    assert body["thinking"] is None
+
+
+def test_put_settings_rejects_invalid_thinking_value(client, conn):
+    # Only "disabled" is a valid value; anything else must 422, not silently
+    # forward an unknown request-body field to the model provider.
+    _login(client, conn)
+    response = client.put(
+        "/api/coach/settings",
+        json={
+            "provider": "openai_compatible",
+            "api_url": "https://x",
+            "model": "m",
+            "thinking": "sometimes",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_connection_forwards_thinking_flag(client, conn, monkeypatch):
+    # Test connection must exercise the real request shape (including the
+    # thinking flag) so a rejecting endpoint's error surfaces before saving.
+    _login(client, conn)
+    seen = {}
+
+    def fake_chat(config, *a, **k):
+        seen["thinking"] = config.thinking
+        return llm.LLMReply(text="OK", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    client.post(
+        "/api/coach/settings/test",
+        json={
+            "provider": "openai_compatible",
+            "api_url": "https://x",
+            "model": "m",
+            "thinking": "disabled",
+        },
+    )
+    assert seen["thinking"] == "disabled"
 
 
 def test_put_settings_never_echoes_key(client, conn):

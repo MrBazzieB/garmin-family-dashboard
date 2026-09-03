@@ -307,6 +307,7 @@ export type CoachSettings = {
   api_url: string | null
   model: string | null
   configured: boolean
+  thinking?: "disabled" | null
 }
 export const fetchCoachSettings = () => apiGet<CoachSettings>("/api/coach/settings")
 export const saveCoachSettings = (body: {
@@ -314,12 +315,14 @@ export const saveCoachSettings = (body: {
   api_url: string
   model: string
   api_key?: string
+  thinking?: "disabled"
 }) => apiPut<CoachSettings>("/api/coach/settings", body)
 export const testCoachConnection = (body: {
   provider: string
   api_url: string
   model: string
   api_key?: string
+  thinking?: "disabled"
 }) => apiPost<{ ok: boolean; error: string | null }>("/api/coach/settings/test", body)
 export type ChatMessage = { role: string; content: string; created_at: string }
 export const fetchCoachChat = () => apiGet<{ messages: ChatMessage[] }>("/api/coach/chat")
