@@ -214,3 +214,211 @@ def test_prompt_block_clips_oversized_stored_text(conn):
     )
     block = profile.prompt_block(conn, uid)
     assert len(block) < profile.AI_TEXT_MAX + profile.NOTES_MAX + 500
+
+
+# ---------------------------------------------------------------------------
+# digest
+# ---------------------------------------------------------------------------
+
+
+def _seed_six_months(conn, uid):
+    """A recognisable half-year: 3 runs, 1 ride, dailies, sleep, perf, weight,
+    a prediction, a future race, an active goal."""
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, start_time_local,"
+        " activity_type, name, duration_seconds, distance_m, avg_hr, avg_speed_mps)"
+        " VALUES (?, 'r1', ?, ? || 'T06:30:00', 'running', 'Easy run', 1800, 5000,"
+        " 145, 2.78)",
+        (uid, _day(3), _day(3)),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, start_time_local,"
+        " activity_type, name, duration_seconds, distance_m, avg_hr, avg_speed_mps)"
+        " VALUES (?, 'r2', ?, ? || 'T18:10:00', 'running', 'Two Oceans Half', 6300,"
+        " 21100, 160, 3.35)",
+        (uid, _day(40), _day(40)),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, start_time_local,"
+        " activity_type, name, duration_seconds, distance_m, avg_hr, avg_speed_mps)"
+        " VALUES (?, 'r3', ?, ? || 'T06:45:00', 'running', 'Tempo', 2400, 8000, 155,"
+        " 3.33)",
+        (uid, _day(70), _day(70)),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, start_time_local,"
+        " activity_type, name, duration_seconds, distance_m, avg_hr, avg_speed_mps)"
+        " VALUES (?, 'c1', ?, ? || 'T09:00:00', 'cycling', 'Sunday ride', 5400,"
+        " 40000, 130, 7.4)",
+        (uid, _day(10), _day(10)),
+    )
+    for offset, rhr, steps in ((1, 50, 9000), (2, 52, 11000), (100, 55, 7000)):
+        conn.execute(
+            "INSERT INTO daily_summary (user_id, date, steps, resting_hr)"
+            " VALUES (?, ?, ?, ?)",
+            (uid, _day(offset), steps, rhr),
+        )
+        conn.execute(
+            "INSERT INTO sleep (user_id, date, total_seconds) VALUES (?, ?, 25200)",
+            (uid, _day(offset)),
+        )
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, readiness_score,"
+        " hrv_last_night_avg, endurance_score, vo2_max) VALUES (?, ?, 71, 48, 6100, 44.6)",
+        (uid, _day(1)),
+    )
+    conn.execute(
+        "INSERT INTO performance_daily (user_id, date, vo2_max) VALUES (?, ?, 42.9)",
+        (uid, _day(150)),
+    )
+    conn.execute(
+        "INSERT INTO body_comp (user_id, date, weight_g) VALUES (?, ?, 80500)",
+        (uid, _day(160)),
+    )
+    conn.execute(
+        "INSERT INTO body_comp (user_id, date, weight_g) VALUES (?, ?, 78200)",
+        (uid, _day(2)),
+    )
+    conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions', ?)",
+        (uid, _day(1), '{"time5K": 1500, "time10K": 3150, "timeHalfMarathon": 7000}'),
+    )
+    conn.execute(
+        "INSERT INTO race_events (user_id, event_id, name, date, location,"
+        " target_value, target_unit) VALUES (?, 1, 'City Marathon', ?, 'Cape Town',"
+        " 42.2, 'kilometer')",
+        (uid, _day(-30)),
+    )
+    conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period)"
+        " VALUES (?, 'steps', 70000, 'at_least', 'week')",
+        (uid,),
+    )
+
+
+def test_digest_empty_user_is_all_no_data(conn):
+    """Every section must degrade to 'no data' rather than crash or vanish —
+    the coach prompt (Task 4) always includes this digest, even for a
+    brand-new user with nothing synced yet."""
+    uid = _user(conn)
+    text = profile.build_digest(conn, uid)
+    assert "no data" in text.lower()
+    assert "Coverage" in text
+    # No section may crash on an empty DB; the model must be told what's missing.
+    for heading in (
+        "Per month",
+        "Per sport",
+        "Frequency",
+        "Monthly averages",
+        "Race predictions",
+        "Upcoming races",
+        "Goals and plans",
+        "Longest activities",
+    ):
+        assert heading in text, heading
+
+
+def test_digest_summarises_the_window(conn):
+    """Pins the digest's exact rendering — pace/speed conversion, prediction
+    formatting, race countdown — so a refactor can't silently change what
+    numbers the coach reads and repeats to the athlete."""
+    uid = _user(conn)
+    _seed_six_months(conn, uid)
+    text = profile.build_digest(conn, uid)
+    # per sport
+    assert "running" in text and "cycling" in text
+    assert (
+        "Two Oceans Half" in text
+    )  # longest activity by name → model infers a past event
+    # pace for running comes from avg_speed_mps: 3.35 m/s ≈ 4:59/km
+    assert "4:59/km" in text
+    # cycling gets speed, not pace: 7.4 m/s = 26.6 km/h
+    assert "26.6 km/h" in text
+    # monthly averages / trends
+    assert "VO2 max: 42.9" in text and "44.6" in text
+    assert "80.5" in text and "78.2" in text  # weight kg first vs latest
+    # predictions rendered h:mm:ss
+    assert "5K 0:25:00" in text
+    assert "half marathon 1:56:40" in text
+    assert "marathon: no data" in text.lower() or "marathon no data" in text.lower()
+    # upcoming race with countdown and target
+    assert "City Marathon" in text and "in 30 days" in text and "42.2 km" in text
+    # goals
+    assert "steps at_least 70000 per week" in text
+    # frequency: start-time bands
+    assert "morning" in text
+
+
+def test_digest_ignores_activities_outside_the_window(conn):
+    """The digest is a six-month picture; data from outside the window must
+    not colour it, or the coach draws conclusions from stale training."""
+    uid = _user(conn)
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type, name,"
+        " duration_seconds, distance_m) VALUES (?, 'old', ?, 'running',"
+        " 'ANCIENT-RUN', 1800, 5000)",
+        (uid, _day(400)),
+    )
+    assert "ANCIENT-RUN" not in profile.build_digest(conn, uid)
+
+
+def test_digest_is_scoped_to_the_user(conn):
+    """A missing WHERE user_id = ? would leak one household member's training
+    history into another's coach prompt — the project's critical privacy
+    invariant."""
+    a, b = _user(conn, "a"), _user(conn, "b")
+    _seed_six_months(conn, a)
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type, name,"
+        " duration_seconds, distance_m) VALUES (?, 'bx', ?, 'running',"
+        " 'B-SECRET-RUN', 1800, 99999)",
+        (b, _day(1)),
+    )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps, resting_hr)"
+        " VALUES (?, ?, 77777, 39)",
+        (b, _day(1)),
+    )
+    conn.execute(
+        "INSERT INTO race_events (user_id, event_id, name, date) VALUES (?, 9,"
+        " 'B-SECRET-RACE', ?)",
+        (b, _day(-5)),
+    )
+    text = profile.build_digest(conn, a)
+    assert "B-SECRET" not in text
+    assert "77777" not in text and "99999" not in text
+
+
+def test_digest_is_capped(conn):
+    """The digest is an LLM prompt; unbounded size is a cost/context failure,
+    so a heavy sync history must still fit inside DIGEST_MAX_CHARS."""
+    uid = _user(conn)
+    for i in range(400):
+        conn.execute(
+            "INSERT INTO activities (user_id, activity_id, date, activity_type, name,"
+            " duration_seconds, distance_m) VALUES (?, ?, ?, ?, ?, 3600, ?)",
+            (
+                uid,
+                f"a{i}",
+                _day(i % 170),
+                f"sport_{i % 30}",
+                "Long name " * 10,
+                1000 + i,
+            ),
+        )
+    text = profile.build_digest(conn, uid)
+    assert len(text) <= profile.DIGEST_MAX_CHARS
+
+
+def test_digest_survives_malformed_race_predictions(conn):
+    """json.loads accepts the non-standard literal Infinity; int() then raises
+    OverflowError — the same trap that once 500'd /api/metrics/summary."""
+    uid = _user(conn)
+    conn.execute(
+        "INSERT INTO performance_snapshot (user_id, date, kind, raw_json)"
+        " VALUES (?, ?, 'race_predictions', '{\"time5K\": Infinity}')",
+        (uid, _day(1)),
+    )
+    text = profile.build_digest(conn, uid)
+    assert "Race predictions: no data" in text

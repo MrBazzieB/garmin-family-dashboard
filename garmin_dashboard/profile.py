@@ -7,7 +7,11 @@ the user deleting one). This module reads SQLite only and never imports
 garmin_client or garmin_dashboard.sync — enforced by the import-graph test.
 """
 
+import json
 import sqlite3
+from collections import Counter
+from datetime import date as date_type
+from datetime import datetime, timedelta
 
 from garmin_dashboard.db import ConnectionLike
 
@@ -139,3 +143,348 @@ def prompt_block(conn: ConnectionLike, user_id: int) -> str:
     else:
         lines.append("none yet")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# digest — deterministic Python; the model only summarises
+# ---------------------------------------------------------------------------
+
+
+def _fmt(value, unit: str = "", digits: int = 1) -> str:
+    if value is None:
+        return "no data"
+    if isinstance(value, float):
+        value = round(value, digits)
+    return f"{value}{unit}"
+
+
+def _hms(seconds) -> str:
+    hours, rem = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rem, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}"
+
+
+def _pace_or_speed(activity_type: str | None, avg_speed_mps) -> str | None:
+    """min/km for foot sports, km/h for wheel sports, nothing otherwise."""
+    if not avg_speed_mps or avg_speed_mps <= 0:
+        return None
+    kind = (activity_type or "").lower()
+    if any(word in kind for word in ("running", "walking", "hiking")):
+        minutes, secs = divmod(round(1000 / avg_speed_mps), 60)
+        return f"{minutes}:{secs:02d}/km"
+    if any(word in kind for word in ("cycling", "biking", "bike")):
+        return f"{round(avg_speed_mps * 3.6, 1)} km/h"
+    return None
+
+
+def _start_band(start_time_local: str | None) -> str | None:
+    if not start_time_local or len(start_time_local) < 13:
+        return None
+    try:
+        hour = int(start_time_local[11:13])
+    except ValueError:
+        return None
+    if 5 <= hour < 11:
+        return "morning"
+    if 11 <= hour < 14:
+        return "midday"
+    if 14 <= hour < 20:
+        return "evening"
+    return "night"
+
+
+_PREDICTION_KEYS = (
+    ("time5K", "5K"),
+    ("time10K", "10K"),
+    ("timeHalfMarathon", "half marathon"),
+    ("timeMarathon", "marathon"),
+)
+
+
+def _race_predictions(conn: ConnectionLike, user_id: int) -> dict[str, int] | None:
+    """Same keys and the same guard as api/metrics.py — duplicated on purpose so
+    profile.py does not import the API layer."""
+    row = conn.execute(
+        "SELECT raw_json FROM performance_snapshot WHERE user_id = ?"
+        " AND kind = 'race_predictions' ORDER BY date DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    if not row or not row["raw_json"]:
+        return None
+    try:
+        payload = json.loads(row["raw_json"])
+        if not isinstance(payload, dict):
+            return None
+        return {
+            key: int(payload[key])
+            for key, _label in _PREDICTION_KEYS
+            if isinstance(payload.get(key), (int, float))
+        } or None
+    except (ValueError, TypeError, AttributeError, OverflowError):  # fmt: skip
+        return None
+
+
+def _monthly(conn, user_id, sql_table, column, start, end, digits=1, scale=1.0):
+    rows = conn.execute(
+        f"SELECT substr(date, 1, 7) AS month, AVG({column}) AS value"
+        f" FROM {sql_table} WHERE user_id = ? AND date >= ? AND date <= ?"
+        f" AND {column} IS NOT NULL GROUP BY month ORDER BY month",
+        (user_id, start, end),
+    ).fetchall()
+    return {r["month"]: round(r["value"] * scale, digits) for r in rows}
+
+
+def build_digest(
+    conn: ConnectionLike,
+    user_id: int,
+    days: int = DIGEST_DAYS,
+    today: date_type | None = None,
+) -> str:
+    """Compact, deterministic summary of the last `days` days for the profile
+    prompt. Every section degrades to 'no data'. Output ≤ DIGEST_MAX_CHARS."""
+    effective_today = today or datetime.now().astimezone().date()
+    start = (effective_today - timedelta(days=days - 1)).isoformat()
+    end = effective_today.isoformat()
+    lines: list[str] = [
+        f"# Training digest: {start} to {end} ({days} days)",
+        (
+            "Everything below is computed from the athlete's synced Garmin data."
+            " Past events are NOT synced; only activity names and distances hint"
+            " at them."
+        ),
+    ]
+
+    acts = conn.execute(
+        "SELECT date, start_time_local, activity_type, name, duration_seconds,"
+        " distance_m, avg_hr, avg_speed_mps, training_load FROM activities"
+        " WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date",
+        (user_id, start, end),
+    ).fetchall()
+    daily_span = conn.execute(
+        "SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS n FROM daily_summary"
+        " WHERE user_id = ? AND date >= ? AND date <= ?",
+        (user_id, start, end),
+    ).fetchone()
+
+    # 1. coverage
+    lines.append("## Coverage")
+    if daily_span["n"]:
+        lines.append(
+            f"Daily data: {daily_span['n']} days from {daily_span['first']} to"
+            f" {daily_span['last']}. Activities: {len(acts)}."
+        )
+    else:
+        lines.append(f"Daily data: no data. Activities: {len(acts)}.")
+
+    # 2. per month
+    lines.append("## Per month (activities, hours, km, dominant sport)")
+    if acts:
+        by_month: dict[str, list] = {}
+        for act in acts:
+            by_month.setdefault(act["date"][:7], []).append(act)
+        for month in sorted(by_month):
+            group = by_month[month]
+            hours = sum((a["duration_seconds"] or 0) for a in group) / 3600
+            km = sum((a["distance_m"] or 0) for a in group) / 1000
+            top = Counter((a["activity_type"] or "unknown") for a in group).most_common(
+                1
+            )
+            lines.append(
+                f"- {month}: {len(group)} activities, {hours:.1f} h, {km:.1f} km,"
+                f" mostly {top[0][0]}"
+            )
+    else:
+        lines.append("no data")
+
+    # 3. per sport
+    lines.append("## Per sport (top 6 by count)")
+    if acts:
+        by_sport: dict[str, list] = {}
+        for act in acts:
+            by_sport.setdefault(act["activity_type"] or "unknown", []).append(act)
+        ranked = sorted(by_sport.items(), key=lambda kv: -len(kv[1]))[:6]
+        for sport, group in ranked:
+            n = len(group)
+            avg_min = sum((a["duration_seconds"] or 0) for a in group) / n / 60
+            avg_km = sum((a["distance_m"] or 0) for a in group) / n / 1000
+            hrs = [a["avg_hr"] for a in group if a["avg_hr"] is not None]
+            avg_hr = round(sum(hrs) / len(hrs)) if hrs else None
+            longest = max(group, key=lambda a: a["distance_m"] or 0)
+            fastest = max(group, key=lambda a: a["avg_speed_mps"] or 0)
+            pace = _pace_or_speed(sport, fastest["avg_speed_mps"])
+            loads = [
+                a["training_load"] for a in group if a["training_load"] is not None
+            ]
+            parts = [
+                (
+                    f"- {sport}: {n} sessions, avg {avg_min:.0f} min, avg"
+                    f" {avg_km:.1f} km, avg HR {_fmt(avg_hr)}"
+                ),
+                (
+                    f"longest {longest['date']}"
+                    f" {(longest['distance_m'] or 0) / 1000:.1f} km"
+                    f" {(longest['duration_seconds'] or 0) / 60:.0f} min"
+                ),
+            ]
+            if pace:
+                parts.append(f"fastest {pace} ({fastest['date']})")
+            if loads:
+                parts.append(f"total training load {sum(loads):.0f}")
+            lines.append("; ".join(parts))
+    else:
+        lines.append("no data")
+
+    # 4. frequency
+    lines.append("## Frequency")
+    if acts:
+        weeks = max(days / 7, 1)
+        weekday_counts = Counter(
+            date_type.fromisoformat(a["date"]).weekday() for a in acts
+        )
+        names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        weekday_text = ", ".join(
+            f"{names[i]} {weekday_counts.get(i, 0)}" for i in range(7)
+        )
+        bands = Counter(
+            b for b in (_start_band(a["start_time_local"]) for a in acts) if b
+        )
+        band_text = (
+            ", ".join(f"{band} {n}" for band, n in bands.most_common())
+            if bands
+            else "no data"
+        )
+        lines.append(f"Average {len(acts) / weeks:.1f} sessions/week.")
+        lines.append(f"Sessions by weekday: {weekday_text}.")
+        lines.append(f"Start time bands: {band_text}.")
+    else:
+        lines.append("no data")
+
+    # 5. monthly averages and trends
+    lines.append("## Monthly averages")
+    series = {
+        "resting HR (bpm)": _monthly(
+            conn, user_id, "daily_summary", "resting_hr", start, end, 0
+        ),
+        "steps": _monthly(conn, user_id, "daily_summary", "steps", start, end, 0),
+        "sleep (h)": _monthly(
+            conn, user_id, "sleep", "total_seconds", start, end, 1, 1 / 3600
+        ),
+        "readiness": _monthly(
+            conn, user_id, "performance_daily", "readiness_score", start, end, 0
+        ),
+        "HRV last night (ms)": _monthly(
+            conn, user_id, "performance_daily", "hrv_last_night_avg", start, end, 0
+        ),
+        "endurance score": _monthly(
+            conn, user_id, "performance_daily", "endurance_score", start, end, 0
+        ),
+    }
+    any_series = False
+    for label, values in series.items():
+        if values:
+            any_series = True
+            lines.append(
+                f"- {label}: " + ", ".join(f"{m} {v:g}" for m, v in values.items())
+            )
+    if not any_series:
+        lines.append("no data")
+    vo2_rows = conn.execute(
+        "SELECT date, vo2_max FROM performance_daily WHERE user_id = ? AND date >= ?"
+        " AND date <= ? AND vo2_max IS NOT NULL ORDER BY date",
+        (user_id, start, end),
+    ).fetchall()
+    if vo2_rows:
+        first, last = vo2_rows[0], vo2_rows[-1]
+        lines.append(
+            f"- VO2 max: {first['vo2_max']} ({first['date']}) → {last['vo2_max']}"
+            f" ({last['date']})"
+        )
+    else:
+        lines.append("- VO2 max: no data")
+    weight_rows = conn.execute(
+        "SELECT date, weight_g FROM body_comp WHERE user_id = ? AND date >= ?"
+        " AND date <= ? AND weight_g IS NOT NULL ORDER BY date",
+        (user_id, start, end),
+    ).fetchall()
+    if weight_rows:
+        first, last = weight_rows[0], weight_rows[-1]
+        lines.append(
+            f"- weight: {first['weight_g'] / 1000:.1f} kg ({first['date']}) →"
+            f" {last['weight_g'] / 1000:.1f} kg ({last['date']})"
+        )
+    else:
+        lines.append("- weight: no data")
+
+    # 6. race predictions
+    predictions = _race_predictions(conn, user_id)
+    if predictions:
+        lines.append(
+            "## Race predictions (Garmin): "
+            + ", ".join(
+                f"{label} {_hms(predictions[key])}"
+                if key in predictions
+                else f"{label} no data"
+                for key, label in _PREDICTION_KEYS
+            )
+        )
+    else:
+        lines.append("## Race predictions: no data")
+
+    # 7. upcoming races
+    lines.append("## Upcoming races")
+    races = conn.execute(
+        "SELECT name, date, location, target_value, target_unit FROM race_events"
+        " WHERE user_id = ? AND date >= ? ORDER BY date",
+        (user_id, end),
+    ).fetchall()
+    if races:
+        for race in races:
+            delta = (date_type.fromisoformat(race["date"]) - effective_today).days
+            parts = [f"- {race['name']} on {race['date']} (in {delta} days)"]
+            if race["location"]:
+                parts.append(race["location"])
+            if race["target_value"] is not None:
+                unit = race["target_unit"] or ""
+                unit = "km" if unit == "kilometer" else unit
+                parts.append(f"target {_fmt(race['target_value'])} {unit}".rstrip())
+            lines.append(", ".join(parts))
+    else:
+        lines.append("none scheduled")
+
+    # 8. goals and plans
+    lines.append("## Goals and plans")
+    goals = conn.execute(
+        "SELECT metric, comparison, target, period FROM goals WHERE user_id = ?"
+        " AND archived_at IS NULL AND state = 'active' ORDER BY id",
+        (user_id,),
+    ).fetchall()
+    plans = conn.execute(
+        "SELECT name, state, start_date, end_date FROM plans WHERE user_id = ?"
+        " AND state IN ('active', 'proposed') ORDER BY id",
+        (user_id,),
+    ).fetchall()
+    for g in goals:
+        lines.append(
+            f"- goal: {g['metric']} {g['comparison']} {g['target']:g} per {g['period']}"
+        )
+    for p in plans:
+        lines.append(
+            f"- plan '{p['name']}' ({p['state']}, {p['start_date']} to {p['end_date']})"
+        )
+    if not goals and not plans:
+        lines.append("none")
+
+    # 9. longest activities (names let the model infer past events)
+    lines.append("## Longest activities in the window")
+    longest_list = sorted(acts, key=lambda a: -(a["distance_m"] or 0))[:10]
+    longest_lines = [
+        f'- {a["date"]} {a["activity_type"] or "?"} "{a["name"] or ""}"'
+        f" {(a['distance_m'] or 0) / 1000:.1f} km, {(a['duration_seconds'] or 0) / 60:.0f} min"
+        for a in longest_list
+    ] or ["no data"]
+
+    text = "\n".join(lines + longest_lines)
+    while len(text) > DIGEST_MAX_CHARS and len(longest_lines) > 1:
+        longest_lines.pop()
+        text = "\n".join(lines + longest_lines)
+    return text[:DIGEST_MAX_CHARS]
