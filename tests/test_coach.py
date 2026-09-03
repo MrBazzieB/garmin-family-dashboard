@@ -435,7 +435,8 @@ def test_coach_modules_cannot_reach_garmin():
     import garmin_dashboard.api.plans
     import garmin_dashboard.coach
     import garmin_dashboard.llm.anthropic
-    import garmin_dashboard.llm.openai_compat  # noqa: F401
+    import garmin_dashboard.llm.openai_compat
+    import garmin_dashboard.profile  # noqa: F401
 
     banned = {"garmin_dashboard.garmin_client", "garmin_dashboard.sync"}
     roots = {
@@ -444,6 +445,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
         "garmin_dashboard.api.plans",
+        "garmin_dashboard.profile",
     }
 
     def imports_of(module_name):
@@ -502,6 +504,7 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.api.plans",
         "garmin_dashboard.llm.anthropic",
         "garmin_dashboard.llm.openai_compat",
+        "garmin_dashboard.profile",
     }
     for mod in concrete_roots:
         assert mod in seen, f"traversal never visited {mod}"
@@ -1034,3 +1037,181 @@ def test_snapshot_races_today_and_tomorrow_grammar(conn, settings, monkeypatch):
     assert "(tomorrow)" in text
     assert "(in 0 days)" not in text
     assert "(in 1 days)" not in text
+
+
+# ---------------------------------------------------------------------------
+# M16: athlete profile + memories
+# ---------------------------------------------------------------------------
+
+from garmin_dashboard import profile as profile_mod
+
+
+def test_chat_system_prompt_carries_profile_notes_and_memories(conn, monkeypatch):
+    """The profile, notes, and memories must reach the model — that's the
+    whole point of M16: the coach should know who this person is, not just
+    what today's numbers say."""
+    uid = _user(conn)
+    profile_mod.save_profile(conn, uid, ai_text="## Training pattern\nRuns 3x/week.")
+    profile_mod.save_profile(conn, uid, user_notes="Marathon in April.")
+    profile_mod.add_memory(conn, uid, "Left knee sore since Sunday.")
+    seen = {}
+
+    def fake_chat(config, system, messages, tools=None, **kw):
+        seen["system"] = system
+        return llm.LLMReply(text="ok")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    coach.run_chat(conn, uid, _config(), [], "hi")
+    system = seen["system"]
+    assert "## Athlete profile" in system
+    assert "Runs 3x/week." in system
+    assert "Marathon in April." in system
+    assert "Left knee sore since Sunday." in system
+    # the profile block sits above the data snapshot
+    assert system.index("## Athlete profile") < system.index("## User data snapshot")
+    # the remember rule is stated
+    assert "remember" in system
+
+
+def test_chat_system_prompt_without_profile_says_so(conn, monkeypatch):
+    """A user with no profile yet must not see a blank or missing section —
+    the model needs an explicit "no profile" signal so it doesn't invent one."""
+    uid = _user(conn)
+    seen = {}
+
+    def fake_chat(config, system, messages, tools=None, **kw):
+        seen["system"] = system
+        return llm.LLMReply(text="ok")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    coach.run_chat(conn, uid, _config(), [], "hi")
+    assert "No profile yet" in seen["system"]
+
+
+def test_remember_tool_writes_one_scoped_row_and_counts(conn):
+    """user_id must always come from the session-derived ToolContext, never
+    from model arguments — the project's critical privacy invariant."""
+    a, b = _user(conn, "a"), _user(conn, "b")
+    ctx = _ctx(conn, a)
+    result = coach.dispatch_tool(
+        ctx, _call("remember", {"content": "Prefers morning runs."})
+    )
+    assert result == "Remembered."
+    assert ctx.remembered == 1
+    rows = conn.execute("SELECT user_id, content FROM coach_memories").fetchall()
+    assert [(r["user_id"], r["content"]) for r in rows] == [
+        (a, "Prefers morning runs.")
+    ]
+    assert profile_mod.list_memories(conn, b) == []
+
+
+def test_remember_tool_bad_args_return_error_strings(conn):
+    """Bad tool arguments must return a string the model can read and retry
+    against, never raise — and must never touch the counter or the table."""
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    assert coach.dispatch_tool(ctx, _call("remember", {})).startswith("Error:")
+    assert coach.dispatch_tool(ctx, _call("remember", {"content": "   "})).startswith(
+        "Error:"
+    )
+    assert coach.dispatch_tool(ctx, _call("remember", None)).startswith("Error:")
+    assert ctx.remembered == 0
+    assert conn.execute("SELECT COUNT(*) AS n FROM coach_memories").fetchone()["n"] == 0
+
+
+def test_remember_duplicate_does_not_count(conn):
+    """A duplicate memory is reported as already-known and must not double
+    count — the UI's "Saved N memories" figure must reflect rows actually
+    written, not tool calls made."""
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    coach.dispatch_tool(ctx, _call("remember", {"content": "Fact."}))
+    assert (
+        coach.dispatch_tool(ctx, _call("remember", {"content": "fact."}))
+        == "Already remembered."
+    )
+    assert ctx.remembered == 1
+
+
+def test_run_chat_reports_remembered_count(conn, monkeypatch):
+    """The UI shows "Saved N memories" and invalidates the profile query from
+    this number, so run_chat must surface the counter end to end through a
+    real tool-call round trip, not just from dispatch_tool directly."""
+    uid = _user(conn)
+    calls = {"n": 0}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return llm.LLMReply(
+                text="",
+                tool_calls=[
+                    llm.ToolCall(
+                        "t1", "remember", {"content": "Knee sore since Sunday."}
+                    )
+                ],
+                stop="tool_use",
+            )
+        assert messages[-1] == {
+            "role": "tool",
+            "tool_call_id": "t1",
+            "content": "Remembered.",
+        }
+        return llm.LLMReply(text="Noted — I'll go easy on the knee.", stop="end")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    result = coach.run_chat(
+        conn, uid, _config(), [], "my knee has been sore since Sunday"
+    )
+    assert result.remembered == 1
+    assert result.proposed_goal_id is None
+    assert [m["content"] for m in profile_mod.list_memories(conn, uid)] == [
+        "Knee sore since Sunday."
+    ]
+
+
+def test_remember_tool_is_advertised(conn):
+    """The tool spec must expose exactly one field, content — never a user
+    field, so the model has no way to target another account's memories."""
+    names = {t.name for t in coach.TOOLS}
+    assert "remember" in names
+    spec = next(t for t in coach.TOOLS if t.name == "remember")
+    assert spec.parameters["required"] == ["content"]
+    assert set(spec.parameters["properties"]) == {"content"}  # no user field, ever
+
+
+def test_suggest_workouts_prompt_carries_profile(conn, monkeypatch):
+    """Weekly workout suggestions must also respect the athlete profile and
+    memories, not just the plan's numeric targets — a user who "hates
+    treadmills" should never get one suggested."""
+    from datetime import datetime, timedelta
+
+    uid = _user(conn)
+    profile_mod.save_profile(conn, uid, user_notes="Only trains Tue/Thu/Sat.")
+    profile_mod.add_memory(conn, uid, "Hates treadmills.")
+    today = datetime.now().astimezone().date()
+    start = (today - timedelta(days=today.weekday())).isoformat()
+    end = (today - timedelta(days=today.weekday()) + timedelta(days=6)).isoformat()
+    goal_id = conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period, source,"
+        " state) VALUES (?, 'steps', 70000, 'at_least', 'week', 'coach', 'active')"
+        " RETURNING id",
+        (uid,),
+    ).fetchone()["id"]
+    plan = conn.execute(
+        "INSERT INTO plans (user_id, goal_id, name, rationale, start_date,"
+        " end_date, state) VALUES (?, ?, 'P', 'why', ?, ?, 'active') RETURNING *",
+        (uid, goal_id, start, end),
+    ).fetchone()
+    captured = {}
+
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+        captured["system"] = system
+        captured["user"] = messages[0]["content"]
+        return llm.LLMReply(text="- Tue: easy run")
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    coach.run_suggest_workouts(conn, uid, _config(), plan, week=1)
+    assert "Only trains Tue/Thu/Sat." in captured["user"]
+    assert "Hates treadmills." in captured["user"]
+    assert "athlete profile" in captured["system"].lower()

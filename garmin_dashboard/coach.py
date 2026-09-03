@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from garmin_dashboard import chart_spec, intraday, llm
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard import plans as plans_mod
+from garmin_dashboard import profile as profile_mod
 from garmin_dashboard.config import Settings
 from garmin_dashboard.db import ConnectionLike
 
@@ -297,6 +298,7 @@ class ToolContext:
     user_id: int
     proposed_goal_id: int | None = None
     proposed_plan_id: int | None = None
+    remembered: int = 0
 
 
 _RANGE_ENUM = ["7d", "30d", "90d", "1y"]
@@ -431,6 +433,23 @@ TOOLS: list[llm.ToolSpec] = [
             "type": "object",
             "properties": {"plan_id": {"type": "integer"}, **_PLAN_PROPERTIES},
             "required": ["plan_id", "goal", "name", "start_date", "weeks"],
+        },
+    ),
+    llm.ToolSpec(
+        "remember",
+        "Save ONE durable fact the user just told you about themselves that the"
+        " data cannot know — an injury, a constraint, a preference, a life event,"
+        " a goal. One short factual sentence. Do not save things already in the"
+        " athlete profile, notes, memories, or the data snapshot.",
+        {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string",
+                    "description": "One short factual sentence, at most 240 characters.",
+                }
+            },
+            "required": ["content"],
         },
     ),
 ]
@@ -594,6 +613,15 @@ def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
     return "Plan revised. It is still pending user acceptance on the dashboard."
 
 
+def _tool_remember(ctx: ToolContext, args: dict) -> str:
+    result = profile_mod.add_memory(
+        ctx.conn, ctx.user_id, str(args.get("content") or "")
+    )
+    if result == "Remembered.":
+        ctx.remembered += 1
+    return result
+
+
 MAX_TOOL_ITERATIONS = 6
 
 _CHAT_SYSTEM = """You are the AI Coach for a personal Garmin fitness dashboard.
@@ -602,6 +630,12 @@ and concisely. You are not a doctor; keep advice to general training guidance
 and suggest a professional for medical concerns.
 
 Rules:
+- The athlete profile, the user's notes, and memories below describe who this
+  user is. Tailor advice to them.
+- When the user tells you something durable about themselves that the data
+  cannot know — an injury, a constraint, a preference, a life event, a goal —
+  call remember ONCE with one short factual sentence. Do not remember things
+  already in the profile, notes, memories, or the data snapshot.
 - Use the data snapshot below first. Use tools for anything beyond it.
 - If data is missing or not synced, say so plainly. Never invent numbers.
 - When the user wants a target to work toward, you may call propose_goal ONCE
@@ -612,6 +646,8 @@ Rules:
   If they ask for changes to a pending plan, call revise_plan with its id.
   Never re-propose a plan listed as pending; active plans change only via a
   new proposal.
+
+{profile}
 
 {snapshot}"""
 
@@ -626,6 +662,7 @@ class ChatResult:
     reply: str
     proposed_goal_id: int | None
     proposed_plan_id: int | None = None
+    remembered: int = 0
 
 
 def run_chat(
@@ -636,7 +673,10 @@ def run_chat(
     message: str,
     page_context: str | None = None,
 ) -> ChatResult:
-    system = _CHAT_SYSTEM.format(snapshot=build_snapshot(conn, user_id))
+    system = _CHAT_SYSTEM.format(
+        profile=profile_mod.prompt_block(conn, user_id),
+        snapshot=build_snapshot(conn, user_id),
+    )
     if page_context:
         system += f"\n\nThe user is currently looking at: {page_context}"
     ctx = ToolContext(conn=conn, user_id=user_id)
@@ -654,8 +694,11 @@ def run_chat(
             "The model declined to answer this request.",
             ctx.proposed_goal_id,
             ctx.proposed_plan_id,
+            ctx.remembered,
         )
-    return ChatResult(reply.text, ctx.proposed_goal_id, ctx.proposed_plan_id)
+    return ChatResult(
+        reply.text, ctx.proposed_goal_id, ctx.proposed_plan_id, ctx.remembered
+    )
 
 
 def _tool_loop(
@@ -710,9 +753,11 @@ def run_explain(
 _SUGGEST_SYSTEM = """You suggest training sessions for one week of a user's
 training plan on a personal Garmin fitness dashboard. Based on the week's
 targets, progress so far, and recent activities, suggest 2-4 concrete
-sessions in Markdown (a short list, each with a one-line why). Only use the
-data provided — never invent numbers. You are not a doctor; keep advice to
-general training guidance and suggest a professional for medical concerns."""
+sessions in Markdown (a short list, each with a one-line why). Respect the
+athlete profile, notes, and memories.
+Only use the data provided — never invent numbers. You are not a doctor;
+keep advice to general training guidance and suggest a professional for
+medical concerns."""
 
 
 def run_suggest_workouts(
@@ -729,6 +774,7 @@ def run_suggest_workouts(
     lines = [
         f"Training plan: {plan_row['name']} — week {week} ({window[0]} to {window[1]})."
     ]
+    lines.append(profile_mod.prompt_block(conn, user_id))
     if plan_row["rationale"]:
         lines.append(f"Plan rationale: {plan_row['rationale']}")
     targets = conn.execute(
@@ -778,6 +824,7 @@ _TOOL_FUNCS = {
     "propose_goal": _tool_propose_goal,
     "propose_plan": _tool_propose_plan,
     "revise_plan": _tool_revise_plan,
+    "remember": _tool_remember,
 }
 
 
