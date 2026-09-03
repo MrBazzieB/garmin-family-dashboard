@@ -412,6 +412,39 @@ def test_post_json_per_call_timeout_overrides_client_default(monkeypatch):
     assert seen["timeout"]["read"] == 300
 
 
+def test_post_json_does_not_retry_after_timeout(monkeypatch):
+    """A read timeout means the server is still generating the first request,
+    not that it failed transiently — retrying queues the second attempt
+    behind the first and times out again too (the live 502-after-4:00 bug)."""
+    n = {"count": 0}
+
+    def handler(request):
+        n["count"] += 1
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    _mock(monkeypatch, handler)
+    with pytest.raises(llm.LLMError):
+        llm.post_json("http://x/v1/chat/completions", {}, {})
+    assert n["count"] == 1
+
+
+def test_post_json_retries_connect_error_once(monkeypatch):
+    """Connect errors and 5xx are transient in a way read timeouts are not —
+    they must keep the existing one-retry behaviour."""
+    n = {"count": 0}
+
+    def handler(request):
+        n["count"] += 1
+        if n["count"] == 1:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    _mock(monkeypatch, handler)
+    result = llm.post_json("http://x/v1/chat/completions", {}, {})
+    assert result == {"ok": True}
+    assert n["count"] == 2
+
+
 def test_chat_forwards_timeout_to_both_adapters(monkeypatch):
     """The dispatcher must pass timeout through, or the override is silently
     lost for one provider."""

@@ -69,6 +69,11 @@ def post_json(
                     timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else timeout,
                 )
         except httpx.HTTPError as exc:
+            if isinstance(exc, httpx.TimeoutException):
+                # A read timeout means the server is still generating, not that
+                # the request failed transiently — retrying queues behind the
+                # still-running first attempt and times out again too.
+                raise LLMError(f"connection failed: {exc}", retryable=True) from exc
             last_error = exc
             continue
         if response.status_code >= 500:
