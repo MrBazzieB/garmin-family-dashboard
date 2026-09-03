@@ -449,18 +449,21 @@ def test_generate_sends_digest_and_stores_only_ai_columns(conn, monkeypatch):
     """Storing only the three AI columns is what makes Regenerate safe for
     the user's notes and memories; the digest as the sole user message with
     no tools and a 2048-token budget keeps generation one deterministic,
-    provider-agnostic call."""
+    provider-agnostic call. Also: a slow local model writing 500 words
+    exceeds the 120 s chat default (observed live: 502 after two 120 s
+    attempts), so generation must pass its own longer per-call timeout."""
     uid = _user(conn)
     _seed_six_months(conn, uid)
     profile.save_profile(conn, uid, user_notes="keep me")
     profile.add_memory(conn, uid, "keep me too")
     seen = {}
 
-    def fake_chat(config, system, messages, tools=None, max_tokens=4096):
+    def fake_chat(config, system, messages, tools=None, max_tokens=4096, timeout=None):
         seen["system"] = system
         seen["user"] = messages[0]["content"]
         seen["tools"] = tools
         seen["max_tokens"] = max_tokens
+        seen["timeout"] = timeout
         return llm.LLMReply(text="## Training pattern\nRuns three times a week.")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
@@ -471,6 +474,7 @@ def test_generate_sends_digest_and_stores_only_ai_columns(conn, monkeypatch):
     assert "Two Oceans Half" in seen["user"]
     assert seen["tools"] is None
     assert seen["max_tokens"] == 2048
+    assert seen["timeout"] == profile.GENERATE_TIMEOUT_SECONDS
     # prompt rules that must never be softened
     for phrase in ("never invent numbers", "open questions", "third person"):
         assert phrase in seen["system"].lower(), phrase
@@ -535,6 +539,36 @@ def test_generate_clips_to_cap(conn, monkeypatch):
     result = profile.generate(conn, uid, _config())
     assert len(result.text) == profile.AI_TEXT_MAX
     assert len(profile.get_profile(conn, uid)["ai_text"]) == profile.AI_TEXT_MAX
+
+
+def test_digest_lists_longest_activities_per_sport(conn):
+    """The section exists so the model can spot past events by name (a half
+    marathon among the runs). Sorting by distance across all sports hides
+    every run behind the rides for anyone who also cycles."""
+    uid = _user(conn)
+    for i in range(6):
+        conn.execute(
+            "INSERT INTO activities (user_id, activity_id, date, activity_type, name,"
+            " duration_seconds, distance_m) VALUES (?, ?, ?, 'cycling', 'Ride', 7200, ?)",
+            (uid, f"c{i}", _day(3 + i * 7), 60000 + i * 1000),
+        )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type, name,"
+        " duration_seconds, distance_m) VALUES (?, 'r1', ?, 'running',"
+        " 'Two Oceans Half Marathon', 6300, 21100)",
+        (uid, _day(5)),
+    )
+    conn.execute(
+        "INSERT INTO activities (user_id, activity_id, date, activity_type, name,"
+        " duration_seconds, distance_m) VALUES (?, 's1', ?, 'strength_training',"
+        " 'Gym', 2700, 0)",
+        (uid, _day(6)),
+    )
+    text = profile.build_digest(conn, uid)
+    section = text.split("## Longest activities")[1]
+    assert "Two Oceans Half Marathon" in section
+    assert section.count("Ride") <= 4  # per-sport cap, not ten rides
+    assert "Gym" not in section  # zero-distance sports are skipped
 
 
 def test_generate_lets_llm_errors_propagate(conn, monkeypatch):

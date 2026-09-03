@@ -373,3 +373,80 @@ def test_anthropic_max_tokens_stop(monkeypatch):
     )
     reply = llm.chat(_anthropic_config(), "s", [{"role": "user", "content": "x"}])
     assert reply.stop == "length"
+
+
+def test_post_json_uses_client_default_timeout_when_none_given(monkeypatch):
+    """Chat/explain/suggest keep the 120 s client default; only callers that
+    ask for more get more."""
+    seen = {}
+
+    def handler(request):
+        seen["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(
+        llm,
+        "_client",
+        lambda: httpx.Client(timeout=120, transport=httpx.MockTransport(handler)),
+    )
+    llm.post_json("http://x/v1/chat/completions", {}, {})
+    assert seen["timeout"]["read"] == 120
+
+
+def test_post_json_per_call_timeout_overrides_client_default(monkeypatch):
+    """Profile generation is a one-off long-form call: a slow local model
+    writing 500 words needs more than the 120 s chat default, and the
+    override must reach the wire, not just the Python signature."""
+    seen = {}
+
+    def handler(request):
+        seen["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(
+        llm,
+        "_client",
+        lambda: httpx.Client(timeout=120, transport=httpx.MockTransport(handler)),
+    )
+    llm.post_json("http://x/v1/chat/completions", {}, {}, timeout=300)
+    assert seen["timeout"]["read"] == 300
+
+
+def test_chat_forwards_timeout_to_both_adapters(monkeypatch):
+    """The dispatcher must pass timeout through, or the override is silently
+    lost for one provider."""
+    seen = {}
+
+    def handler(request):
+        seen[str(request.url)] = request.extensions["timeout"]["read"]
+        if "anthropic" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "content": [{"type": "text", "text": "hi"}],
+                    "stop_reason": "end_turn",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}]},
+        )
+
+    monkeypatch.setattr(
+        llm,
+        "_client",
+        lambda: httpx.Client(timeout=120, transport=httpx.MockTransport(handler)),
+    )
+    llm.chat(
+        llm.LLMConfig("anthropic", "https://api.anthropic.com", "m", "k"),
+        "s",
+        [{"role": "user", "content": "u"}],
+        timeout=300,
+    )
+    llm.chat(
+        llm.LLMConfig("local", "http://local/v1", "m"),
+        "s",
+        [{"role": "user", "content": "u"}],
+        timeout=300,
+    )
+    assert set(seen.values()) == {300}

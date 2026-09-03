@@ -53,12 +53,21 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=120)
 
 
-def post_json(url: str, headers: dict, payload: dict) -> dict:
+def post_json(
+    url: str, headers: dict, payload: dict, timeout: float | None = None
+) -> dict:
+    """timeout=None keeps the client default (120 s). Long-form one-off calls
+    (profile generation) pass a larger value; the retry keeps its semantics."""
     last_error: Exception | None = None
     for attempt in range(2):
         try:
             with _client() as client:
-                response = client.post(url, headers=headers, json=payload)
+                response = client.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else timeout,
+                )
         except httpx.HTTPError as exc:
             last_error = exc
             continue
@@ -81,11 +90,12 @@ def chat(
     messages: list[dict],
     tools: list[ToolSpec] | None = None,
     max_tokens: int = 4096,
+    timeout: float | None = None,
 ) -> LLMReply:
     from garmin_dashboard.llm import anthropic, openai_compat
 
     if config.provider == "anthropic":
-        return anthropic.chat(config, system, messages, tools, max_tokens)
+        return anthropic.chat(config, system, messages, tools, max_tokens, timeout)
     if config.provider in ("openai_compatible", "local"):
-        return openai_compat.chat(config, system, messages, tools, max_tokens)
+        return openai_compat.chat(config, system, messages, tools, max_tokens, timeout)
     raise LLMError(f"Unknown provider {config.provider!r}")

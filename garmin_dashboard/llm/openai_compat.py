@@ -70,6 +70,7 @@ def chat(
     messages: list[dict],
     tools: list[llm.ToolSpec] | None,
     max_tokens: int,
+    timeout: float | None = None,
 ) -> llm.LLMReply:
     payload: dict = {
         "model": config.model,
@@ -92,7 +93,7 @@ def chat(
     if config.api_key:
         headers["Authorization"] = f"Bearer {config.api_key}"
     url = config.api_url.rstrip("/") + "/chat/completions"
-    data = llm.post_json(url, headers, payload)
+    data = llm.post_json(url, headers, payload, timeout=timeout)
     message = data["choices"][0]["message"]
     finish = data["choices"][0].get("finish_reason", "stop")
     tool_calls = _parse_tool_calls(message.get("tool_calls") or [])

@@ -49,6 +49,7 @@ def chat(
     messages: list[dict],
     tools: list[llm.ToolSpec] | None,
     max_tokens: int,
+    timeout: float | None = None,
 ) -> llm.LLMReply:
     payload: dict = {
         "model": config.model,
@@ -66,7 +67,7 @@ def chat(
         "anthropic-version": "2023-06-01",
     }
     url = config.api_url.rstrip("/") + "/v1/messages"
-    data = llm.post_json(url, headers, payload)
+    data = llm.post_json(url, headers, payload, timeout=timeout)
     text_parts: list[str] = []
     tool_calls: list[llm.ToolCall] = []
     for block in data.get("content", []):

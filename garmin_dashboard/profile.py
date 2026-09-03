@@ -23,6 +23,7 @@ MEMORY_MAX_LEN = 240
 MEMORY_MAX_COUNT = 60
 DIGEST_DAYS = 180
 DIGEST_MAX_CHARS = 6000
+GENERATE_TIMEOUT_SECONDS = 300  # slow local models: ~6 tok/s × ~800 tokens ≈ 130 s
 
 
 # ---------------------------------------------------------------------------
@@ -476,14 +477,23 @@ def build_digest(
     if not goals and not plans:
         lines.append("none")
 
-    # 9. longest activities (names let the model infer past events)
-    lines.append("## Longest activities in the window")
-    longest_list = sorted(acts, key=lambda a: -(a["distance_m"] or 0))[:10]
-    longest_lines = [
-        f'- {a["date"]} {a["activity_type"] or "?"} "{a["name"] or ""}"'
-        f" {(a['distance_m'] or 0) / 1000:.1f} km, {(a['duration_seconds'] or 0) / 60:.0f} min"
-        for a in longest_list
-    ] or ["no data"]
+    # 9. longest activities per sport (names let the model infer past events;
+    # per sport, or a runner who also rides would only ever see rides here)
+    lines.append("## Longest activities per sport")
+    by_sport_all: dict[str, list] = {}
+    for act in acts:
+        if (act["distance_m"] or 0) > 0:
+            by_sport_all.setdefault(act["activity_type"] or "unknown", []).append(act)
+    longest_lines: list[str] = []
+    for sport, group in sorted(by_sport_all.items(), key=lambda kv: -len(kv[1]))[:3]:
+        for a in sorted(group, key=lambda a: -(a["distance_m"] or 0))[:4]:
+            longest_lines.append(
+                f'- {a["date"]} {sport} "{a["name"] or ""}"'
+                f" {(a['distance_m'] or 0) / 1000:.1f} km,"
+                f" {(a['duration_seconds'] or 0) / 60:.0f} min"
+            )
+    if not longest_lines:
+        longest_lines = ["no data"]
 
     text = "\n".join(lines + longest_lines)
     while len(text) > DIGEST_MAX_CHARS and len(longest_lines) > 1:
@@ -548,6 +558,7 @@ def generate(
         _PROFILE_SYSTEM,
         [{"role": "user", "content": digest}],
         max_tokens=2048,
+        timeout=GENERATE_TIMEOUT_SECONDS,
     )
     if reply.stop == "refusal":
         return GenerateResult(
