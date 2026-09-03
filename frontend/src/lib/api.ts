@@ -324,16 +324,37 @@ export const testCoachConnection = (body: {
 export type ChatMessage = { role: string; content: string; created_at: string }
 export const fetchCoachChat = () => apiGet<{ messages: ChatMessage[] }>("/api/coach/chat")
 export const sendCoachChat = (message: string, pageContext?: string) =>
-  apiPost<{ reply: string; proposed_goal_id: number | null; proposed_plan_id: number | null }>(
-    "/api/coach/chat",
-    {
-      message,
-      ...(pageContext ? { page_context: pageContext } : {}),
-    },
-  )
+  apiPost<{
+    reply: string
+    proposed_goal_id: number | null
+    proposed_plan_id: number | null
+    remembered: number
+  }>("/api/coach/chat", {
+    message,
+    ...(pageContext ? { page_context: pageContext } : {}),
+  })
 export const clearCoachChat = () => apiDelete<{ ok: boolean }>("/api/coach/chat")
 export const explainChart = (spec: ChartSpec) =>
   apiPost<{ explanation: string }>("/api/coach/explain", spec)
+
+export type Memory = { id: number; content: string; created_at: string }
+export type Profile = {
+  ai_text: string | null
+  ai_generated_at: string | null
+  ai_model: string | null
+  user_notes: string | null
+  memories: Memory[]
+  has_data: boolean
+}
+export const fetchProfile = () => apiGet<Profile>("/api/coach/profile")
+export const generateProfile = () =>
+  apiPost<{ ok: boolean; profile: Profile | null; message: string | null }>(
+    "/api/coach/profile/generate",
+  )
+export const saveProfile = (body: { ai_text?: string; user_notes?: string }) =>
+  apiPut<Profile>("/api/coach/profile", body)
+export const deleteMemory = (id: number) =>
+  apiDelete<{ ok: boolean }>(`/api/coach/profile/memories/${id}`)
 
 export type DashboardChart = { title: string; spec: ChartSpec }
 

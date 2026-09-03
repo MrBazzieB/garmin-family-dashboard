@@ -17,7 +17,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         { role: "assistant", content: "hello", created_at: "2026-07-31T10:00:01Z" },
       ],
     })),
-    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null })),
+    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null, remembered: 0 })),
   }
 })
 
@@ -86,6 +86,7 @@ describe("CoachPopup", () => {
       reply: "plan ready",
       proposed_goal_id: null,
       proposed_plan_id: 5,
+      remembered: 0,
     })
     const { qc } = renderPopup()
     const invalidate = vi.spyOn(qc, "invalidateQueries")

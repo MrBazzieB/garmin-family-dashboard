@@ -29,7 +29,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
       ],
     })),
-    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })),
+    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })),
     clearCoachChat: vi.fn(async () => ({ ok: true })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
@@ -62,7 +62,7 @@ beforeEach(() => {
       { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
     ],
   })
-  vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+  vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
   vi.mocked(clearCoachChat).mockResolvedValue({ ok: true })
 })
 
@@ -81,7 +81,7 @@ describe("Coach", () => {
   })
 
   it("sends a message and renders the reply", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
     // After the send succeeds the query is invalidated; simulate the refetch returning
     // the full updated history so the reply comes from the server, not extra state.
     vi.mocked(fetchCoachChat)
@@ -108,7 +108,7 @@ describe("Coach", () => {
   })
 
   it("does not duplicate bubbles after history refetch", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
     // The refetched history contains the same messages that were briefly in extra;
     // each message must appear exactly once — no duplicates.
     vi.mocked(fetchCoachChat)
@@ -139,7 +139,7 @@ describe("Coach", () => {
   })
 
   it("shows proposal notice when a goal was proposed", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 7, proposed_plan_id: null })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 7, proposed_plan_id: null, remembered: 0 })
     renderPage()
     await screen.findByText("q")
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "suggest something")
@@ -150,7 +150,7 @@ describe("Coach", () => {
   })
 
   it("shows plan proposal notice when a plan was proposed", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 99, proposed_plan_id: 3 })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 99, proposed_plan_id: 3, remembered: 0 })
     renderPage()
     await screen.findByText("q")
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "build me a plan")
