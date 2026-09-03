@@ -614,9 +614,7 @@ def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
 
 
 def _tool_remember(ctx: ToolContext, args: dict) -> str:
-    result = profile_mod.add_memory(
-        ctx.conn, ctx.user_id, str(args.get("content") or "")
-    )
+    result = profile_mod.add_memory(ctx.conn, ctx.user_id, args.get("content"))
     if result == "Remembered.":
         ctx.remembered += 1
     return result

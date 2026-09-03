@@ -1122,6 +1122,18 @@ def test_remember_tool_bad_args_return_error_strings(conn):
     assert conn.execute("SELECT COUNT(*) AS n FROM coach_memories").fetchone()["n"] == 0
 
 
+def test_remember_tool_rejects_non_string_content(conn):
+    """The tool schema declares a string; the type check is only real if the
+    tool passes model-supplied content through unchanged instead of coercing
+    it with str() first."""
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    result = coach.dispatch_tool(ctx, _call("remember", {"content": ["a", "b"]}))
+    assert result.startswith("Error:")
+    assert ctx.remembered == 0
+    assert conn.execute("SELECT COUNT(*) AS n FROM coach_memories").fetchone()["n"] == 0
+
+
 def test_remember_duplicate_does_not_count(conn):
     """A duplicate memory is reported as already-known and must not double
     count — the UI's "Saved N memories" figure must reflect rows actually

@@ -91,7 +91,11 @@ def add_memory(conn: ConnectionLike, user_id: int, content: str) -> str:
     """Tool-result string, never an exception: the model reads it and reacts.
     A full list is reported (so the model can tell the user) rather than
     silently dropping old memories."""
-    text = (content or "").strip()
+    if not isinstance(content, str):
+        return "Error: content must be a string."
+    # collapse newlines/tabs/runs of spaces to one space each — a raw newline
+    # in a memory can forge a "## Athlete profile" heading in the prompt.
+    text = " ".join(content.split())
     if not text:
         return "Error: memory content is empty."
     if len(text) > MEMORY_MAX_LEN:
