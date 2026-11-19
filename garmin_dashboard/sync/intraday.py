@@ -14,11 +14,10 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
-from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
-from garmin_dashboard.sync.source import GarminSource
+from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
 
@@ -38,17 +37,34 @@ def _epoch_ms(iso_gmt: str) -> int:
     return int(datetime.fromisoformat(iso_gmt).replace(tzinfo=UTC).timestamp() * 1000)
 
 
-def _normalise(
-    start_gmt: str, rows: list | None, value_index: int = 1
-) -> list[tuple[int, float | None]]:
+Points = list[tuple[int, float | None]]
+
+
+def parse_series(payload: Payload, key: str, value_index: int = 1) -> Points | None:
+    """One intraday series out of a day's payload, or None when the payload
+    is not a day of data (a failed call, or no startTimestampGMT anchor).
+
+    A day with the anchor but no values is [] — "fetched, nothing there" must
+    stay distinguishable from "never fetched".
+    """
+    if not isinstance(payload, dict) or not payload.get("startTimestampGMT"):
+        return None
+    return _normalise(payload["startTimestampGMT"], payload.get(key), value_index)
+
+
+def _normalise(start_gmt: str, rows: Payload, value_index: int = 1) -> Points:
     """[epoch_ms, ..., value, ...] pairs -> (offset_seconds, value) tuples.
 
     Values below zero are Garmin's off-wrist markers, stored as NULL. A None
     rows argument (Garmin's "no data" for the day) yields an empty list.
     """
     start_ms = _epoch_ms(start_gmt)
-    points: list[tuple[int, float | None]] = []
-    for row in rows or []:
+    points: Points = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, list) or len(row) <= value_index:
+            continue
+        if not isinstance(row[0], (int, float)):
+            continue
         offset = (int(row[0]) - start_ms) // 1000
         if offset < 0:
             continue
@@ -64,8 +80,8 @@ def _store(
     user_id: int,
     day: str,
     series: str,
-    points: list[tuple[int, float | None]],
-    payload: Any,
+    points: Points,
+    payload: Payload,
 ) -> None:
     conn.execute(
         "DELETE FROM intraday_point WHERE user_id = ? AND date = ? AND series = ?",
@@ -98,45 +114,30 @@ def sync_day(
     wrote = False
 
     hr = guarded(client.get_heart_rates, day)
-    if hr and hr.get("startTimestampGMT"):
-        points = _normalise(hr["startTimestampGMT"], hr.get("heartRateValues"))
+    points = parse_series(hr, "heartRateValues")
+    if points is not None:
         _store(conn, user_id, day, "heart_rate", points, hr)
         wrote = True
 
     stress = guarded(client.get_stress_data, day)
-    if stress and stress.get("startTimestampGMT"):
-        anchor = stress["startTimestampGMT"]
-        _store(
-            conn,
-            user_id,
-            day,
-            "stress",
-            _normalise(anchor, stress.get("stressValuesArray")),
-            stress,
-        )
+    points = parse_series(stress, "stressValuesArray")
+    if points is not None:
+        _store(conn, user_id, day, "stress", points, stress)
         # Body battery rides in the stress payload: [ts, status, level, version].
         # raw_json stays NULL here — the source payload is on the stress row.
-        _store(
-            conn,
-            user_id,
-            day,
-            "body_battery",
-            _normalise(anchor, stress.get("bodyBatteryValuesArray"), value_index=2),
-            None,
-        )
+        battery = parse_series(stress, "bodyBatteryValuesArray", value_index=2)
+        _store(conn, user_id, day, "body_battery", battery or [], None)
         wrote = True
 
     spo2 = guarded(client.get_spo2_data, day)
-    if spo2 and spo2.get("startTimestampGMT"):
-        points = _normalise(spo2["startTimestampGMT"], spo2.get("spO2HourlyAverages"))
+    points = parse_series(spo2, "spO2HourlyAverages")
+    if points is not None:
         _store(conn, user_id, day, "spo2", points, spo2)
         wrote = True
 
     resp = guarded(client.get_respiration_data, day)
-    if resp and resp.get("startTimestampGMT"):
-        points = _normalise(
-            resp["startTimestampGMT"], resp.get("respirationValuesArray")
-        )
+    points = parse_series(resp, "respirationValuesArray")
+    if points is not None:
         _store(conn, user_id, day, "respiration", points, resp)
         wrote = True
 

@@ -8,14 +8,18 @@ import json
 
 import pytest
 
-from garmin_dashboard.sync import activity, daily, gear, snapshot
+from garmin_dashboard.sync import activity, daily, gear, intraday, snapshot
 from tests.garmin_fakes import (
     ACTIVITY,
     ACTIVITY_GEAR,
     GEAR,
+    HEART_RATES,
+    INTRADAY_START_GMT,
     OUTDOOR_WEATHER,
     STATS,
+    STRESS,
     TRAINING_STATUS,
+    epoch_ms,
     max_metrics,
 )
 
@@ -334,3 +338,45 @@ def test_fitness_age_needs_a_payload():
     age = snapshot.parse_fitness_age({"fitnessAge": 36.53, "chronologicalAge": 39})
     assert age.value == pytest.approx(36.53)
     assert snapshot.parse_fitness_age({}) is None
+
+
+def test_intraday_offsets_are_from_the_payloads_own_anchor():
+    points = intraday.parse_series(HEART_RATES, "heartRateValues")
+    # 00:15 local is 900 s after the payload's local-midnight anchor; a UTC
+    # anchor would make it 900 + 4 * 3600.
+    assert points == [(900, 62), (21600, 55)]
+
+
+def test_intraday_off_wrist_markers_become_gaps():
+    assert [v for _, v in intraday.parse_series(STRESS, "stressValuesArray")] == [
+        31,
+        None,
+        45,
+    ]
+
+
+def test_body_battery_reads_the_level_column():
+    points = intraday.parse_series(STRESS, "bodyBatteryValuesArray", value_index=2)
+    assert points == [(0, 26), (180, 27)]
+
+
+def test_intraday_points_before_the_anchor_or_malformed_are_dropped():
+    start = epoch_ms(INTRADAY_START_GMT)
+    payload = {
+        "startTimestampGMT": INTRADAY_START_GMT,
+        "heartRateValues": [
+            [start - 60_000, 70],  # the previous day
+            None,
+            [start],
+            [None, 60],
+            [start + 60_000, 61],
+        ],
+    }
+    assert intraday.parse_series(payload, "heartRateValues") == [(60, 61)]
+
+
+def test_a_day_without_an_anchor_is_not_a_series_but_no_values_is_empty():
+    assert intraday.parse_series(None, "heartRateValues") is None
+    assert intraday.parse_series({"heartRateValues": []}, "heartRateValues") is None
+    anchored = {"startTimestampGMT": INTRADAY_START_GMT, "spO2HourlyAverages": None}
+    assert intraday.parse_series(anchored, "spO2HourlyAverages") == []
