@@ -76,6 +76,7 @@ export function BuildChartDialog({
               series={preview.series ?? []}
               chart={preview.spec?.chart ?? "line"}
               height={200}
+              granularity={preview.spec?.granularity}
             />
             <div className="flex justify-end">
               <Button

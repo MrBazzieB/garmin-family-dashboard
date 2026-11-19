@@ -321,9 +321,9 @@ describe("DetailDialog chart click → navigation guard", () => {
     expect(await screen.findByText("day page")).toBeInTheDocument()
   })
 
-  it("does NOT navigate when a week-bucket bar is clicked — guard blocks it", async () => {
-    // This test MUST fail if the isISODate guard in DetailDialog's onDateClick
-    // callback is removed or inverted (navigate unconditionally).
+  it("does NOT navigate when a week-bucket bar is clicked", async () => {
+    // Weekly points are keyed by their Monday, a valid ISO date, so only the
+    // granularity check keeps this click from opening /day/2026-07-13.
     vi.mocked(fetchSeries).mockResolvedValueOnce({
       series: [
         {
@@ -331,8 +331,8 @@ describe("DetailDialog chart click → navigation guard", () => {
           label: "Steps",
           unit: "steps",
           points: [
-            { date: "2026-W29", value: 9000 },
-            { date: "2026-W30", value: 5000 },
+            { date: "2026-07-13", value: 9000 },
+            { date: "2026-07-20", value: 5000 },
           ],
         },
       ],
@@ -350,5 +350,22 @@ describe("DetailDialog chart click → navigation guard", () => {
     // Guard blocks navigation — dialog stays, day probe page must NOT render.
     expect(screen.queryByText("day page")).not.toBeInTheDocument()
     expect(screen.getByText("Steps")).toBeInTheDocument()
+  })
+
+  it("labels weekly rows in the table by the week they start", async () => {
+    vi.mocked(fetchSeries).mockResolvedValueOnce({
+      series: [
+        {
+          metric: "steps",
+          label: "Steps",
+          unit: "steps",
+          points: [{ date: "2020-12-28", value: 9000 }],
+        },
+      ],
+    })
+    renderDialogWithRouter({ metric: "steps", range: "30d", granularity: "week", chart: "bar" })
+    await waitForChart()
+    await userEvent.click(screen.getByRole("tab", { name: "Table" }))
+    expect(await screen.findByRole("cell", { name: "Week of 28 Dec" })).toBeInTheDocument()
   })
 })

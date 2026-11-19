@@ -150,14 +150,20 @@ export function DetailDialog({
                 series={data?.series ?? []}
                 chart={spec.chart ?? "line"}
                 height={320}
-                onDateClick={(date) => {
-                  if (isISODate(date)) navigate(`/day/${date}`)
-                }}
+                granularity={spec.granularity}
+                // A weekly point's date is its Monday, not a day to open.
+                onDateClick={
+                  spec.granularity === "week"
+                    ? undefined
+                    : (date) => {
+                        if (isISODate(date)) navigate(`/day/${date}`)
+                      }
+                }
               />
             )}
           </TabsContent>
           <TabsContent value="table">
-            <DataTable series={data?.series ?? []} />
+            <DataTable series={data?.series ?? []} granularity={spec.granularity} />
           </TabsContent>
         </Tabs>
 

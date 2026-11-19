@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fromISODate, isISODate, toISODate } from "./dates"
+import { bucketLabel, fromISODate, isISODate, toISODate } from "./dates"
 
 describe("toISODate", () => {
   it("reads local calendar fields so a date never slips a day", () => {
@@ -47,5 +47,17 @@ describe("isISODate", () => {
     for (const bad of [null, undefined, "", "banana", "2026-7-9", "2026-02-31"]) {
       expect(isISODate(bad)).toBe(false)
     }
+  })
+})
+
+describe("bucketLabel", () => {
+  it("names a weekly point by the Monday that starts it, across New Year", () => {
+    expect(bucketLabel("2020-12-28", "week")).toBe("Week of 28 Dec")
+  })
+
+  it("leaves day points and unparseable dates as they are", () => {
+    expect(bucketLabel("2020-12-28", "day")).toBe("2020-12-28")
+    expect(bucketLabel("2020-12-28")).toBe("2020-12-28")
+    expect(bucketLabel("2020-W52", "week")).toBe("2020-W52")
   })
 })

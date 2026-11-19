@@ -7,8 +7,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { Series } from "@/lib/api"
+import type { Granularity } from "@/lib/chartSpecEnums"
+import { bucketLabel } from "@/lib/dates"
 
-export function DataTable({ series }: { series: Series[] }) {
+export function DataTable({ series, granularity }: { series: Series[]; granularity?: Granularity }) {
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort()
   return (
     <div className="max-h-[400px] overflow-auto">
@@ -26,7 +28,7 @@ export function DataTable({ series }: { series: Series[] }) {
         <TableBody>
           {dates.map((date) => (
             <TableRow key={date}>
-              <TableCell className="tabular-nums">{date}</TableCell>
+              <TableCell className="tabular-nums">{bucketLabel(date, granularity)}</TableCell>
               {series.map((s) => {
                 const value = s.points.find((p) => p.date === date)?.value
                 return (
