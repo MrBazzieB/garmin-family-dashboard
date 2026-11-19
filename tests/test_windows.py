@@ -47,3 +47,19 @@ def test_current_week_inside_and_outside_horizon():
 
 def test_retention_cutoff_keeps_n_days_including_today():
     assert windows.retention_cutoff(7, date(2026, 7, 30)) == "2026-07-24"
+
+
+def test_only_the_window_module_reads_the_clock():
+    """Every other module takes `today` as data. SQLite's date('now') is UTC,
+    so a calendar date computed in SQL would disagree with local windows."""
+    import re
+    from pathlib import Path
+
+    package = Path(windows.__file__).parent
+    clock = re.compile(r"datetime\.now\(|date(_type)?\.today\(|date\('now'")
+    offenders = [
+        str(path.relative_to(package))
+        for path in package.rglob("*.py")
+        if path.name != "windows.py" and clock.search(path.read_text())
+    ]
+    assert offenders == []

@@ -1,8 +1,8 @@
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from garmin_dashboard import garmin_client
+from garmin_dashboard import garmin_client, windows
 from garmin_dashboard.config import Settings
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync import activity, daily, gear, intraday, races, snapshot
@@ -24,8 +24,7 @@ class SyncResult:
 
 
 def dates_to_sync(days: int, today: date | None = None) -> list[str]:
-    # Garmin reports days in the wearer's local time, so "today" must be local.
-    today = today or datetime.now().astimezone().date()
+    today = today or windows.today()
     return [
         (today - timedelta(days=offset)).isoformat()
         for offset in range(days - 1, -1, -1)

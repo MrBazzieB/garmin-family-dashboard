@@ -12,25 +12,15 @@ values (-1/-2, off-wrist) are stored as NULL so charts render gaps.
 
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from datetime import date as date_type
 
+from garmin_dashboard import windows
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
 from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
-
-
-def retention_cutoff(retention_days: int, today: date_type | None = None) -> str:
-    """ISO-date string of the oldest day still inside the retention window.
-
-    With retention_days=7 and today=2026-07-30, the cutoff is 2026-07-24
-    (today - 6 days): days [24, 25, 26, 27, 28, 29, 30] are retained.
-    Any date *before* the cutoff is aged out.
-    """
-    _today = today or datetime.now().astimezone().date()
-    return (_today - timedelta(days=retention_days - 1)).isoformat()
 
 
 def _epoch_ms(iso_gmt: str) -> int:
@@ -154,7 +144,7 @@ def sync_intraday(
 ) -> int:
     """Sync intraday for the retention window only. A 365-day backfill must not
     make 4 calls for each of 358 days the next prune would delete."""
-    cutoff = retention_cutoff(retention_days, today)
+    cutoff = windows.retention_cutoff(retention_days, today or windows.today())
     synced = 0
     for day in day_list:
         if day < cutoff:
@@ -181,7 +171,7 @@ def prune(
 ) -> int:
     """Delete points AND ledger rows older than the cutoff. The absent ledger
     row is what tells the day page "aged out" within the API's cutoff check."""
-    cutoff = retention_cutoff(retention_days, today)
+    cutoff = windows.retention_cutoff(retention_days, today or windows.today())
     cursor = conn.execute(
         "DELETE FROM intraday_point WHERE user_id = ? AND date < ?",
         (user_id, cutoff),
