@@ -1,29 +1,19 @@
 import json
-from typing import Any
+from typing import Any, NamedTuple
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync import gear
 from garmin_dashboard.sync.common import guarded, upsert
-from garmin_dashboard.sync.source import GarminSource
+from garmin_dashboard.sync.source import GarminSource, Payload
 
 
-def _merge_performance(
-    conn: ConnectionLike, user_id: int, day: str, values: dict[str, Any]
-) -> None:
-    """Merge columns into a performance_daily row without clobbering others.
+class Snapshot(NamedTuple):
+    """One performance_snapshot row, before it is stamped with user and day."""
 
-    Range endpoints write different columns of the same row that the per-day
-    tier already touched, so this is an upsert of a partial column set.
-    """
-    payload = {k: v for k, v in values.items() if v is not None}
-    if not payload:
-        return
-    upsert(
-        conn,
-        "performance_daily",
-        ["user_id", "date"],
-        {"user_id": user_id, "date": day} | payload,
-    )
+    kind: str
+    payload: Payload
+    value: float | None = None
+    measured_on: str | None = None
 
 
 def sync_ranges(
@@ -39,79 +29,101 @@ def sync_ranges(
     start, end = days[0], days[-1]
 
     body = guarded(client.get_body_composition, start, end)
-    if not isinstance(body, dict):
-        body = {}
-    for entry in body.get("dateWeightList") or []:
-        if not entry.get("calendarDate"):
-            continue
-        upsert(
-            conn,
-            "body_comp",
-            ["user_id", "date"],
-            {
-                "user_id": user_id,
-                "date": entry["calendarDate"],
-                "weight_g": entry.get("weight"),
-                "bmi": entry.get("bmi"),
-                "body_fat_pct": entry.get("bodyFat"),
-                "body_water_pct": entry.get("bodyWater"),
-                "muscle_mass_g": entry.get("muscleMass"),
-                "bone_mass_g": entry.get("boneMass"),
-                "raw_json": json.dumps(entry),
-            },
-        )
+    for row in parse_body_composition(body):
+        upsert(conn, "body_comp", ["user_id", "date"], {"user_id": user_id} | row)
 
-    hill = guarded(client.get_hill_score, start, end)
-    if not isinstance(hill, dict):
-        hill = {}
-    for row in hill.get("hillScoreDTOList") or []:
-        day = row.get("calendarDate")
-        if not day:
-            continue
-        _merge_performance(
-            conn,
-            user_id,
-            day,
-            {
-                "hill_score": row.get("overallScore"),
-                "hill_strength_score": row.get("strengthScore"),
-                "hill_endurance_score": row.get("enduranceScore"),
-            },
-        )
+    for parse, endpoint in (
+        (parse_hill_scores, client.get_hill_score),
+        (parse_endurance_scores, client.get_endurance_score),
+        (parse_running_tolerance, client.get_running_tolerance),
+    ):
+        for row in parse(guarded(endpoint, start, end)):
+            _merge_performance(conn, user_id, row)
 
+
+def parse_body_composition(body: Payload) -> list[dict[str, Any]]:
+    """body_comp rows, one per weigh-in in the range."""
+    entries = body.get("dateWeightList") if isinstance(body, dict) else None
+    return [
+        {
+            "date": entry["calendarDate"],
+            "weight_g": entry.get("weight"),
+            "bmi": entry.get("bmi"),
+            "body_fat_pct": entry.get("bodyFat"),
+            "body_water_pct": entry.get("bodyWater"),
+            "muscle_mass_g": entry.get("muscleMass"),
+            "bone_mass_g": entry.get("boneMass"),
+            "raw_json": json.dumps(entry),
+        }
+        for entry in entries or []
+        if isinstance(entry, dict) and entry.get("calendarDate")
+    ]
+
+
+def parse_hill_scores(hill: Payload) -> list[dict[str, Any]]:
+    rows = hill.get("hillScoreDTOList") if isinstance(hill, dict) else None
+    return [
+        {
+            "date": row["calendarDate"],
+            "hill_score": row.get("overallScore"),
+            "hill_strength_score": row.get("strengthScore"),
+            "hill_endurance_score": row.get("enduranceScore"),
+        }
+        for row in rows or []
+        if isinstance(row, dict) and row.get("calendarDate")
+    ]
+
+
+def parse_endurance_scores(endurance: Payload) -> list[dict[str, Any]]:
     # groupMap is keyed by week-start date, not by day.
-    endurance = guarded(client.get_endurance_score, start, end)
-    if not isinstance(endurance, dict):
-        endurance = {}
-    for day, group in (endurance.get("groupMap") or {}).items():
-        _merge_performance(
-            conn, user_id, day, {"endurance_score": (group or {}).get("groupAverage")}
-        )
+    groups = endurance.get("groupMap") if isinstance(endurance, dict) else None
+    if not isinstance(groups, dict):
+        return []
+    return [
+        {
+            "date": day,
+            "endurance_score": (
+                group.get("groupAverage") if isinstance(group, dict) else None
+            ),
+        }
+        for day, group in groups.items()
+    ]
 
-    tolerance = guarded(client.get_running_tolerance, start, end) or []
-    for row in tolerance:
-        day = row.get("calendarDate")
-        if day:
-            _merge_performance(
-                conn, user_id, day, {"running_tolerance": row.get("tolerance")}
-            )
+
+def parse_running_tolerance(tolerance: Payload) -> list[dict[str, Any]]:
+    return [
+        {"date": row["calendarDate"], "running_tolerance": row.get("tolerance")}
+        for row in (tolerance if isinstance(tolerance, list) else [])
+        if isinstance(row, dict) and row.get("calendarDate")
+    ]
+
+
+def _merge_performance(conn: ConnectionLike, user_id: int, row: dict[str, Any]) -> None:
+    """Merge columns into a performance_daily row without clobbering others.
+
+    Range endpoints write different columns of the same row that the per-day
+    tier already touched, so this is an upsert of a partial column set.
+    """
+    values = {k: v for k, v in row.items() if k != "date" and v is not None}
+    if not values:
+        return
+    upsert(
+        conn,
+        "performance_daily",
+        ["user_id", "date"],
+        {"user_id": user_id, "date": row["date"]} | values,
+    )
 
 
 def _snapshot(
-    conn: ConnectionLike,
-    user_id: int,
-    today: str,
-    kind: str,
-    payload: Any,
-    value: float | None = None,
-    measured_on: str | None = None,
+    conn: ConnectionLike, user_id: int, today: str, snapshot: Snapshot
 ) -> None:
     # performance_snapshot.value_text exists in 002 but has no writer: every
     # snapshot kind so far is numeric, and the text ones (hrv status, training
     # status label) live on performance_daily. Left in place deliberately —
     # dropping a column needs SQLite's 12-step table rebuild in a new migration,
     # and 002 is applied so it can never be edited.
-    if payload in (None, {}, []):
+    if snapshot.payload in (None, {}, []):
         return
     upsert(
         conn,
@@ -120,10 +132,10 @@ def _snapshot(
         {
             "user_id": user_id,
             "date": today,
-            "kind": kind,
-            "measured_on": measured_on,
-            "value": value,
-            "raw_json": json.dumps(payload),
+            "kind": snapshot.kind,
+            "measured_on": snapshot.measured_on,
+            "value": snapshot.value,
+            "raw_json": json.dumps(snapshot.payload),
         },
     )
 
@@ -149,10 +161,12 @@ def _snapshot_latest_stored_vo2(conn: ConnectionLike, user_id: int, today: str) 
         conn,
         user_id,
         today,
-        "vo2_max",
-        {"vo2MaxPreciseValue": row["vo2_max"], "calendarDate": row["date"]},
-        value=row["vo2_max"],
-        measured_on=row["date"],
+        Snapshot(
+            "vo2_max",
+            {"vo2MaxPreciseValue": row["vo2_max"], "calendarDate": row["date"]},
+            value=row["vo2_max"],
+            measured_on=row["date"],
+        ),
     )
 
 
@@ -166,72 +180,98 @@ def sync_snapshot(
     actually measured.
     """
     status = guarded(client.get_training_status, today)
-    if not isinstance(status, dict):
-        status = {}
-    generic = ((status.get("mostRecentVO2Max") or {}).get("generic")) or {}
-    # generic is None for a user Garmin has never computed VO2 max for — a
-    # normal state (indoor training only) — but also, every day, until Garmin
-    # computes today's training status. Verified live 2026-07-26: an account
-    # with a 44.6 reading yesterday had generic=None for today, so trusting
-    # this endpoint alone left the tile empty for a user who has VO2 max.
-    if generic.get("vo2MaxPreciseValue") is not None:
-        _snapshot(
-            conn,
-            user_id,
-            today,
-            "vo2_max",
-            generic,
-            value=generic["vo2MaxPreciseValue"],
-            measured_on=(generic.get("calendarDate") or "")[:10] or None,
-        )
+    vo2 = parse_vo2_max(status)
+    if vo2 is not None:
+        _snapshot(conn, user_id, today, vo2)
     else:
         _snapshot_latest_stored_vo2(conn, user_id, today)
-    if status:
-        _snapshot(conn, user_id, today, "training_status", status)
+    if isinstance(status, dict):
+        _snapshot(conn, user_id, today, Snapshot("training_status", status))
 
     predictions = guarded(client.get_race_predictions)
-    _snapshot(conn, user_id, today, "race_predictions", predictions)
+    _snapshot(conn, user_id, today, Snapshot("race_predictions", predictions))
 
-    ftp = guarded(client.get_cycling_ftp)
-    if isinstance(ftp, list):
-        ftp = ftp[0] if ftp else None
-    if ftp:
-        _snapshot(
-            conn,
-            user_id,
-            today,
-            "cycling_ftp",
-            ftp,
-            value=ftp.get("functionalThresholdPower"),
-            measured_on=(ftp.get("calendarDate") or "")[:10] or None,
-        )
+    ftp = parse_cycling_ftp(guarded(client.get_cycling_ftp))
+    if ftp is not None:
+        _snapshot(conn, user_id, today, ftp)
 
-    age = guarded(client.get_fitnessage_data, today) or {}
-    if age:
-        _snapshot(conn, user_id, today, "fitness_age", age, value=age.get("fitnessAge"))
+    age = parse_fitness_age(guarded(client.get_fitnessage_data, today))
+    if age is not None:
+        _snapshot(conn, user_id, today, age)
         _merge_performance(
             conn,
             user_id,
-            today,
             {
-                "fitness_age": age.get("fitnessAge"),
-                "chronological_age": age.get("chronologicalAge"),
+                "date": today,
+                "fitness_age": age.value,
+                "chronological_age": age.payload.get("chronologicalAge"),
             },
         )
 
     # Probed 2026-07-26: the range form returns empty lists on both accounts,
     # so only the latest value is available. Threshold HR is the useful number.
-    lactate = guarded(client.get_lactate_threshold, latest=True) or {}
-    speed_hr = lactate.get("speed_and_heart_rate") or {}
-    if speed_hr:
-        _snapshot(
-            conn,
-            user_id,
-            today,
-            "lactate_threshold",
-            lactate,
-            value=speed_hr.get("heartRate"),
-            measured_on=(speed_hr.get("calendarDate") or "")[:10] or None,
-        )
+    lactate = parse_lactate_threshold(
+        guarded(client.get_lactate_threshold, latest=True)
+    )
+    if lactate is not None:
+        _snapshot(conn, user_id, today, lactate)
 
     gear.sync_gear(conn, user_id, client)
+
+
+def _day(value: Any) -> str | None:
+    return value[:10] if isinstance(value, str) and value else None
+
+
+def parse_vo2_max(status: Payload) -> Snapshot | None:
+    """The latest VO2 max reading from training_status, with the date it was
+    actually measured."""
+    recent = status.get("mostRecentVO2Max") if isinstance(status, dict) else None
+    generic = recent.get("generic") if isinstance(recent, dict) else None
+    # generic is None for a user Garmin has never computed VO2 max for — a
+    # normal state (indoor training only) — but also, every day, until Garmin
+    # computes today's training status. Verified live 2026-07-26: an account
+    # with a 44.6 reading yesterday had generic=None for today, so trusting
+    # this endpoint alone left the tile empty for a user who has VO2 max.
+    if not isinstance(generic, dict) or generic.get("vo2MaxPreciseValue") is None:
+        return None
+    return Snapshot(
+        "vo2_max",
+        generic,
+        value=generic["vo2MaxPreciseValue"],
+        measured_on=_day(generic.get("calendarDate")),
+    )
+
+
+def parse_cycling_ftp(ftp: Payload) -> Snapshot | None:
+    # garminconnect returns either one reading or a list of them.
+    if isinstance(ftp, list):
+        ftp = ftp[0] if ftp else None
+    if not isinstance(ftp, dict) or not ftp:
+        return None
+    return Snapshot(
+        "cycling_ftp",
+        ftp,
+        value=ftp.get("functionalThresholdPower"),
+        measured_on=_day(ftp.get("calendarDate")),
+    )
+
+
+def parse_fitness_age(age: Payload) -> Snapshot | None:
+    if not isinstance(age, dict) or not age:
+        return None
+    return Snapshot("fitness_age", age, value=age.get("fitnessAge"))
+
+
+def parse_lactate_threshold(lactate: Payload) -> Snapshot | None:
+    if not isinstance(lactate, dict):
+        return None
+    speed_hr = lactate.get("speed_and_heart_rate")
+    if not isinstance(speed_hr, dict) or not speed_hr:
+        return None
+    return Snapshot(
+        "lactate_threshold",
+        lactate,
+        value=speed_hr.get("heartRate"),
+        measured_on=_day(speed_hr.get("calendarDate")),
+    )

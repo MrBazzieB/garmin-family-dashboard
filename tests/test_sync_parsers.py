@@ -8,13 +8,14 @@ import json
 
 import pytest
 
-from garmin_dashboard.sync import activity, daily, gear
+from garmin_dashboard.sync import activity, daily, gear, snapshot
 from tests.garmin_fakes import (
     ACTIVITY,
     ACTIVITY_GEAR,
     GEAR,
     OUTDOOR_WEATHER,
     STATS,
+    TRAINING_STATUS,
     max_metrics,
 )
 
@@ -234,3 +235,102 @@ def test_detail_names_gear_with_the_shared_gear_name():
         }
     ]
     assert row["weather_desc"] == "Clear"
+
+
+def test_body_composition_is_one_row_per_dated_weigh_in():
+    rows = snapshot.parse_body_composition(
+        {
+            "dateWeightList": [
+                {"calendarDate": "2026-01-14", "weight": 73300.0, "bmi": 23.2},
+                {"weight": 1.0},  # undated: can't be keyed
+                None,
+            ]
+        }
+    )
+    assert [(r["date"], r["weight_g"], r["bmi"]) for r in rows] == [
+        ("2026-01-14", 73300.0, 23.2)
+    ]
+    assert snapshot.parse_body_composition(None) == []
+
+
+def test_hill_scores_are_one_row_per_day():
+    rows = snapshot.parse_hill_scores(
+        {
+            "hillScoreDTOList": [
+                {"calendarDate": "2026-07-28", "overallScore": 58, "strengthScore": 50},
+                {"overallScore": 1},
+            ]
+        }
+    )
+    assert rows == [
+        {
+            "date": "2026-07-28",
+            "hill_score": 58,
+            "hill_strength_score": 50,
+            "hill_endurance_score": None,
+        }
+    ]
+
+
+def test_endurance_scores_are_keyed_by_week_start():
+    rows = snapshot.parse_endurance_scores(
+        {"groupMap": {"2026-07-20": {"groupAverage": 5405}, "2026-07-27": None}}
+    )
+    assert rows == [
+        {"date": "2026-07-20", "endurance_score": 5405},
+        {"date": "2026-07-27", "endurance_score": None},
+    ]
+    assert snapshot.parse_endurance_scores({"groupMap": []}) == []
+
+
+def test_running_tolerance_trusts_no_shape():
+    payload = [{"calendarDate": "2026-07-20", "tolerance": 44000}, "x", {}]
+    assert snapshot.parse_running_tolerance(payload) == [
+        {"date": "2026-07-20", "running_tolerance": 44000}
+    ]
+    assert snapshot.parse_running_tolerance({"not": "a list"}) == []
+
+
+def test_vo2_max_comes_with_the_day_it_was_measured():
+    vo2 = snapshot.parse_vo2_max(TRAINING_STATUS)
+    assert vo2.kind == "vo2_max"
+    assert vo2.value == pytest.approx(44.4)
+    assert vo2.measured_on == "2026-07-19"
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"mostRecentVO2Max": {"generic": None}},  # every morning, and indoor users
+        {"mostRecentVO2Max": None},
+        {"mostRecentVO2Max": {"generic": {"vo2MaxPreciseValue": None}}},
+        None,
+    ],
+)
+def test_no_vo2_max_reading_is_no_snapshot(status):
+    assert snapshot.parse_vo2_max(status) is None
+
+
+def test_cycling_ftp_takes_the_first_reading_of_a_list():
+    ftp = snapshot.parse_cycling_ftp(
+        [{"functionalThresholdPower": 158, "calendarDate": "2021-05-17T07:01:11"}]
+    )
+    assert ftp.value == 158
+    assert ftp.measured_on == "2021-05-17"
+    assert snapshot.parse_cycling_ftp([]) is None
+    assert snapshot.parse_cycling_ftp({}) is None
+
+
+def test_lactate_threshold_is_the_threshold_heart_rate():
+    lactate = snapshot.parse_lactate_threshold(
+        {"speed_and_heart_rate": {"heartRate": 176, "calendarDate": "2026-07-25T13:30"}}
+    )
+    assert lactate.value == 176
+    assert lactate.measured_on == "2026-07-25"
+    assert snapshot.parse_lactate_threshold({"speed_and_heart_rate": None}) is None
+
+
+def test_fitness_age_needs_a_payload():
+    age = snapshot.parse_fitness_age({"fitnessAge": 36.53, "chronologicalAge": 39})
+    assert age.value == pytest.approx(36.53)
+    assert snapshot.parse_fitness_age({}) is None
