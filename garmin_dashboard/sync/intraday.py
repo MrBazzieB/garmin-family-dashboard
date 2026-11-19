@@ -140,13 +140,13 @@ def sync_intraday(
     client: GarminSource,
     day_list: list[str],
     retention_days: int,
-    today: date_type | None = None,
+    today: date_type,
 ) -> int:
     """Sync intraday for the retention window only. A 365-day backfill must not
     make 4 calls for each of 358 days the next prune would delete. Endpoint
     failures are absorbed per series by guarded(); anything else is a bug and
     propagates for sync_user to report."""
-    cutoff = windows.retention_cutoff(retention_days, today or windows.today())
+    cutoff = windows.retention_cutoff(retention_days, today)
     synced = 0
     for day in day_list:
         if day < cutoff:
@@ -160,11 +160,11 @@ def prune(
     conn: ConnectionLike,
     user_id: int,
     retention_days: int,
-    today: date_type | None = None,
+    today: date_type,
 ) -> int:
     """Delete points AND ledger rows older than the cutoff. The absent ledger
     row is what tells the day page "aged out" within the API's cutoff check."""
-    cutoff = windows.retention_cutoff(retention_days, today or windows.today())
+    cutoff = windows.retention_cutoff(retention_days, today)
     cursor = conn.execute(
         "DELETE FROM intraday_point WHERE user_id = ? AND date < ?",
         (user_id, cutoff),

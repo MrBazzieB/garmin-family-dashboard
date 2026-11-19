@@ -8,17 +8,15 @@ offsets must be computed against the payload's own startTimestampGMT, not a
 UTC day boundary.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from garmin_dashboard import auth, sync
 from garmin_dashboard.sync import intraday
-from tests.garmin_fakes import INTRADAY_START_GMT, FakeGarminSource
+from tests.garmin_fakes import INTRADAY_START_GMT, TODAY, FakeGarminSource
 
 
 def _iso_today(offset_days: int = 0) -> str:
-    return (
-        datetime.now().astimezone().date() + timedelta(days=offset_days)
-    ).isoformat()
+    return (TODAY + timedelta(days=offset_days)).isoformat()
 
 
 def _user(conn) -> int:
@@ -144,7 +142,7 @@ def test_only_retention_window_days_are_fetched(conn):
     user_id = _user(conn)
     client = FakeGarminSource()
     days = [_iso_today(-offset) for offset in range(29, -1, -1)]  # 30-day backfill
-    intraday.sync_intraday(conn, user_id, client, days, retention_days=7)
+    intraday.sync_intraday(conn, user_id, client, days, retention_days=7, today=TODAY)
     fetched = {call.args[0] for call in client.calls}
     # Intraday costs 4 calls per day; fetching a day the very next prune would
     # delete is pure waste. Only the last 7 days of the window are fetched.
@@ -167,7 +165,7 @@ def test_prune_deletes_points_and_ledger_older_than_cutoff(conn):
             " VALUES (?, ?, 'heart_rate', 900, 60)",
             (user_id, day),
         )
-    deleted = intraday.prune(conn, user_id, retention_days=7)
+    deleted = intraday.prune(conn, user_id, retention_days=7, today=TODAY)
     assert deleted == 1
     remaining_dates = {
         row["date"]
@@ -195,14 +193,16 @@ def test_prune_scopes_to_the_given_user(conn):
             " VALUES (?, ?, 'heart_rate', 0, 50)",
             (uid, old_day),
         )
-    intraday.prune(conn, user_a, retention_days=7)
+    intraday.prune(conn, user_a, retention_days=7, today=TODAY)
     survivors = conn.execute("SELECT user_id FROM intraday_point").fetchall()
     assert {row["user_id"] for row in survivors} == {user_b}
 
 
 def test_sync_user_reports_intraday_days_and_prunes(conn, settings):
     user_id = _user(conn)
-    result = sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminSource())
+    result = sync.sync_user(
+        conn, settings, user_id, days=3, client=FakeGarminSource(), today=TODAY
+    )
     assert result.intraday == 3
     # Seed one stale row, then confirm the next sync_user prunes it.
     old_day = _iso_today(-30)
@@ -211,7 +211,9 @@ def test_sync_user_reports_intraday_days_and_prunes(conn, settings):
         " VALUES (?, ?, 'heart_rate', 0, 50)",
         (user_id, old_day),
     )
-    sync.sync_user(conn, settings, user_id, days=1, client=FakeGarminSource())
+    sync.sync_user(
+        conn, settings, user_id, days=1, client=FakeGarminSource(), today=TODAY
+    )
     stale = conn.execute(
         "SELECT COUNT(*) AS c FROM intraday_point WHERE user_id = ? AND date = ?",
         (user_id, old_day),

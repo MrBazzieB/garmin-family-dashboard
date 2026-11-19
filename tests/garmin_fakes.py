@@ -7,7 +7,7 @@ endpoint answering. Tests override only the endpoints they are about.
 
 import copy
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
 from garminconnect import GarminConnectConnectionError
@@ -142,6 +142,10 @@ GEAR = [
         "maximumMeters": 644000.0,
     }
 ]
+
+# The fixed "today" for tests that care which dates a sync covers: the day
+# the intraday payloads below are anchored to.
+TODAY = date(2026, 7, 29)
 
 # Local midnight in America/New_York (EDT), expressed in GMT. Deliberately not
 # 00:00 UTC: intraday offsets must be computed against the payload's own

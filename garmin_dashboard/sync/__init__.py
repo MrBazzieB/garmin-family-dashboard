@@ -55,6 +55,7 @@ def sync_user(
     user_id: int,
     days: int | None = None,
     client: GarminSource | None = None,
+    today: date | None = None,
 ) -> SyncResult:
     """Sync one user, tier by tier.
 
@@ -63,8 +64,12 @@ def sync_user(
     user is asked to relink — or a bug. A bug costs only its own tier (or day)
     but is reported: last_sync_error and result.error carry it, and
     garmin_status is 'sync_error' rather than a false 'ok'.
+
+    The clock is read once, here: every tier sees the same `today`, so a sync
+    running across midnight cannot fetch one window and prune another.
     """
     days = days or settings.backfill_days
+    today = today or windows.today()
     result = SyncResult(user_id=user_id)
     if client is None:
         try:
@@ -76,7 +81,7 @@ def sync_user(
 
     failures: list[str] = []
     try:
-        _sync_tiers(conn, settings, user_id, client, days, result, failures)
+        _sync_tiers(conn, settings, user_id, client, days, today, result, failures)
     except garmin_client.AUTH_ERRORS as exc:
         message = f"Garmin rejected the stored tokens: {exc}"
         _mark_token_expired(conn, user_id, message)
@@ -114,6 +119,7 @@ def _sync_tiers(
     user_id: int,
     client: GarminSource,
     days: int,
+    today: date,
     result: SyncResult,
     failures: list[str],
 ) -> None:
@@ -132,7 +138,7 @@ def _sync_tiers(
             return default
 
     retention = settings.intraday_retention_days
-    day_list = dates_to_sync(days)
+    day_list = dates_to_sync(days, today)
     for day in day_list:
         if tier(
             f"daily sync for {day}", False, daily.sync_day, conn, user_id, client, day
@@ -152,7 +158,7 @@ def _sync_tiers(
         conn,
         user_id,
         client,
-        day_list[-1],
+        today.isoformat(),
     )
     result.intraday = tier(
         "intraday sync",
@@ -163,8 +169,9 @@ def _sync_tiers(
         client,
         day_list,
         retention,
+        today,
     )
-    tier("intraday prune", 0, intraday.prune, conn, user_id, retention)
+    tier("intraday prune", 0, intraday.prune, conn, user_id, retention, today)
     tier("race sync", 0, races.sync_races, conn, user_id, client)
 
 

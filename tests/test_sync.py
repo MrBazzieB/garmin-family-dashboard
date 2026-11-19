@@ -5,7 +5,7 @@ import pytest
 from garminconnect import GarminConnectAuthenticationError
 
 from garmin_dashboard import auth, garmin_client, sync
-from tests.garmin_fakes import STATS, FakeGarminSource, server_error
+from tests.garmin_fakes import STATS, TODAY, FakeGarminSource, server_error
 
 
 def _failing_on(dates: set[str]):
@@ -85,9 +85,9 @@ def test_repeated_sync_does_not_duplicate_rows(conn, settings):
 
 def test_one_bad_day_does_not_abort_the_whole_sync(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    dates = sync.dates_to_sync(3, today=None)
+    dates = sync.dates_to_sync(3, today=TODAY)
     client = FakeGarminSource({"get_stats_and_body": _failing_on({dates[1]})})
-    result = sync.sync_user(conn, settings, user_id, days=3, client=client)
+    result = sync.sync_user(conn, settings, user_id, days=3, client=client, today=TODAY)
 
     rows = conn.execute("SELECT COUNT(*) AS c FROM daily_summary").fetchone()["c"]
     assert rows == 2
@@ -299,3 +299,40 @@ def test_an_auth_failure_mid_sync_marks_the_user_for_relinking(conn, settings):
     assert row["last_sync_error"] == result.error
     # The first 401 ended the sync: no further calls hammer Garmin.
     assert [call.method for call in client.calls] == ["get_stats_and_body"]
+
+
+def test_sync_user_reads_the_clock_once(conn, settings, monkeypatch):
+    """Every tier works from one `today`. If dates_to_sync, the intraday
+    retention cutoff and prune each read the clock, a sync running across
+    midnight would fetch one window and prune against another."""
+    reads = []
+    days = iter([date(2026, 7, 29), date(2026, 7, 30), date(2026, 7, 31)])
+
+    def ticking_today():
+        reads.append(1)
+        return next(days)
+
+    monkeypatch.setattr(sync.windows, "today", ticking_today)
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    client = FakeGarminSource()
+
+    result = sync.sync_user(conn, settings, user_id, days=2, client=client)
+
+    assert len(reads) == 1
+    assert result.error is None
+    assert client.calls_to("get_stats_and_body") == [("2026-07-28",), ("2026-07-29",)]
+    assert client.calls_to("get_heart_rates") == [("2026-07-28",), ("2026-07-29",)]
+    assert client.calls_to("get_training_status") == [("2026-07-29",)]
+
+
+def test_sync_user_uses_the_today_it_is_given(conn, settings, monkeypatch):
+    def no_clock():
+        raise AssertionError("sync_user read the clock despite being given today")
+
+    monkeypatch.setattr(sync.windows, "today", no_clock)
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    client = FakeGarminSource()
+
+    sync.sync_user(conn, settings, user_id, days=1, client=client, today=TODAY)
+
+    assert client.calls_to("get_stats_and_body") == [("2026-07-29",)]

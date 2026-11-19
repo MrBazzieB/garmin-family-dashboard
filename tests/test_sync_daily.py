@@ -4,7 +4,7 @@ probed on 2026-07-26 against both accounts."""
 import pytest
 
 from garmin_dashboard import auth, sync
-from tests.garmin_fakes import FakeGarminSource, max_metrics
+from tests.garmin_fakes import TODAY, FakeGarminSource, max_metrics
 
 
 def _vo2_on(dates: set[str]):
@@ -55,9 +55,9 @@ def test_vo2_max_is_not_carried_forward_across_dates_without_a_reading(conn, set
     Filling the gaps with the last known value would turn a sparse measurement
     series into a staircase implying readings that never happened."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    days = sync.dates_to_sync(5)
+    days = sync.dates_to_sync(5, TODAY)
     client = FakeGarminSource({"get_max_metrics": _vo2_on({days[0], days[4]})})
-    sync.sync_user(conn, settings, user_id, days=5, client=client)
+    sync.sync_user(conn, settings, user_id, days=5, client=client, today=TODAY)
 
     values = {
         row["date"]: row["vo2_max"]
