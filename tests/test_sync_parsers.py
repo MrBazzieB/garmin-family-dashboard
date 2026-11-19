@@ -8,8 +8,15 @@ import json
 
 import pytest
 
-from garmin_dashboard.sync import daily, gear
-from tests.garmin_fakes import GEAR, STATS, max_metrics
+from garmin_dashboard.sync import activity, daily, gear
+from tests.garmin_fakes import (
+    ACTIVITY,
+    ACTIVITY_GEAR,
+    GEAR,
+    OUTDOOR_WEATHER,
+    STATS,
+    max_metrics,
+)
 
 
 def test_daily_summary_maps_the_stats_payload():
@@ -137,3 +144,93 @@ def test_gear_row_carries_stats_only_when_the_stats_call_succeeded():
 @pytest.mark.parametrize("item", [{"displayName": "No uuid"}, None, "gear"])
 def test_gear_without_a_uuid_is_no_row(item):
     assert gear.parse_gear(item, {}) is None
+
+
+def test_activities_take_their_date_from_the_local_start_time():
+    rows = activity.parse_activities([ACTIVITY], fallback_date="2026-07-29")
+    assert rows[0]["activity_id"] == "555001"
+    assert rows[0]["date"] == "2026-07-24"
+    assert rows[0]["activity_type"] == "running"
+
+
+def test_activities_skip_items_that_cannot_be_keyed():
+    payload = [
+        {"activityName": "No id"},
+        "not a dict",
+        {"activityId": 7, "activityType": None},
+    ]
+    rows = activity.parse_activities(payload, fallback_date="2026-07-29")
+    assert [r["activity_id"] for r in rows] == ["7"]
+    assert rows[0]["date"] == "2026-07-29"  # no start time: the window's end
+    assert rows[0]["activity_type"] is None
+
+
+@pytest.mark.parametrize("payload", [None, {}, "maintenance"])
+def test_a_non_list_activity_payload_is_no_rows(payload):
+    assert activity.parse_activities(payload, fallback_date="2026-07-29") == []
+
+
+def test_splits_fall_back_to_position_and_skip_junk_laps():
+    rows = activity.parse_splits(
+        {"lapDTOs": [{"distance": 1000.0}, None, {"lapIndex": 9, "averagePower": 276}]}
+    )
+    assert [r["split_index"] for r in rows] == [1, 9]
+    assert rows[0]["avg_power"] is None  # absent key must not become 0
+    assert activity.parse_splits(None) == []
+    assert activity.parse_splits({"lapDTOs": None}) == []
+
+
+def test_zones_need_a_zone_number_and_keep_their_kind():
+    rows = activity.parse_zones(
+        [{"zoneNumber": 1, "secsInZone": 48.1}, {"secsInZone": 3}],
+        {"not": "a list"},
+    )
+    assert rows == [
+        {
+            "kind": "hr",
+            "zone_number": 1,
+            "secs_in_zone": 48.1,
+            "zone_low_boundary": None,
+        }
+    ]
+
+
+def test_detail_of_an_indoor_activity_has_no_weather_or_gear():
+    row = activity.parse_activity_detail(
+        splits={},
+        hr_zones=[],
+        power_zones=[],
+        weather={"temp": None, "weatherTypeDTO": None},
+        sets={"exerciseSets": None},
+        gear=[],
+    )
+    assert row["weather_temp_f"] is None
+    assert row["weather_desc"] is None
+    assert row["gear_json"] is None
+    assert row["exercise_sets_json"] is None
+
+
+def test_detail_drops_garmins_unknown_weather_description():
+    row = activity.parse_activity_detail(
+        None,
+        None,
+        None,
+        {"temp": 60, "weatherTypeDTO": {"desc": "Unknown"}},
+        None,
+        None,
+    )
+    assert row["weather_temp_f"] == 60
+    assert row["weather_desc"] is None
+
+
+def test_detail_names_gear_with_the_shared_gear_name():
+    row = activity.parse_activity_detail(
+        None, None, None, OUTDOOR_WEATHER, None, ACTIVITY_GEAR + [{"displayName": "x"}]
+    )
+    assert json.loads(row["gear_json"]) == [
+        {
+            "uuid": "494a889fe6534786a32504ba9391f0e7",
+            "name": "Specialized Turbo Levo Expert Carbon",
+        }
+    ]
+    assert row["weather_desc"] == "Clear"

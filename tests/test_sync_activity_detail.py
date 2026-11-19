@@ -205,3 +205,19 @@ def test_sync_user_reports_detail_count(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
     result = sync.sync_user(conn, settings, user_id, days=2, client=FakeGarminSource())
     assert result.details == 1  # the fake returns one activity
+
+
+def test_a_failed_activity_list_still_syncs_detail_and_the_rest(conn, settings):
+    """get_activities_by_date is guarded like every other endpoint: its
+    failure costs the window's new activities, not the sync."""
+    from garmin_dashboard import sync
+
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    _seed_activity(conn, user_id, "23741103846")
+    client = FakeGarminSource(fail={"get_activities_by_date"})
+
+    result = sync.sync_user(conn, settings, user_id, days=2, client=client)
+    assert result.error is None
+    assert result.activities == 0
+    assert result.details == 1
+    assert result.days == 2
