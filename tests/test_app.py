@@ -73,3 +73,26 @@ def test_app_starts_while_frontend_dist_is_half_built(settings, tmp_path, monkey
     monkeypatch.setattr(garmin_dashboard.app, "FRONTEND_DIST", dist)
     client = TestClient(create_app(settings))
     assert client.get("/api/setup/status").status_code == 200
+
+
+def test_app_skips_the_spa_while_index_html_is_not_yet_written(
+    settings, tmp_path, monkeypatch
+):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    monkeypatch.setattr(garmin_dashboard.app, "FRONTEND_DIST", dist)
+    client = TestClient(create_app(settings))
+    assert client.get("/").status_code == 404
+
+
+def test_spa_answers_503_if_index_html_vanishes_after_startup(
+    settings, tmp_path, monkeypatch
+):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html></html>")
+    monkeypatch.setattr(garmin_dashboard.app, "FRONTEND_DIST", dist)
+    client = TestClient(create_app(settings))
+    assert client.get("/").status_code == 200
+    (dist / "index.html").unlink()
+    assert client.get("/").status_code == 503

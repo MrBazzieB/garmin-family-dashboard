@@ -81,9 +81,11 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app.include_router(intraday_api.router)
     app.include_router(layout_api.router)
 
-    # Check the mounted directory itself: a concurrent `vite build` empties
-    # dist/ before writing assets/, and StaticFiles raises on a missing dir.
-    if (FRONTEND_DIST / "assets").is_dir():
+    # Check what is actually served, not just dist/: a concurrent `vite build`
+    # empties dist/ before writing assets/ and index.html, and StaticFiles
+    # raises on a missing directory.
+    index = FRONTEND_DIST / "index.html"
+    if (FRONTEND_DIST / "assets").is_dir() and index.is_file():
         app.mount(
             "/assets",
             StaticFiles(directory=FRONTEND_DIST / "assets"),
@@ -94,6 +96,8 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
         def spa(full_path: str) -> FileResponse:
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404)
-            return FileResponse(FRONTEND_DIST / "index.html")
+            if not index.is_file():
+                raise HTTPException(status_code=503, detail="Frontend is rebuilding")
+            return FileResponse(index)
 
     return app

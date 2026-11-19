@@ -20,16 +20,16 @@ class GoalSummary(BaseModel):
     label: str
     unit: str
     target: float
-    comparison: str
-    period: str
-    state: str
+    comparison: goals.Comparison
+    period: goals.Period
+    state: goals.GoalState
 
 
 class TargetOut(BaseModel):
     metric: str
     label: str
     unit: str
-    comparison: str
+    comparison: goals.Comparison
     target: float
     actual: float | None
     progress_pct: float | None
@@ -48,7 +48,7 @@ class PlanListItem(BaseModel):
     id: int
     goal_id: int
     name: str
-    state: str
+    state: goals.PlanState
     start_date: str
     end_date: str
     weeks: int
@@ -61,7 +61,7 @@ class PlanOut(BaseModel):
     goal_id: int
     name: str
     rationale: str | None
-    state: str
+    state: goals.PlanState
     start_date: str
     end_date: str
     created_at: str

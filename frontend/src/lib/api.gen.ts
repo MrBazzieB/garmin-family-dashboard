@@ -957,8 +957,11 @@ export interface components {
         GoalOut: {
             /** Achieved */
             achieved: boolean;
-            /** Comparison */
-            comparison: string;
+            /**
+             * Comparison
+             * @enum {string}
+             */
+            comparison: "at_least" | "at_most";
             /** Created At */
             created_at: string;
             /** Current Value */
@@ -971,20 +974,29 @@ export interface components {
             label: string;
             /** Metric */
             metric: string;
-            /** Period */
-            period: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week" | "month" | "custom";
             /** Plan Id */
-            plan_id?: number | null;
+            plan_id: number | null;
             /** Plan State */
-            plan_state?: string | null;
+            plan_state: ("proposed" | "active" | "completed" | "abandoned") | null;
             /** Progress Pct */
             progress_pct: number | null;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "user" | "coach";
             /** Start Date */
             start_date: string | null;
-            /** State */
-            state: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "proposed" | "active";
             /** Target */
             target: number;
             /** Unit */
@@ -1058,18 +1070,27 @@ export interface components {
         };
         /** GoalSummary */
         GoalSummary: {
-            /** Comparison */
-            comparison: string;
+            /**
+             * Comparison
+             * @enum {string}
+             */
+            comparison: "at_least" | "at_most";
             /** Id */
             id: number;
             /** Label */
             label: string;
             /** Metric */
             metric: string;
-            /** Period */
-            period: string;
-            /** State */
-            state: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week" | "month" | "custom";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "proposed" | "active";
             /** Target */
             target: number;
             /** Unit */
@@ -1175,8 +1196,11 @@ export interface components {
             name: string;
             /** Start Date */
             start_date: string;
-            /** State */
-            state: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "proposed" | "active" | "completed" | "abandoned";
             /** Weeks */
             weeks: number;
         };
@@ -1199,8 +1223,11 @@ export interface components {
             rationale: string | null;
             /** Start Date */
             start_date: string;
-            /** State */
-            state: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "proposed" | "active" | "completed" | "abandoned";
             /** Weeks */
             weeks: components["schemas"]["WeekOut"][];
         };
@@ -1349,8 +1376,11 @@ export interface components {
         TargetOut: {
             /** Actual */
             actual: number | null;
-            /** Comparison */
-            comparison: string;
+            /**
+             * Comparison
+             * @enum {string}
+             */
+            comparison: "at_least" | "at_most";
             /** Label */
             label: string;
             /** Met */

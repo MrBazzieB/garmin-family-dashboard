@@ -1335,6 +1335,10 @@
             "type": "boolean"
           },
           "comparison": {
+            "enum": [
+              "at_least",
+              "at_most"
+            ],
             "title": "Comparison",
             "type": "string"
           },
@@ -1377,6 +1381,12 @@
             "type": "string"
           },
           "period": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "custom"
+            ],
             "title": "Period",
             "type": "string"
           },
@@ -1394,6 +1404,12 @@
           "plan_state": {
             "anyOf": [
               {
+                "enum": [
+                  "proposed",
+                  "active",
+                  "completed",
+                  "abandoned"
+                ],
                 "type": "string"
               },
               {
@@ -1414,6 +1430,10 @@
             "title": "Progress Pct"
           },
           "source": {
+            "enum": [
+              "user",
+              "coach"
+            ],
             "title": "Source",
             "type": "string"
           },
@@ -1429,6 +1449,10 @@
             "title": "Start Date"
           },
           "state": {
+            "enum": [
+              "proposed",
+              "active"
+            ],
             "title": "State",
             "type": "string"
           },
@@ -1480,7 +1504,9 @@
           "window_end",
           "current_value",
           "progress_pct",
-          "achieved"
+          "achieved",
+          "plan_id",
+          "plan_state"
         ],
         "title": "GoalOut",
         "type": "object"
@@ -1649,6 +1675,10 @@
       "GoalSummary": {
         "properties": {
           "comparison": {
+            "enum": [
+              "at_least",
+              "at_most"
+            ],
             "title": "Comparison",
             "type": "string"
           },
@@ -1665,10 +1695,20 @@
             "type": "string"
           },
           "period": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "custom"
+            ],
             "title": "Period",
             "type": "string"
           },
           "state": {
+            "enum": [
+              "proposed",
+              "active"
+            ],
             "title": "State",
             "type": "string"
           },
@@ -1956,6 +1996,12 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              "proposed",
+              "active",
+              "completed",
+              "abandoned"
+            ],
             "title": "State",
             "type": "string"
           },
@@ -2030,6 +2076,12 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              "proposed",
+              "active",
+              "completed",
+              "abandoned"
+            ],
             "title": "State",
             "type": "string"
           },
@@ -2649,6 +2701,10 @@
             "title": "Actual"
           },
           "comparison": {
+            "enum": [
+              "at_least",
+              "at_most"
+            ],
             "title": "Comparison",
             "type": "string"
           },

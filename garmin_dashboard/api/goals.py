@@ -31,12 +31,12 @@ class GoalOut(BaseModel):
     label: str
     unit: str
     target: float
-    comparison: str
-    period: str
+    comparison: goals.Comparison
+    period: goals.Period
     start_date: str | None
     end_date: str | None
-    source: str
-    state: str
+    source: goals.Source
+    state: goals.GoalState
     created_at: str
     window_start: str | None
     window_end: str | None
@@ -45,8 +45,8 @@ class GoalOut(BaseModel):
     achieved: bool
     # The plan this goal belongs to, if any. A goal whose plan is still
     # 'proposed' is accepted or discarded with that plan, never on its own.
-    plan_id: int | None = None
-    plan_state: str | None = None
+    plan_id: int | None
+    plan_state: goals.PlanState | None
 
 
 class GoalsResponse(BaseModel):

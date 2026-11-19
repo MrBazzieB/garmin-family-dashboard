@@ -81,10 +81,9 @@ export function apiDelete<T>(path: string): Promise<T> {
 }
 
 // Response and request types come from the generated OpenAPI schema
-// (`npm run gen:api`). Narrow overrides a field the backend declares more
-// loosely than it behaves (a plain `str` holding a fixed set of values, or an
-// always-emitted field with a default); each override must stay assignable to
-// the schema's field, so a backend change still breaks the type-check.
+// (`npm run gen:api`). Narrow overrides only a field the backend passes through
+// untyped (Garmin's raw JSON); each override must stay assignable to the
+// schema's field, so a backend change still breaks the type-check.
 type Schema = components["schemas"]
 type Narrow<T, N extends { [K in keyof N]: K extends keyof T ? T[K] : never }> = Omit<T, keyof N> & N
 
@@ -158,17 +157,7 @@ export type GoalComparison = Schema["GoalSpec"]["comparison"]
 export type GoalPeriod = NonNullable<Schema["GoalSpec"]["period"]>
 export type GoalPayload = Schema["GoalSpec"]
 
-export type Goal = Narrow<
-  Schema["GoalOut"],
-  {
-    comparison: GoalComparison
-    period: GoalPeriod
-    source: "user" | "coach"
-    state: "proposed" | "active"
-    plan_id: number | null
-    plan_state: PlanState | null
-  }
->
+export type Goal = Schema["GoalOut"]
 
 export const fetchGoals = () => apiGet<{ goals: Goal[] }>("/api/goals")
 export const createGoal = (payload: GoalPayload) => apiPost<Goal>("/api/goals", payload)
@@ -222,19 +211,13 @@ export const fetchLayout = () => apiGet<Schema["Layout"]>("/api/dashboard-layout
 export const saveLayout = (cards: LayoutCard[]) =>
   apiPut<Schema["Layout"]>("/api/dashboard-layout", { cards } satisfies Schema["Layout"])
 
-export type PlanState = "proposed" | "active" | "completed" | "abandoned"
+export type PlanState = Schema["PlanOut"]["state"]
 
-export type PlanGoal = Narrow<
-  Schema["GoalSummary"],
-  { comparison: GoalComparison; period: GoalPeriod }
->
-export type PlanTarget = Narrow<Schema["TargetOut"], { comparison: GoalComparison }>
-export type PlanWeek = Narrow<Schema["WeekOut"], { targets: PlanTarget[] }>
-export type PlanListItem = Narrow<Schema["PlanListItem"], { state: PlanState; goal: PlanGoal }>
-export type Plan = Narrow<
-  Schema["PlanOut"],
-  { state: PlanState; goal: PlanGoal; weeks: PlanWeek[] }
->
+export type PlanGoal = Schema["GoalSummary"]
+export type PlanTarget = Schema["TargetOut"]
+export type PlanWeek = Schema["WeekOut"]
+export type PlanListItem = Schema["PlanListItem"]
+export type Plan = Schema["PlanOut"]
 
 export const fetchPlans = () => apiGet<{ plans: PlanListItem[] }>("/api/plans")
 export const fetchPlan = (id: string) =>

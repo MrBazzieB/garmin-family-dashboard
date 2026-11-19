@@ -24,6 +24,10 @@ from garmin_dashboard.db import ConnectionLike
 
 Comparison = Literal["at_least", "at_most"]
 Period = Literal["day", "week", "month", "custom"]
+Source = Literal["user", "coach"]
+GoalState = Literal["proposed", "active"]
+# Defined here, not in plans.py, because a Goal record carries its plan's state.
+PlanState = Literal["proposed", "active", "completed", "abandoned"]
 
 
 class NotFound(LookupError):
@@ -170,7 +174,7 @@ class Goal:
     state: str
     created_at: str
     plan_id: int | None
-    plan_state: str | None
+    plan_state: PlanState | None
 
     @property
     def spec(self) -> GoalSpec:
