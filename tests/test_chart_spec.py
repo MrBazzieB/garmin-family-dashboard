@@ -121,6 +121,35 @@ def test_weekly_granularity_aggregates_by_week(two_users_with_data, conn):
     assert series[0].points[0].value == pytest.approx(33000)
 
 
+def test_a_week_spanning_new_year_is_one_bucket_labelled_by_its_monday(conn):
+    """strftime('%W') would split Mon 2020-12-28 .. Sun 2021-01-03 into
+    2020-W52 and 2021-W00."""
+    user_id = auth.create_user(conn, "me", "pw12345")
+    for day in ("2020-12-27", "2020-12-28", "2020-12-31", "2021-01-01", "2021-01-03"):
+        conn.execute(
+            "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 1000)",
+            (user_id, day),
+        )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps)"
+        " VALUES (?, '2021-01-04', 5000)",
+        (user_id,),
+    )
+    spec = chart_spec.ChartSpec(
+        metric="steps",
+        range="custom",
+        start="2020-12-21",
+        end="2021-01-10",
+        granularity="week",
+    )
+    points = chart_spec.execute(conn, user_id, spec, date(2021, 1, 10))[0].points
+    assert [(p.date, p.value) for p in points] == [
+        ("2020-12-21", 1000),  # Sunday 12-27 belongs to the week before
+        ("2020-12-28", 4000),
+        ("2021-01-04", 5000),
+    ]
+
+
 def test_metric_from_the_sleep_table_is_queried_from_that_table(
     two_users_with_data, conn
 ):

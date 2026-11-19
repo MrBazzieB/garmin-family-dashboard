@@ -4,8 +4,8 @@
 the wearer's local day. Only this module reads the clock; everything else
 takes `today` as data, and SQL receives window bounds as parameters rather
 than computing dates itself (SQLite's date('now') is UTC). All windows are
-inclusive (start, end) ISO-date pairs; weeks run Monday to Sunday, matching
-chart_spec's %W bucketing.
+inclusive (start, end) ISO-date pairs; weeks run Monday to Sunday, the same
+weeks chart_spec buckets by their Monday.
 """
 
 import calendar

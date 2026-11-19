@@ -459,7 +459,10 @@ def _query_series(
     granularity: str,
 ) -> Series:
     metric = METRICS[metric_name]
-    bucket = "date" if granularity == "day" else "strftime('%Y-W%W', date)"
+    # A week bucket is labelled by its Monday's ISO date: SQLite's 'weekday 0'
+    # moves forward to Sunday, so six days back is the Mon-Sun week's start.
+    # Unlike strftime('%W'), a week spanning New Year stays one bucket.
+    bucket = "date" if granularity == "day" else "date(date, 'weekday 0', '-6 days')"
     sql = (
         f"SELECT {bucket} AS bucket,"
         f" {metric.aggregation}({metric.column}) AS value"
