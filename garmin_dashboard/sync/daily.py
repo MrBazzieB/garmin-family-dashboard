@@ -3,6 +3,7 @@ import logging
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync.common import guarded, upsert
 
 logger = logging.getLogger(__name__)
 
@@ -15,13 +16,11 @@ def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
     (get_stats_and_body) was fetched — that is the "day completed" signal.
     Sleep and performance data write when available regardless.
     """
-    from garmin_dashboard.sync import _upsert, guarded
-
     wrote = False
 
     stats = guarded(client, "get_stats_and_body", day)
     if stats is not None:
-        _upsert(
+        upsert(
             conn,
             "daily_summary",
             ["user_id", "date"],
@@ -52,7 +51,7 @@ def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
         if dto.get("sleepTimeSeconds") is not None:
             scores = dto.get("sleepScores") or {}
             overall = (scores.get("overall") or {}).get("value")
-            _upsert(
+            upsert(
                 conn,
                 "sleep",
                 ["user_id", "date"],
@@ -92,8 +91,6 @@ def _sync_performance_day(
     Only writes if at least one endpoint returned something, so a day Garmin
     knows nothing about does not get a row of all-NULLs.
     """
-    from garmin_dashboard.sync import _upsert, guarded
-
     values: dict[str, Any] = {"user_id": user_id, "date": day}
     raw: dict[str, Any] = {}
 
@@ -147,5 +144,5 @@ def _sync_performance_day(
     if len(values) == 2:  # user_id + date only: nothing to store
         return False
     values["raw_json"] = json.dumps(raw)
-    _upsert(conn, "performance_daily", ["user_id", "date"], values)
+    upsert(conn, "performance_daily", ["user_id", "date"], values)
     return True

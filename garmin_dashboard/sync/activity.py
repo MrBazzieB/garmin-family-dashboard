@@ -3,6 +3,7 @@ import logging
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync.common import guarded, upsert
 
 logger = logging.getLogger(__name__)
 
@@ -19,12 +20,10 @@ DETAIL_ENDPOINTS = (
 def sync_activities(
     conn: ConnectionLike, user_id: int, client: Any, days: list[str]
 ) -> int:
-    from garmin_dashboard.sync import _upsert
-
     activities = client.get_activities_by_date(days[0], days[-1]) or []
     for item in activities:
         start = item.get("startTimeLocal") or ""
-        _upsert(
+        upsert(
             conn,
             "activities",
             ["user_id", "activity_id"],
@@ -86,8 +85,6 @@ def _gear_name(item: dict) -> str | None:
 def _sync_one_detail(
     conn: ConnectionLike, user_id: int, client: Any, activity_id: str
 ) -> bool:
-    from garmin_dashboard.sync import _upsert, guarded
-
     splits = guarded(client, "get_activity_splits", activity_id)
     hr_zones = guarded(client, "get_activity_hr_in_timezones", activity_id)
     power_zones = guarded(client, "get_activity_power_in_timezones", activity_id)
@@ -105,7 +102,7 @@ def _sync_one_detail(
     for index, lap in enumerate(splits.get("lapDTOs") or [], start=1):
         if not isinstance(lap, dict):
             continue
-        _upsert(
+        upsert(
             conn,
             "activity_split",
             ["user_id", "activity_id", "split_index"],
@@ -133,7 +130,7 @@ def _sync_one_detail(
         for zone in zones:
             if not isinstance(zone, dict) or zone.get("zoneNumber") is None:
                 continue
-            _upsert(
+            upsert(
                 conn,
                 "activity_zone",
                 ["user_id", "activity_id", "kind", "zone_number"],
@@ -161,7 +158,7 @@ def _sync_one_detail(
         if isinstance(item, dict) and item.get("uuid")
     ]
 
-    _upsert(
+    upsert(
         conn,
         "activity_detail",
         ["user_id", "activity_id"],

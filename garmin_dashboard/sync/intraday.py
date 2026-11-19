@@ -17,6 +17,7 @@ from datetime import date as date_type
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync.common import guarded, upsert
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +66,6 @@ def _store(
     points: list[tuple[int, float | None]],
     payload: Any,
 ) -> None:
-    from garmin_dashboard.sync import _upsert
-
     conn.execute(
         "DELETE FROM intraday_point WHERE user_id = ? AND date = ? AND series = ?",
         (user_id, day, series),
@@ -76,7 +75,7 @@ def _store(
         " VALUES (?, ?, ?, ?, ?)",
         [(user_id, day, series, offset, value) for offset, value in points],
     )
-    _upsert(
+    upsert(
         conn,
         "intraday_day",
         ["user_id", "date", "series"],
@@ -93,8 +92,6 @@ def _store(
 def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
     """Fetch and store one day's intraday series. Returns True if any series
     landed. Each endpoint is guarded: SpO2 failing must not cost heart rate."""
-    from garmin_dashboard.sync import guarded
-
     wrote = False
 
     hr = guarded(client, "get_heart_rates", day)

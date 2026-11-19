@@ -6,6 +6,9 @@ from typing import Any
 from garmin_dashboard import garmin_client
 from garmin_dashboard.config import Settings
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync import activity, daily, intraday, races, snapshot
+from garmin_dashboard.sync.common import guarded
+from garmin_dashboard.sync.common import upsert as _upsert
 
 logger = logging.getLogger(__name__)
 
@@ -28,37 +31,6 @@ def dates_to_sync(days: int, today: date | None = None) -> list[str]:
         for offset in range(days - 1, -1, -1)
     ]
 
-
-def _upsert(
-    conn: ConnectionLike, table: str, keys: list[str], values: dict[str, Any]
-) -> None:
-    columns = list(values)
-    placeholders = ", ".join("?" for _ in columns)
-    updates = ", ".join(f"{c}=excluded.{c}" for c in columns if c not in keys)
-    conn.execute(
-        f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
-        f" ON CONFLICT({', '.join(keys)}) DO UPDATE SET {updates},"
-        " synced_at=datetime('now')",
-        [values[c] for c in columns],
-    )
-
-
-def guarded(client: Any, method: str, *args: Any, **kwargs: Any) -> Any:
-    """Run one Garmin endpoint call, absorbing its failure.
-
-    Per-endpoint isolation: HRV returning a 500 must not cost that day its
-    steps or sleep. Returns None on failure so callers can skip the write.
-    The method is resolved by name inside the try so that a missing attribute
-    on a test fake is also absorbed rather than propagating.
-    """
-    try:
-        return getattr(client, method)(*args, **kwargs)
-    except Exception as exc:
-        logger.warning("endpoint %s failed: %s", method, exc, exc_info=True)
-        return None
-
-
-from garmin_dashboard.sync import activity, daily, intraday, races, snapshot
 
 __all__ = [
     "SyncResult",

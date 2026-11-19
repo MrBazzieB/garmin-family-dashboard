@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync.common import guarded, upsert
 
 
 def _merge_performance(
@@ -12,12 +13,10 @@ def _merge_performance(
     Range endpoints write different columns of the same row that the per-day
     tier already touched, so this is an upsert of a partial column set.
     """
-    from garmin_dashboard.sync import _upsert
-
     payload = {k: v for k, v in values.items() if v is not None}
     if not payload:
         return
-    _upsert(
+    upsert(
         conn,
         "performance_daily",
         ["user_id", "date"],
@@ -35,8 +34,6 @@ def sync_ranges(
     and body_composition returns every weigh-in in the range. Calling any of
     these per day would multiply the request count for identical data.
     """
-    from garmin_dashboard.sync import _upsert, guarded
-
     start, end = days[0], days[-1]
 
     body = guarded(client, "get_body_composition", start, end)
@@ -45,7 +42,7 @@ def sync_ranges(
     for entry in body.get("dateWeightList") or []:
         if not entry.get("calendarDate"):
             continue
-        _upsert(
+        upsert(
             conn,
             "body_comp",
             ["user_id", "date"],
@@ -107,8 +104,6 @@ def _snapshot(
     value: float | None = None,
     measured_on: str | None = None,
 ) -> None:
-    from garmin_dashboard.sync import _upsert
-
     # performance_snapshot.value_text exists in 002 but has no writer: every
     # snapshot kind so far is numeric, and the text ones (hrv status, training
     # status label) live on performance_daily. Left in place deliberately —
@@ -116,7 +111,7 @@ def _snapshot(
     # and 002 is applied so it can never be edited.
     if payload in (None, {}, []):
         return
-    _upsert(
+    upsert(
         conn,
         "performance_snapshot",
         ["user_id", "date", "kind"],
@@ -166,8 +161,6 @@ def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -
     and training_status carries the latest VO2 max plus the date it was
     actually measured.
     """
-    from garmin_dashboard.sync import guarded
-
     status = guarded(client, "get_training_status", today)
     if not isinstance(status, dict):
         status = {}
@@ -242,8 +235,6 @@ def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -
 
 def _sync_gear(conn: ConnectionLike, user_id: int, client: Any) -> None:
     """Mirror Garmin gear read-only. Never creates or edits gear in Garmin."""
-    from garmin_dashboard.sync import _upsert, guarded
-
     profile = guarded(client, "get_user_profile") or {}
     profile_id = profile.get("id")
     if not profile_id:
@@ -284,4 +275,4 @@ def _sync_gear(conn: ConnectionLike, user_id: int, client: Any) -> None:
             gear_values["total_distance"] = stats["totalDistance"]
         if stats.get("totalActivities") is not None:
             gear_values["total_activities"] = stats["totalActivities"]
-        _upsert(conn, "gear", ["user_id", "gear_uuid"], gear_values)
+        upsert(conn, "gear", ["user_id", "gear_uuid"], gear_values)

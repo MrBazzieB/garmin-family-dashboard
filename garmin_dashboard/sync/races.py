@@ -12,6 +12,7 @@ from datetime import date as date_type
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync.common import guarded
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +24,6 @@ def sync_races(conn: ConnectionLike, user_id: int, client: Any) -> int:
     the truth (races get added, cancelled, and pass into history upstream).
     A failed or non-list fetch leaves the previous list intact; [] is a real
     answer and clears it. Returns the number of rows written."""
-    from garmin_dashboard.sync import guarded
-
     events = guarded(client, "connectapi", EVENTS_PATH)
     if events is None:
         return 0
