@@ -3,9 +3,10 @@ Coach tools — one query per concept, so every caller gets the same answer.
 
 UserData is built once per request (api/deps.py) from the session user and
 carries that user's id: no method takes a user_id, so scoping is enforced
-here rather than repeated as a WHERE clause in every caller. Units come from
-chart_spec.METRICS scales; "latest X" always means the newest row where X is
-present, never a newer row where X is null.
+here rather than repeated as a WHERE clause in every caller. It also carries
+the request's one `today` (deps.today), so every window it resolves agrees.
+Units come from chart_spec.METRICS scales; "latest X" always means the
+newest row where X is present, never a newer row where X is null.
 """
 
 import json
@@ -92,12 +93,10 @@ class Race:
 
 
 class UserData:
-    def __init__(
-        self, conn: ConnectionLike, user_id: int, today: date_type | None = None
-    ) -> None:
+    def __init__(self, conn: ConnectionLike, user_id: int, today: date_type) -> None:
         self.conn = conn
         self.user_id = user_id
-        self.today = today or windows.today()
+        self.today = today
 
     def _one(self, sql: str, *params):
         return self.conn.execute(sql, (self.user_id, *params)).fetchone()

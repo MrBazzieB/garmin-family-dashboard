@@ -1,9 +1,11 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 from pydantic import ValidationError
 
 from garmin_dashboard import auth, chart_spec
+
+TODAY = date(2026, 7, 25)
 
 
 @pytest.fixture
@@ -76,7 +78,7 @@ def test_execute_returns_only_the_requested_users_rows(two_users_with_data, conn
     spec = chart_spec.ChartSpec(
         metric="steps", range="custom", start="2026-07-20", end="2026-07-22"
     )
-    series = chart_spec.execute(conn, mine, spec)
+    series = chart_spec.execute(conn, mine, spec, TODAY)
     values = [point.value for point in series[0].points]
     assert values == [10000, 11000, 12000]
     assert 3000 not in values and 3100 not in values
@@ -87,7 +89,7 @@ def test_execute_for_the_other_user_returns_their_own_rows(two_users_with_data, 
     spec = chart_spec.ChartSpec(
         metric="steps", range="custom", start="2026-07-20", end="2026-07-22"
     )
-    series = chart_spec.execute(conn, theirs, spec)
+    series = chart_spec.execute(conn, theirs, spec, TODAY)
     assert [p.value for p in series[0].points] == [3000, 3100]
 
 
@@ -100,7 +102,7 @@ def test_compare_to_returns_two_series(two_users_with_data, conn):
         start="2026-07-20",
         end="2026-07-22",
     )
-    series = chart_spec.execute(conn, mine, spec)
+    series = chart_spec.execute(conn, mine, spec, TODAY)
     assert [s.metric for s in series] == ["steps", "resting_hr"]
     assert [p.value for p in series[1].points] == [50, 51, 52]
 
@@ -114,7 +116,7 @@ def test_weekly_granularity_aggregates_by_week(two_users_with_data, conn):
         end="2026-07-22",
         granularity="week",
     )
-    series = chart_spec.execute(conn, mine, spec)
+    series = chart_spec.execute(conn, mine, spec, TODAY)
     assert len(series[0].points) == 1
     # steps is a "sum" metric, so a week bucket totals its days (10000+11000+12000)
     # rather than averaging them.
@@ -157,7 +159,7 @@ def test_metric_from_the_sleep_table_is_queried_from_that_table(
     spec = chart_spec.ChartSpec(
         metric="sleep_hours", range="custom", start="2026-07-20", end="2026-07-22"
     )
-    series = chart_spec.execute(conn, mine, spec)
+    series = chart_spec.execute(conn, mine, spec, TODAY)
     assert series[0].unit == "h"
     assert series[0].points[0].value == pytest.approx(7.7, abs=0.05)
 
@@ -165,7 +167,7 @@ def test_metric_from_the_sleep_table_is_queried_from_that_table(
 def test_series_carries_a_human_label_and_unit(two_users_with_data, conn):
     mine, _ = two_users_with_data
     spec = chart_spec.ChartSpec(metric="steps", range="7d")
-    series = chart_spec.execute(conn, mine, spec)
+    series = chart_spec.execute(conn, mine, spec, TODAY)
     assert series[0].label == "Steps"
     assert series[0].unit == "steps"
 
@@ -175,7 +177,7 @@ def test_every_registered_metric_executes(two_users_with_data, conn):
     mine, _ = two_users_with_data
     for name in chart_spec.METRICS:
         spec = chart_spec.ChartSpec(metric=name, range="30d")
-        chart_spec.execute(conn, mine, spec)
+        chart_spec.execute(conn, mine, spec, TODAY)
 
 
 def test_performance_metrics_are_in_the_catalogue():
@@ -212,14 +214,17 @@ def test_performance_metrics_are_in_the_catalogue():
 
 def test_performance_series_reads_performance_daily(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    today = datetime.now().astimezone().date()
+    today = TODAY
     conn.execute(
         "INSERT INTO performance_daily (user_id, date, readiness_score, vo2_max)"
         " VALUES (?, ?, 75, 44.5)",
         (user_id, today.isoformat()),
     )
     series = chart_spec.execute(
-        conn, user_id, chart_spec.ChartSpec(metric="training_readiness", range="7d")
+        conn,
+        user_id,
+        chart_spec.ChartSpec(metric="training_readiness", range="7d"),
+        TODAY,
     )
     assert series[0].points[-1].value == 75
     assert series[0].unit == "score"
@@ -229,14 +234,14 @@ def test_vo2_max_gaps_are_omitted_not_zero_filled(conn):
     """A sparse measurement series must render as gaps. _query_series already
     filters NULLs; this pins that behaviour for the metric it matters most for."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    today = datetime.now().astimezone().date()
+    today = TODAY
     for offset, vo2 in ((3, 44.5), (2, None), (1, None), (0, 44.8)):
         conn.execute(
             "INSERT INTO performance_daily (user_id, date, vo2_max) VALUES (?, ?, ?)",
             (user_id, (today - timedelta(days=offset)).isoformat(), vo2),
         )
     series = chart_spec.execute(
-        conn, user_id, chart_spec.ChartSpec(metric="vo2_max", range="7d")
+        conn, user_id, chart_spec.ChartSpec(metric="vo2_max", range="7d"), TODAY
     )
     assert len(series[0].points) == 2
     assert [p.value for p in series[0].points] == pytest.approx([44.5, 44.8])
@@ -257,7 +262,7 @@ def test_performance_daily_is_scoped_to_session_user(conn):
     """
     user_a = auth.create_user(conn, "user_a", "pw123456")
     user_b = auth.create_user(conn, "user_b", "pw123456")
-    today = datetime.now().astimezone().date()
+    today = TODAY
     conn.execute(
         "INSERT INTO performance_daily (user_id, date, readiness_score)"
         " VALUES (?, ?, 80)",
@@ -270,12 +275,12 @@ def test_performance_daily_is_scoped_to_session_user(conn):
     )
     spec = chart_spec.ChartSpec(metric="training_readiness", range="7d")
 
-    series_a = chart_spec.execute(conn, user_a, spec)
+    series_a = chart_spec.execute(conn, user_a, spec, TODAY)
     values_a = [p.value for p in series_a[0].points]
     assert values_a == [80]
     assert 30 not in values_a
 
-    series_b = chart_spec.execute(conn, user_b, spec)
+    series_b = chart_spec.execute(conn, user_b, spec, TODAY)
     values_b = [p.value for p in series_b[0].points]
     assert values_b == [30]
     assert 80 not in values_b

@@ -488,9 +488,9 @@ def execute(
     conn: ConnectionLike,
     user_id: int,
     spec: ChartSpec,
-    today: date | None = None,
+    today: date,
 ) -> list[Series]:
-    start, end = resolve_range(spec, today or windows.today())
+    start, end = resolve_range(spec, today)
     names = [spec.metric] + ([spec.compare_to] if spec.compare_to else [])
     return [
         _query_series(conn, user_id, name, start, end, spec.granularity)

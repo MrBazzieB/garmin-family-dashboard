@@ -1,8 +1,12 @@
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
+from garmin_dashboard.api import deps
 from garmin_dashboard.app import create_app
 from garmin_dashboard.config import Settings
+from tests.clock import TODAY
 
 
 @pytest.fixture
@@ -24,3 +28,10 @@ def conn(app):
 def client(app):
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def pinned_today(app) -> date:
+    """Pin the request clock (deps.today) to tests.clock.TODAY."""
+    app.dependency_overrides[deps.today] = lambda: TODAY
+    return TODAY
