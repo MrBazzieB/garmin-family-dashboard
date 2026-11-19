@@ -87,12 +87,12 @@ def _gear_name(item: dict) -> str | None:
 def _sync_one_detail(
     conn: ConnectionLike, user_id: int, client: GarminSource, activity_id: str
 ) -> bool:
-    splits = guarded(client, "get_activity_splits", activity_id)
-    hr_zones = guarded(client, "get_activity_hr_in_timezones", activity_id)
-    power_zones = guarded(client, "get_activity_power_in_timezones", activity_id)
-    weather = guarded(client, "get_activity_weather", activity_id)
-    sets = guarded(client, "get_activity_exercise_sets", activity_id)
-    gear = guarded(client, "get_activity_gear", activity_id)
+    splits = guarded(client.get_activity_splits, activity_id)
+    hr_zones = guarded(client.get_activity_hr_in_timezones, activity_id)
+    power_zones = guarded(client.get_activity_power_in_timezones, activity_id)
+    weather = guarded(client.get_activity_weather, activity_id)
+    sets = guarded(client.get_activity_exercise_sets, activity_id)
+    gear = guarded(client.get_activity_gear, activity_id)
 
     # Every endpoint failed: leave detail_synced_at NULL so the next sync
     # retries. Stamping here would skip this activity forever.

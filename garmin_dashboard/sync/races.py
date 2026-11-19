@@ -25,7 +25,7 @@ def sync_races(conn: ConnectionLike, user_id: int, client: GarminSource) -> int:
     the truth (races get added, cancelled, and pass into history upstream).
     A failed or non-list fetch leaves the previous list intact; [] is a real
     answer and clears it. Returns the number of rows written."""
-    events = guarded(client, "connectapi", EVENTS_PATH)
+    events = guarded(client.connectapi, EVENTS_PATH)
     if events is None:
         return 0
     if not isinstance(events, list):

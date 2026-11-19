@@ -1,4 +1,5 @@
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -143,30 +144,25 @@ def test_package_split_preserves_the_public_import_surface():
 def test_guarded_swallows_endpoint_failures_and_returns_none(caplog):
     """Per-endpoint isolation: HRV failing must not cost that day its steps.
     guarded() is the primitive that makes that possible."""
-    from garmin_dashboard import sync as sync_pkg
+    client = FakeGarminSource(fail={"get_hrv_data"})
 
-    class Client:
-        def boom(self):
-            raise RuntimeError("garmin 500")
-
-        def ok(self, value):
-            return value + 1
-
-    client = Client()
-    assert sync_pkg.guarded(client, "boom") is None
-    assert "boom" in caplog.text
-    assert sync_pkg.guarded(client, "ok", 1) == 2
-
-
-def test_guarded_treats_a_missing_endpoint_as_a_failure(caplog):
-    """The method is resolved by name INSIDE the try. Binding it at the call
-    site (`guarded(client.get_hrv_data, ...)`) would raise AttributeError
-    outside the guard, and every existing test fake — which has none of the new
-    performance endpoints — would lose its whole day."""
-    from garmin_dashboard import sync as sync_pkg
-
-    class Bare:
-        pass
-
-    assert sync_pkg.guarded(Bare(), "get_hrv_data") is None
+    assert sync.guarded(client.get_hrv_data, "2026-07-29") is None
     assert "get_hrv_data" in caplog.text
+    assert sync.guarded(client.get_stats_and_body, "2026-07-29") == STATS
+
+
+def test_a_missing_endpoint_fails_loudly_instead_of_syncing_none(conn):
+    """Only the call is guarded. The method is bound at the call site, so a
+    source without an endpoint — garminconnect renaming one upstream, say —
+    raises instead of turning into a silent None on every sync forever.
+    (test_sync_source.py catches the rename before it ships.)"""
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    source = FakeGarminSource()
+    renamed = SimpleNamespace(
+        get_stats_and_body=source.get_stats_and_body,
+        get_sleep_data=source.get_sleep_data,
+        get_training_readiness=source.get_training_readiness,
+    )
+
+    with pytest.raises(AttributeError, match="get_hrv_data"):
+        sync.daily.sync_day(conn, user_id, renamed, "2026-07-29")

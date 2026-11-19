@@ -21,7 +21,7 @@ def sync_day(
     """
     wrote = False
 
-    stats = guarded(client, "get_stats_and_body", day)
+    stats = guarded(client.get_stats_and_body, day)
     if stats is not None:
         upsert(
             conn,
@@ -48,7 +48,7 @@ def sync_day(
         )
         wrote = True
 
-    sleep_payload = guarded(client, "get_sleep_data", day)
+    sleep_payload = guarded(client.get_sleep_data, day)
     if sleep_payload is not None:
         dto = sleep_payload.get("dailySleepDTO") or {}
         if dto.get("sleepTimeSeconds") is not None:
@@ -98,7 +98,7 @@ def _sync_performance_day(
     raw: dict[str, Any] = {}
 
     # get_training_readiness returns a list; the first element is the day's row.
-    readiness_list = guarded(client, "get_training_readiness", day)
+    readiness_list = guarded(client.get_training_readiness, day)
     readiness = (readiness_list or [{}])[0] if readiness_list else {}
     if readiness:
         values |= {
@@ -111,7 +111,7 @@ def _sync_performance_day(
         }
         raw["training_readiness"] = readiness
 
-    hrv = guarded(client, "get_hrv_data", day) or {}
+    hrv = guarded(client.get_hrv_data, day) or {}
     summary = hrv.get("hrvSummary") or {}
     if summary:
         values |= {
@@ -129,7 +129,7 @@ def _sync_performance_day(
     # trust neither: a dict raises KeyError: 0 and a [None] raises
     # AttributeError, both outside guarded() and both costing the day its whole
     # performance row via the per-day handler in sync_user.
-    metrics = guarded(client, "get_max_metrics", day) or []
+    metrics = guarded(client.get_max_metrics, day) or []
     first = metrics[0] if isinstance(metrics, list) and metrics else None
     generic = (first.get("generic") or {}) if isinstance(first, dict) else {}
     if generic.get("vo2MaxPreciseValue") is not None:

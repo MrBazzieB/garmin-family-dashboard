@@ -97,13 +97,13 @@ def sync_day(
     landed. Each endpoint is guarded: SpO2 failing must not cost heart rate."""
     wrote = False
 
-    hr = guarded(client, "get_heart_rates", day)
+    hr = guarded(client.get_heart_rates, day)
     if hr and hr.get("startTimestampGMT"):
         points = _normalise(hr["startTimestampGMT"], hr.get("heartRateValues"))
         _store(conn, user_id, day, "heart_rate", points, hr)
         wrote = True
 
-    stress = guarded(client, "get_stress_data", day)
+    stress = guarded(client.get_stress_data, day)
     if stress and stress.get("startTimestampGMT"):
         anchor = stress["startTimestampGMT"]
         _store(
@@ -126,13 +126,13 @@ def sync_day(
         )
         wrote = True
 
-    spo2 = guarded(client, "get_spo2_data", day)
+    spo2 = guarded(client.get_spo2_data, day)
     if spo2 and spo2.get("startTimestampGMT"):
         points = _normalise(spo2["startTimestampGMT"], spo2.get("spO2HourlyAverages"))
         _store(conn, user_id, day, "spo2", points, spo2)
         wrote = True
 
-    resp = guarded(client, "get_respiration_data", day)
+    resp = guarded(client.get_respiration_data, day)
     if resp and resp.get("startTimestampGMT"):
         points = _normalise(
             resp["startTimestampGMT"], resp.get("respirationValuesArray")

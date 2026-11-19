@@ -37,7 +37,7 @@ def sync_ranges(
     """
     start, end = days[0], days[-1]
 
-    body = guarded(client, "get_body_composition", start, end)
+    body = guarded(client.get_body_composition, start, end)
     if not isinstance(body, dict):
         body = {}
     for entry in body.get("dateWeightList") or []:
@@ -60,7 +60,7 @@ def sync_ranges(
             },
         )
 
-    hill = guarded(client, "get_hill_score", start, end)
+    hill = guarded(client.get_hill_score, start, end)
     if not isinstance(hill, dict):
         hill = {}
     for row in hill.get("hillScoreDTOList") or []:
@@ -79,7 +79,7 @@ def sync_ranges(
         )
 
     # groupMap is keyed by week-start date, not by day.
-    endurance = guarded(client, "get_endurance_score", start, end)
+    endurance = guarded(client.get_endurance_score, start, end)
     if not isinstance(endurance, dict):
         endurance = {}
     for day, group in (endurance.get("groupMap") or {}).items():
@@ -87,7 +87,7 @@ def sync_ranges(
             conn, user_id, day, {"endurance_score": (group or {}).get("groupAverage")}
         )
 
-    tolerance = guarded(client, "get_running_tolerance", start, end) or []
+    tolerance = guarded(client.get_running_tolerance, start, end) or []
     for row in tolerance:
         day = row.get("calendarDate")
         if day:
@@ -164,7 +164,7 @@ def sync_snapshot(
     and training_status carries the latest VO2 max plus the date it was
     actually measured.
     """
-    status = guarded(client, "get_training_status", today)
+    status = guarded(client.get_training_status, today)
     if not isinstance(status, dict):
         status = {}
     generic = ((status.get("mostRecentVO2Max") or {}).get("generic")) or {}
@@ -188,10 +188,10 @@ def sync_snapshot(
     if status:
         _snapshot(conn, user_id, today, "training_status", status)
 
-    predictions = guarded(client, "get_race_predictions")
+    predictions = guarded(client.get_race_predictions)
     _snapshot(conn, user_id, today, "race_predictions", predictions)
 
-    ftp = guarded(client, "get_cycling_ftp")
+    ftp = guarded(client.get_cycling_ftp)
     if isinstance(ftp, list):
         ftp = ftp[0] if ftp else None
     if ftp:
@@ -205,7 +205,7 @@ def sync_snapshot(
             measured_on=(ftp.get("calendarDate") or "")[:10] or None,
         )
 
-    age = guarded(client, "get_fitnessage_data", today) or {}
+    age = guarded(client.get_fitnessage_data, today) or {}
     if age:
         _snapshot(conn, user_id, today, "fitness_age", age, value=age.get("fitnessAge"))
         _merge_performance(
@@ -220,7 +220,7 @@ def sync_snapshot(
 
     # Probed 2026-07-26: the range form returns empty lists on both accounts,
     # so only the latest value is available. Threshold HR is the useful number.
-    lactate = guarded(client, "get_lactate_threshold", latest=True) or {}
+    lactate = guarded(client.get_lactate_threshold, latest=True) or {}
     speed_hr = lactate.get("speed_and_heart_rate") or {}
     if speed_hr:
         _snapshot(
@@ -238,16 +238,16 @@ def sync_snapshot(
 
 def _sync_gear(conn: ConnectionLike, user_id: int, client: GarminSource) -> None:
     """Mirror Garmin gear read-only. Never creates or edits gear in Garmin."""
-    profile = guarded(client, "get_user_profile") or {}
+    profile = guarded(client.get_user_profile) or {}
     profile_id = profile.get("id")
     if not profile_id:
         return
-    items = guarded(client, "get_gear", profile_id) or []
+    items = guarded(client.get_gear, str(profile_id)) or []
     for item in items:
         uuid = item.get("uuid")
         if not uuid:
             continue
-        stats = guarded(client, "get_gear_stats", uuid)
+        stats = guarded(client.get_gear_stats, uuid)
         if not isinstance(stats, dict):
             stats = {}
         # displayName is "" on real payloads; customMakeModel carries the name

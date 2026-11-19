@@ -2,6 +2,7 @@
 sync package, so the tiers can import it at top level."""
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
@@ -23,16 +24,20 @@ def upsert(
     )
 
 
-def guarded(client: Any, method: str, *args: Any, **kwargs: Any) -> Any:
-    """Run one Garmin endpoint call, absorbing its failure.
+def guarded[**P, R](
+    endpoint: Callable[P, R], *args: P.args, **kwargs: P.kwargs
+) -> R | None:
+    """Call one Garmin endpoint, absorbing its failure.
 
     Per-endpoint isolation: HRV returning a 500 must not cost that day its
     steps or sleep. Returns None on failure so callers can skip the write.
-    The method is resolved by name inside the try so that a missing attribute
-    on a test fake is also absorbed rather than propagating.
+    Only the call is guarded: the caller binds the method (client.get_hrv_data),
+    so a source missing an endpoint raises AttributeError at the call site
+    instead of quietly syncing None forever.
     """
     try:
-        return getattr(client, method)(*args, **kwargs)
+        return endpoint(*args, **kwargs)
     except Exception as exc:
-        logger.warning("endpoint %s failed: %s", method, exc, exc_info=True)
+        name = getattr(endpoint, "__name__", repr(endpoint))
+        logger.warning("endpoint %s failed: %s", name, exc, exc_info=True)
         return None
