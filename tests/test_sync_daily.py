@@ -4,100 +4,23 @@ probed on 2026-07-26 against both accounts."""
 import pytest
 
 from garmin_dashboard import auth, sync
+from tests.garmin_fakes import FakeGarminSource, max_metrics
 
 
-class FakePerfClient:
-    """Per-day Garmin payloads, with per-endpoint failure injection.
+def _vo2_on(dates: set[str]):
+    """get_max_metrics with a reading only on `dates`. Garmin recomputes VO2
+    max only after a qualifying outdoor GPS activity with heart rate, so most
+    dates are genuinely empty."""
 
-    `vo2_dates` is the subset of dates where get_max_metrics returns a reading.
-    Garmin only recomputes VO2 max after a qualifying outdoor GPS activity with
-    heart rate, so most dates are genuinely empty.
-    """
+    def payload(cdate):
+        return max_metrics(cdate) if cdate in dates else []
 
-    def __init__(
-        self,
-        vo2_dates: set[str] | None = None,
-        fail_endpoints: set[str] | None = None,
-    ):
-        self.vo2_dates = vo2_dates
-        self.fail_endpoints = fail_endpoints or set()
-        self.calls: list[tuple[str, str]] = []
-
-    def _check(self, name: str, day: str):
-        self.calls.append((name, day))
-        if name in self.fail_endpoints:
-            raise RuntimeError(f"{name} returned 500")
-
-    def get_stats_and_body(self, cdate):
-        self._check("get_stats_and_body", cdate)
-        return {
-            "totalSteps": 12384,
-            "dailyStepGoal": 10000,
-            "restingHeartRate": 52,
-            "bodyBatteryMostRecentValue": 68,
-            "moderateIntensityMinutes": 32,
-            "vigorousIntensityMinutes": 41,
-            "intensityMinutesGoal": 150,
-        }
-
-    def get_sleep_data(self, cdate):
-        self._check("get_sleep_data", cdate)
-        return {
-            "dailySleepDTO": {
-                "sleepTimeSeconds": 27720,
-                "sleepScores": {"overall": {"value": 84}},
-            },
-            "restingHeartRate": 52,
-        }
-
-    def get_body_composition(self, startdate, enddate=None):
-        self._check("get_body_composition", startdate)
-        return {"dateWeightList": []}
-
-    def get_training_readiness(self, cdate):
-        self._check("get_training_readiness", cdate)
-        return [
-            {
-                "calendarDate": cdate,
-                "score": 75,
-                "level": "HIGH",
-                "feedbackShort": "WELL_RECOVERED",
-                "sleepScore": 78,
-                "recoveryTime": 1,
-                "acuteLoad": 464,
-            }
-        ]
-
-    def get_hrv_data(self, cdate):
-        self._check("get_hrv_data", cdate)
-        return {
-            "hrvSummary": {
-                "calendarDate": cdate,
-                "weeklyAvg": 37,
-                "lastNightAvg": 42,
-                "lastNight5MinHigh": 68,
-                "status": "BALANCED",
-            }
-        }
-
-    def get_max_metrics(self, cdate):
-        self._check("get_max_metrics", cdate)
-        if self.vo2_dates is not None and cdate not in self.vo2_dates:
-            return []
-        return [
-            {
-                "generic": {
-                    "calendarDate": cdate,
-                    "vo2MaxPreciseValue": 44.5,
-                    "vo2MaxValue": 45.0,
-                }
-            }
-        ]
+    return payload
 
 
 def test_per_day_sync_writes_readiness_hrv_and_intensity_minutes(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    sync.sync_user(conn, settings, user_id, days=2, client=FakePerfClient())
+    sync.sync_user(conn, settings, user_id, days=2, client=FakeGarminSource())
 
     rows = conn.execute(
         "SELECT * FROM performance_daily WHERE user_id = ? ORDER BY date", (user_id,)
@@ -119,12 +42,12 @@ def test_intensity_minutes_endpoint_is_never_called(conn, settings):
     """get_intensity_minutes_data duplicates fields stats_and_body already
     returns. Calling it would cost 365 extra requests per backfill for
     identical data."""
-    client = FakePerfClient()
+    client = FakeGarminSource()
     user_id = auth.create_user(conn, "alice", "pw123456")
     sync.sync_user(conn, settings, user_id, days=3, client=client)
 
-    assert not any(name == "get_intensity_minutes_data" for name, _ in client.calls)
-    assert not hasattr(client, "get_intensity_minutes_data")
+    assert "get_intensity_minutes_data" not in {call.method for call in client.calls}
+    assert client.unexpected == []
 
 
 def test_vo2_max_is_not_carried_forward_across_dates_without_a_reading(conn, settings):
@@ -133,7 +56,7 @@ def test_vo2_max_is_not_carried_forward_across_dates_without_a_reading(conn, set
     series into a staircase implying readings that never happened."""
     user_id = auth.create_user(conn, "alice", "pw123456")
     days = sync.dates_to_sync(5)
-    client = FakePerfClient(vo2_dates={days[0], days[4]})
+    client = FakeGarminSource({"get_max_metrics": _vo2_on({days[0], days[4]})})
     sync.sync_user(conn, settings, user_id, days=5, client=client)
 
     values = {
@@ -152,7 +75,7 @@ def test_vo2_max_stores_the_precise_value_not_the_rounded_one(conn, settings):
     """vo2MaxValue rounds 44.5 to 45.0, hiding most real movement in a metric
     that changes by tenths."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    sync.sync_user(conn, settings, user_id, days=1, client=FakePerfClient())
+    sync.sync_user(conn, settings, user_id, days=1, client=FakeGarminSource())
     value = conn.execute(
         "SELECT vo2_max FROM performance_daily WHERE user_id = ?", (user_id,)
     ).fetchone()["vo2_max"]
@@ -179,14 +102,13 @@ def test_a_malformed_max_metrics_payload_still_writes_the_days_other_metrics(
     per-day handler in sync_user swallows them and the user loses that day's
     readiness, HRV, and intensity minutes as well as the VO2 max."""
 
-    class MalformedMetricsClient(FakePerfClient):
-        def get_max_metrics(self, cdate):
-            self._check("get_max_metrics", cdate)
-            return payload
-
     user_id = auth.create_user(conn, "alice", "pw123456")
     result = sync.sync_user(
-        conn, settings, user_id, days=2, client=MalformedMetricsClient()
+        conn,
+        settings,
+        user_id,
+        days=2,
+        client=FakeGarminSource({"get_max_metrics": payload}),
     )
 
     assert result.error is None
@@ -205,7 +127,7 @@ def test_one_failing_endpoint_does_not_cost_the_day_its_other_metrics(conn, sett
     """Per-endpoint isolation. Before this, an HRV 500 aborted the whole day
     and the user silently lost their step count."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    client = FakePerfClient(fail_endpoints={"get_hrv_data"})
+    client = FakeGarminSource(fail={"get_hrv_data"})
     result = sync.sync_user(conn, settings, user_id, days=2, client=client)
 
     assert result.days == 2
@@ -226,7 +148,11 @@ def test_a_user_with_no_vo2_max_at_all_syncs_cleanly(conn, settings):
     only, so Garmin has never computed a VO2 max. It must not error."""
     user_id = auth.create_user(conn, "indoor", "pw123456")
     result = sync.sync_user(
-        conn, settings, user_id, days=3, client=FakePerfClient(vo2_dates=set())
+        conn,
+        settings,
+        user_id,
+        days=3,
+        client=FakeGarminSource({"get_max_metrics": []}),
     )
 
     assert result.error is None
@@ -240,8 +166,8 @@ def test_a_user_with_no_vo2_max_at_all_syncs_cleanly(conn, settings):
 
 def test_repeated_sync_updates_performance_rows_without_duplicating(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    sync.sync_user(conn, settings, user_id, days=3, client=FakePerfClient())
-    sync.sync_user(conn, settings, user_id, days=3, client=FakePerfClient())
+    sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminSource())
+    sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminSource())
     count = conn.execute(
         "SELECT COUNT(*) AS c FROM performance_daily WHERE user_id = ?", (user_id,)
     ).fetchone()["c"]

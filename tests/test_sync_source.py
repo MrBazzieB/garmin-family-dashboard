@@ -9,6 +9,7 @@ import pytest
 from garminconnect import Garmin
 
 from garmin_dashboard.sync.source import GarminSource
+from tests.garmin_fakes import DEFAULT_PAYLOADS, FakeGarminSource
 
 ENDPOINTS = sorted(typing.get_protocol_members(GarminSource))
 
@@ -57,3 +58,22 @@ def test_garminconnect_provides_every_endpoint(name):
         pytest.fail(
             f"Garmin.{name}{inspect.signature(method)} rejects sync's call: {exc}"
         )
+
+
+@pytest.mark.parametrize("name", ENDPOINTS)
+def test_the_fake_implements_every_endpoint_with_the_protocols_call_shape(name):
+    method = getattr(FakeGarminSource, name)
+    positional, keywords = _call_shape(name)
+    inspect.signature(method).bind(object(), *positional, **keywords)
+    assert name in DEFAULT_PAYLOADS
+
+
+def test_the_fake_serves_nothing_the_protocol_does_not_declare():
+    """Otherwise a test could pass against an endpoint production lacks."""
+    served = {
+        name
+        for name in vars(FakeGarminSource)
+        if name.startswith("get_") or name == "connectapi"
+    }
+    assert served == set(ENDPOINTS)
+    assert set(DEFAULT_PAYLOADS) == set(ENDPOINTS)
