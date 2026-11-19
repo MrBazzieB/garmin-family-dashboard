@@ -221,59 +221,49 @@ def test_suggest_workouts_503_when_unconfigured(client, conn):
     assert response.status_code == 503
 
 
-def test_suggest_workouts_week_out_of_range_is_422(client, conn, monkeypatch):
-    from garmin_dashboard import coach, llm
+def _scripted_coach(app, client, *steps):
+    from garmin_dashboard.api import deps
+    from tests.llm_fakes import ScriptedLLM
 
+    client.put(
+        "/api/coach/settings",
+        json={"provider": "local", "api_url": "http://x/v1", "model": "m"},
+    )
+    fake = ScriptedLLM(*steps)
+    app.dependency_overrides[deps.llm_factory] = lambda: lambda config: fake
+    return fake
+
+
+def test_suggest_workouts_week_out_of_range_is_422(app, client, conn):
     mine = _login(client, conn)
     plan_id, _ = _seed_plan(conn, mine, state="active", weeks=2)
-    monkeypatch.setattr(
-        coach,
-        "load_coach_config",
-        lambda *a: llm.LLMConfig(
-            provider="openai_compatible", api_url="http://x", model="m", api_key=None
-        ),
-    )
+    fake = _scripted_coach(app, client)
     assert (
         client.post(f"/api/plans/{plan_id}/suggest-workouts?week=3").status_code == 422
     )
     assert (
         client.post(f"/api/plans/{plan_id}/suggest-workouts?week=0").status_code == 422
     )
+    assert fake.calls == []
 
 
-def test_suggest_workouts_returns_prose_and_stores_nothing(client, conn, monkeypatch):
-    from garmin_dashboard import coach, llm
+def test_suggest_workouts_returns_prose_and_stores_nothing(app, client, conn):
+    from tests.llm_fakes import text
 
     mine = _login(client, conn)
     plan_id, _ = _seed_plan(conn, mine, state="active")
-    monkeypatch.setattr(
-        coach,
-        "load_coach_config",
-        lambda *a: llm.LLMConfig(
-            provider="openai_compatible", api_url="http://x", model="m", api_key=None
-        ),
-    )
-    monkeypatch.setattr(
-        coach, "run_suggest_workouts", lambda *a, **k: "## Week 1\n- easy run"
-    )
+    fake = _scripted_coach(app, client, text("## Week 1\n- easy run"))
     body = client.post(f"/api/plans/{plan_id}/suggest-workouts?week=1").json()
     assert body == {"suggestion": "## Week 1\n- easy run"}
+    assert "steps at_least 50000" in fake.calls[0].last["content"]
     assert conn.execute("SELECT COUNT(*) AS n FROM chat_messages").fetchone()["n"] == 0
 
 
-def test_suggest_workouts_404_house_pattern(client, conn, monkeypatch):
-    from garmin_dashboard import coach, llm
-
+def test_suggest_workouts_404_house_pattern(app, client, conn):
     _login(client, conn)
     theirs = auth.create_user(conn, "them", "pw123456")
     plan_id, _ = _seed_plan(conn, theirs, state="active")
-    monkeypatch.setattr(
-        coach,
-        "load_coach_config",
-        lambda *a: llm.LLMConfig(
-            provider="openai_compatible", api_url="http://x", model="m", api_key=None
-        ),
-    )
+    _scripted_coach(app, client)
     foreign = client.post(f"/api/plans/{plan_id}/suggest-workouts?week=1")
     missing = client.post("/api/plans/99999/suggest-workouts?week=1")
     assert foreign.status_code == missing.status_code == 404

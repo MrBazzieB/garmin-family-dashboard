@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from garmin_dashboard import auth, chart_spec, coach, llm
-from garmin_dashboard.api.deps import CurrentUserData
-from garmin_dashboard.user_data import UserData
+from garmin_dashboard.api import deps
+from garmin_dashboard.api.deps import CoachLLM, CurrentUserData
 
 router = APIRouter(prefix="/api/coach", tags=["coach"])
 
@@ -78,6 +78,7 @@ class TestResult(BaseModel):
 def test_connection(
     payload: CoachSettingsIn,
     data: CurrentUserData,
+    factory: Annotated[deps.LLMFactory, Depends(deps.llm_factory)],
 ) -> TestResult:
     api_key = payload.api_key
     if not api_key:
@@ -90,8 +91,7 @@ def test_connection(
         api_key=api_key or None,
     )
     try:
-        llm.chat(
-            config,
+        factory(config).chat(
             "You are a connection test.",
             [{"role": "user", "content": "Reply with OK"}],
             max_tokens=16,
@@ -128,21 +128,13 @@ class ExplainOut(BaseModel):
     explanation: str
 
 
-def _require_config(request: Request, data: UserData) -> llm.LLMConfig:
-    config = coach.load_coach_config(data, request.app.state.settings)
-    if config is None:
-        raise HTTPException(status_code=503, detail="coach not configured")
-    return config
-
-
 @router.post("/chat", response_model=ChatOut)
 def chat(
     payload: ChatIn,
-    request: Request,
     data: CurrentUserData,
+    client: CoachLLM,
 ) -> ChatOut:
     conn, user_id = data.conn, data.user_id
-    config = _require_config(request, data)
     rows = conn.execute(
         "SELECT role, content FROM chat_messages WHERE user_id = ?"
         " ORDER BY id DESC LIMIT 20",
@@ -152,7 +144,7 @@ def chat(
     try:
         result = coach.run_chat(
             data,
-            config,
+            client,
             history,
             payload.message,
             page_context=payload.page_context,
@@ -213,12 +205,11 @@ class BuildChartOut(BaseModel):
 @router.post("/build-chart", response_model=BuildChartOut)
 def build_chart(
     payload: BuildChartIn,
-    request: Request,
     data: CurrentUserData,
+    client: CoachLLM,
 ) -> BuildChartOut:
-    config = _require_config(request, data)
     try:
-        result = coach.run_build_chart(config, payload.prompt)
+        result = coach.run_build_chart(client, payload.prompt)
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     if not result.ok:
@@ -232,12 +223,11 @@ def build_chart(
 @router.post("/explain", response_model=ExplainOut)
 def explain(
     spec: chart_spec.ChartSpec,
-    request: Request,
     data: CurrentUserData,
+    client: CoachLLM,
 ) -> ExplainOut:
-    config = _require_config(request, data)
     try:
-        text = coach.run_explain(data, config, spec)
+        text = coach.run_explain(data, client, spec)
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return ExplainOut(explanation=text)

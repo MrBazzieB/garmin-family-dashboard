@@ -527,7 +527,7 @@ class ChatResult:
 
 def run_chat(
     data: UserData,
-    config: llm.LLMConfig,
+    client: llm.LLM,
     history: list[dict],
     message: str,
     page_context: str | None = None,
@@ -538,12 +538,12 @@ def run_chat(
     ctx = ToolContext(data)
     messages = list(history) + [{"role": "user", "content": message}]
     try:
-        reply = _tool_loop(ctx, config, system, messages)
+        reply = _tool_loop(ctx, client, system, messages)
     except llm.LLMError:
         # Tool-calling failure degrades to snapshot-only — graceful
         # degradation by design rather than by apology.
-        reply = llm.chat(
-            config, system, list(history) + [{"role": "user", "content": message}]
+        reply = client.chat(
+            system, list(history) + [{"role": "user", "content": message}]
         )
     if reply.stop == "refusal":
         return ChatResult(
@@ -555,10 +555,10 @@ def run_chat(
 
 
 def _tool_loop(
-    ctx: ToolContext, config: llm.LLMConfig, system: str, messages: list[dict]
+    ctx: ToolContext, client: llm.LLM, system: str, messages: list[dict]
 ) -> llm.LLMReply:
     for _ in range(MAX_TOOL_ITERATIONS):
-        reply = llm.chat(config, system, messages, tools=TOOLS)
+        reply = client.chat(system, messages, tools=TOOLS)
         if not reply.tool_calls:
             return reply
         messages.append(
@@ -575,12 +575,12 @@ def _tool_loop(
             "content": "Tool budget exhausted — answer now with what you have.",
         }
     )
-    return llm.chat(config, system, messages)
+    return client.chat(system, messages)
 
 
 def run_explain(
     data: UserData,
-    config: llm.LLMConfig,
+    client: llm.LLM,
     spec: chart_spec.ChartSpec,
 ) -> str:
     series_list = chart_spec.execute(data.conn, data.user_id, spec, data.today)
@@ -592,10 +592,8 @@ def run_explain(
             if p.value is not None
         )
         lines.append(f"{series.label} ({series.unit}): {points or 'no data'}")
-    reply = llm.chat(
-        config,
-        _EXPLAIN_SYSTEM,
-        [{"role": "user", "content": "\n".join(lines)}],
+    reply = client.chat(
+        _EXPLAIN_SYSTEM, [{"role": "user", "content": "\n".join(lines)}]
     )
     if reply.stop == "refusal":
         return "The model declined to explain this chart."
@@ -612,7 +610,7 @@ general training guidance and suggest a professional for medical concerns."""
 
 def run_suggest_workouts(
     data: UserData,
-    config: llm.LLMConfig,
+    client: llm.LLM,
     plan: plans_mod.Plan,
     week: int,
 ) -> str:
@@ -636,8 +634,8 @@ def run_suggest_workouts(
         lines.append("This week has no targets (rest week).")
     lines.extend(_activity_lines(data))
     lines.append("Suggest sessions for the remainder of this week.")
-    reply = llm.chat(
-        config, _SUGGEST_SYSTEM, [{"role": "user", "content": "\n".join(lines)}]
+    reply = client.chat(
+        _SUGGEST_SYSTEM, [{"role": "user", "content": "\n".join(lines)}]
     )
     if reply.stop == "refusal":
         return "The model declined to suggest workouts."
@@ -728,7 +726,7 @@ class BuildResult:
     message: str | None = None
 
 
-def run_build_chart(config: llm.LLMConfig, prompt: str) -> BuildResult:
+def run_build_chart(client: llm.LLM, prompt: str) -> BuildResult:
     """Bounded build loop: validation errors are fed back as tool results the
     model can retry against (the M12 pattern); a refusal, a prose-only answer,
     or exhausted attempts returns an honest failure — never a guessed chart.
@@ -741,7 +739,7 @@ def run_build_chart(config: llm.LLMConfig, prompt: str) -> BuildResult:
     system = _BUILD_SYSTEM.format(catalogue=catalogue)
     messages: list[dict] = [{"role": "user", "content": prompt}]
     for _ in range(MAX_BUILD_ATTEMPTS):
-        reply = llm.chat(config, system, messages, tools=[BUILD_TOOL])
+        reply = client.chat(system, messages, tools=[BUILD_TOOL])
         if reply.stop == "refusal":
             return BuildResult(
                 ok=False, message="The model declined to build this chart."

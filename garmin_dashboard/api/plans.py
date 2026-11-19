@@ -4,11 +4,11 @@ rule that a request can never write state='proposed'."""
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from garmin_dashboard import chart_spec, coach, goals, llm, plans
-from garmin_dashboard.api.deps import CurrentUserData
+from garmin_dashboard.api.deps import CoachLLM, CurrentUserData
 from garmin_dashboard.user_data import UserData
 
 router = APIRouter(prefix="/api/plans", tags=["plans"])
@@ -187,19 +187,16 @@ class SuggestOut(BaseModel):
 def suggest_workouts(
     plan_id: int,
     week: int,
-    request: Request,
     data: CurrentUserData,
+    client: CoachLLM,
 ) -> SuggestOut:
     """Ephemeral prose only — nothing is stored, per the design's 'some weeks
     the user does their own thing' model."""
-    config = coach.load_coach_config(data, request.app.state.settings)
-    if config is None:
-        raise HTTPException(status_code=503, detail="coach not configured")
     plan = plans.get(data.conn, data.user_id, plan_id)
     if week < 1 or week > plan.num_weeks:
         raise HTTPException(status_code=422, detail="week out of range for this plan")
     try:
-        text = coach.run_suggest_workouts(data, config, plan, week)
+        text = coach.run_suggest_workouts(data, client, plan, week)
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return SuggestOut(suggestion=text)
