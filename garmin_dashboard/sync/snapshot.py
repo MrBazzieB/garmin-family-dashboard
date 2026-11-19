@@ -2,8 +2,8 @@ import json
 from typing import Any, NamedTuple
 
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync import gear
 from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.gear import sync_gear
 from garmin_dashboard.sync.source import GarminSource, Payload
 
 
@@ -216,7 +216,7 @@ def sync_snapshot(
     if lactate is not None:
         _snapshot(conn, user_id, today, lactate)
 
-    gear.sync_gear(conn, user_id, client)
+    sync_gear(conn, user_id, client)
 
 
 def _day(value: Any) -> str | None:
