@@ -2,6 +2,10 @@
 has no named getter in garminconnect 0.3.6, so the step goes through the
 library's public connectapi() passthrough (verified live 2026-08-01)."""
 
+import sqlite3
+
+import pytest
+
 from garmin_dashboard import auth
 from garmin_dashboard.sync import races
 from tests.garmin_fakes import FakeGarminSource
@@ -62,9 +66,7 @@ def test_failed_fetch_keeps_the_previous_list(conn):
     """Per-user error isolation: a Garmin hiccup must not wipe the card."""
     uid = auth.create_user(conn, "a", "pw123456")
     races.sync_races(conn, uid, _calendar([_event()]))
-    count = races.sync_races(
-        conn, uid, FakeGarminSource(fail={"connectapi": RuntimeError("garmin down")})
-    )
+    count = races.sync_races(conn, uid, FakeGarminSource(fail={"connectapi"}))
 
     assert count == 0
     assert [r["name"] for r in _rows(conn, uid)] == ["HYROX"]
@@ -137,6 +139,20 @@ def test_all_malformed_payload_keeps_the_previous_list(conn):
     assert [r["name"] for r in _rows(conn, uid)] == ["HYROX"]
 
 
+def test_a_failed_replace_rolls_back_to_the_previous_list(conn):
+    """Delete + insert is one transaction: a write that fails partway (here a
+    duplicate event id hitting the primary key) must not leave the user with
+    an empty or half-written list."""
+    uid = auth.create_user(conn, "a", "pw123456")
+    races.sync_races(conn, uid, _calendar([_event()]))
+
+    with pytest.raises(sqlite3.IntegrityError):
+        races.sync_races(conn, uid, _calendar([_event(7), _event(7)]))
+
+    assert [r["event_id"] for r in _rows(conn, uid)] == [28079597]
+    assert not conn.in_transaction
+
+
 def test_sync_races_only_touches_the_given_user(conn):
     """The privacy invariant applied to the replace-all DELETE."""
     a = auth.create_user(conn, "a", "pw123456")
@@ -150,8 +166,8 @@ def test_sync_races_only_touches_the_given_user(conn):
 
 
 def test_sync_user_runs_the_races_step(conn, settings, monkeypatch):
-    """sync_user must actually call the step — and a races failure must not
-    poison the rest of the sync (per-step isolation)."""
+    """sync_user must actually call the step — and a bug in it must not
+    poison the rest of the sync (per-step isolation), though it is reported."""
     from garmin_dashboard import sync as sync_mod
 
     uid = auth.create_user(conn, "a", "pw123456")
@@ -165,5 +181,5 @@ def test_sync_user_runs_the_races_step(conn, settings, monkeypatch):
     result = sync_mod.sync_user(conn, settings, uid, days=1, client=FakeGarminSource())
 
     assert calls == [uid]
-    assert result.error is None
+    assert result.error == "race sync failed: RuntimeError: races blew up"
     assert result.days == 1

@@ -11,6 +11,7 @@ import logging
 from datetime import date as date_type
 from typing import Any
 
+from garmin_dashboard import db
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded
 from garmin_dashboard.sync.source import GarminSource
@@ -51,10 +52,9 @@ def sync_races(conn: ConnectionLike, user_id: int, client: GarminSource) -> int:
             user_id,
         )
         return 0
-    # Connections are autocommit; delete + insert must be one transaction so a
-    # mid-write failure can't leave a half-replaced list.
-    conn.execute("BEGIN")
-    try:
+    # Delete + insert is one transaction so a mid-write failure can't leave a
+    # half-replaced list.
+    with db.transaction(conn):
         conn.execute("DELETE FROM race_events WHERE user_id = ?", (user_id,))
         conn.executemany(
             "INSERT INTO race_events (user_id, event_id, name, date, location,"
@@ -62,10 +62,6 @@ def sync_races(conn: ConnectionLike, user_id: int, client: GarminSource) -> int:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             rows,
         )
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
     return len(rows)
 
 

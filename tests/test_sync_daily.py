@@ -4,7 +4,7 @@ probed on 2026-07-26 against both accounts."""
 import pytest
 
 from garmin_dashboard import auth, sync
-from tests.garmin_fakes import FakeGarminSource, max_metrics
+from tests.garmin_fakes import TODAY, FakeGarminSource, max_metrics
 
 
 def _vo2_on(dates: set[str]):
@@ -55,9 +55,9 @@ def test_vo2_max_is_not_carried_forward_across_dates_without_a_reading(conn, set
     Filling the gaps with the last known value would turn a sparse measurement
     series into a staircase implying readings that never happened."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    days = sync.dates_to_sync(5)
+    days = sync.dates_to_sync(5, TODAY)
     client = FakeGarminSource({"get_max_metrics": _vo2_on({days[0], days[4]})})
-    sync.sync_user(conn, settings, user_id, days=5, client=client)
+    sync.sync_user(conn, settings, user_id, days=5, client=client, today=TODAY)
 
     values = {
         row["date"]: row["vo2_max"]
@@ -172,3 +172,29 @@ def test_repeated_sync_updates_performance_rows_without_duplicating(conn, settin
         "SELECT COUNT(*) AS c FROM performance_daily WHERE user_id = ?", (user_id,)
     ).fetchone()["c"]
     assert count == 3
+
+
+def test_malformed_nested_payloads_cost_only_their_own_fields(conn, settings):
+    """A nested field of the wrong shape used to raise out of the parser:
+    the day lost its sleep and performance rows and, now that bugs are
+    reported, the sync would be marked failed for Garmin's odd payload."""
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    client = FakeGarminSource(
+        {
+            "get_sleep_data": {"dailySleepDTO": [{"sleepTimeSeconds": 27720}]},
+            "get_hrv_data": {"hrvSummary": "BALANCED"},
+        }
+    )
+    result = sync.sync_user(conn, settings, user_id, days=2, client=client)
+
+    assert result.error is None
+    assert result.days == 2
+    perf = conn.execute(
+        "SELECT * FROM performance_daily WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    assert perf["readiness_score"] == 75
+    assert perf["hrv_status"] is None
+    sleep_rows = conn.execute(
+        "SELECT COUNT(*) AS c FROM sleep WHERE user_id = ?", (user_id,)
+    ).fetchone()["c"]
+    assert sleep_rows == 0

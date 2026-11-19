@@ -3,7 +3,7 @@ import logging
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.common import as_dict, guarded, upsert
 from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
@@ -51,13 +51,18 @@ def sync_day(
 def parse_daily_summary(day: str, stats: Payload) -> dict[str, Any] | None:
     if not isinstance(stats, dict):
         return None
+    active_seconds = stats.get("highlyActiveSeconds")
     return {
         "date": day,
         "steps": stats.get("totalSteps"),
         "step_goal": stats.get("dailyStepGoal"),
         "distance_m": stats.get("totalDistanceMeters"),
         "calories": stats.get("totalKilocalories"),
-        "active_minutes": (stats.get("highlyActiveSeconds") or 0) // 60 or None,
+        "active_minutes": (
+            active_seconds // 60 or None
+            if isinstance(active_seconds, (int, float))
+            else None
+        ),
         "floors_climbed": stats.get("floorsAscended"),
         "resting_hr": stats.get("restingHeartRate"),
         "min_hr": stats.get("minHeartRate"),
@@ -75,10 +80,10 @@ def parse_sleep(day: str, payload: Payload) -> dict[str, Any] | None:
     with sleepTimeSeconds null rather than an error."""
     if not isinstance(payload, dict):
         return None
-    dto = payload.get("dailySleepDTO") or {}
+    dto = as_dict(payload.get("dailySleepDTO"))
     if dto.get("sleepTimeSeconds") is None:
         return None
-    scores = dto.get("sleepScores") or {}
+    scores = as_dict(dto.get("sleepScores"))
     return {
         "date": day,
         "total_seconds": dto.get("sleepTimeSeconds"),
@@ -86,7 +91,7 @@ def parse_sleep(day: str, payload: Payload) -> dict[str, Any] | None:
         "light_seconds": dto.get("lightSleepSeconds"),
         "rem_seconds": dto.get("remSleepSeconds"),
         "awake_seconds": dto.get("awakeSleepSeconds"),
-        "sleep_score": (scores.get("overall") or {}).get("value"),
+        "sleep_score": as_dict(scores.get("overall")).get("value"),
         "resting_hr": payload.get("restingHeartRate"),
         "avg_respiration": dto.get("averageRespirationValue"),
         "raw_json": json.dumps(payload),
@@ -121,7 +126,7 @@ def parse_performance_day(
         }
         raw["training_readiness"] = first
 
-    summary = (hrv.get("hrvSummary") or {}) if isinstance(hrv, dict) else {}
+    summary = as_dict(as_dict(hrv).get("hrvSummary"))
     if summary:
         values |= {
             "hrv_last_night_avg": summary.get("lastNightAvg"),
@@ -138,7 +143,7 @@ def parse_performance_day(
     # trust neither: a dict would raise KeyError: 0 and a [None]
     # AttributeError, costing the day its whole performance row.
     metric = max_metrics[0] if isinstance(max_metrics, list) and max_metrics else None
-    generic = (metric.get("generic") or {}) if isinstance(metric, dict) else {}
+    generic = as_dict(as_dict(metric).get("generic"))
     if generic.get("vo2MaxPreciseValue") is not None:
         values["vo2_max"] = generic["vo2MaxPreciseValue"]
         raw["max_metrics"] = generic

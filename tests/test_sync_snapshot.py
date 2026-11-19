@@ -4,7 +4,7 @@ sync rather than once per day."""
 import pytest
 
 from garmin_dashboard import auth, sync
-from tests.garmin_fakes import FakeGarminSource, max_metrics
+from tests.garmin_fakes import TODAY, FakeGarminSource, max_metrics
 
 # Garmin has never computed VO2 max for this user (indoor training only): the
 # status carries generic=None and no day has a reading.
@@ -34,8 +34,10 @@ def test_range_endpoints_are_called_once_not_once_per_day(conn, settings):
 
 def test_hill_score_range_writes_one_performance_row_per_day(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    days = sync.dates_to_sync(5)
-    sync.sync_user(conn, settings, user_id, days=5, client=FakeGarminSource())
+    days = sync.dates_to_sync(5, TODAY)
+    sync.sync_user(
+        conn, settings, user_id, days=5, client=FakeGarminSource(), today=TODAY
+    )
 
     rows = {
         row["date"]: row
@@ -55,8 +57,10 @@ def test_every_range_and_merge_write_actually_lands(conn, settings):
     stored. Without value assertions, deleting any one of these writes leaves
     the suite green while the metric silently disappears from every chart."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    days = sync.dates_to_sync(5)
-    sync.sync_user(conn, settings, user_id, days=5, client=FakeGarminSource())
+    days = sync.dates_to_sync(5, TODAY)
+    sync.sync_user(
+        conn, settings, user_id, days=5, client=FakeGarminSource(), today=TODAY
+    )
 
     # endurance_score is keyed by the week-start date the groupMap uses, and
     # running_tolerance by the week's calendarDate — both days[0] in the fake.
@@ -175,14 +179,14 @@ def test_vo2_falls_back_to_the_last_measured_day_when_today_has_no_status(
     account with a 44.6 reading the day before. Without the fallback no
     snapshot row is ever written and the tile shows "no VO2 max yet" for a
     user who has one."""
-    days = sync.dates_to_sync(3)
+    days = sync.dates_to_sync(3, TODAY)
 
     def yesterday_only(cdate):
         return max_metrics(cdate, vo2=44.6) if cdate == days[-2] else []
 
     client = FakeGarminSource(NO_VO2 | {"get_max_metrics": yesterday_only})
     user_id = auth.create_user(conn, "alice", "pw123456")
-    sync.sync_user(conn, settings, user_id, days=3, client=client)
+    sync.sync_user(conn, settings, user_id, days=3, client=client, today=TODAY)
 
     row = conn.execute(
         "SELECT * FROM performance_snapshot WHERE user_id = ? AND kind = 'vo2_max'",

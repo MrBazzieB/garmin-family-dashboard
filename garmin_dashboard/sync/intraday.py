@@ -17,14 +17,21 @@ from datetime import date as date_type
 
 from garmin_dashboard import windows
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.common import as_dict, as_list, guarded, upsert
 from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
 
 
-def _epoch_ms(iso_gmt: str) -> int:
-    return int(datetime.fromisoformat(iso_gmt).replace(tzinfo=UTC).timestamp() * 1000)
+def _epoch_ms(iso_gmt: Payload) -> int | None:
+    """The anchor as epoch milliseconds, or None if it isn't an ISO datetime."""
+    if not isinstance(iso_gmt, str):
+        return None
+    try:
+        anchor = datetime.fromisoformat(iso_gmt)
+    except ValueError:
+        return None
+    return int(anchor.replace(tzinfo=UTC).timestamp() * 1000)
 
 
 Points = list[tuple[int, float | None]]
@@ -32,25 +39,27 @@ Points = list[tuple[int, float | None]]
 
 def parse_series(payload: Payload, key: str, value_index: int = 1) -> Points | None:
     """One intraday series out of a day's payload, or None when the payload
-    is not a day of data (a failed call, or no startTimestampGMT anchor).
+    is not a day of data (a failed call, or no parseable startTimestampGMT
+    anchor — offsets cannot be computed without it).
 
     A day with the anchor but no values is [] — "fetched, nothing there" must
     stay distinguishable from "never fetched".
     """
-    if not isinstance(payload, dict) or not payload.get("startTimestampGMT"):
+    start_ms = _epoch_ms(as_dict(payload).get("startTimestampGMT"))
+    if start_ms is None:
         return None
-    return _normalise(payload["startTimestampGMT"], payload.get(key), value_index)
+    return _normalise(start_ms, payload.get(key), value_index)
 
 
-def _normalise(start_gmt: str, rows: Payload, value_index: int = 1) -> Points:
+def _normalise(start_ms: int, rows: Payload, value_index: int = 1) -> Points:
     """[epoch_ms, ..., value, ...] pairs -> (offset_seconds, value) tuples.
 
-    Values below zero are Garmin's off-wrist markers, stored as NULL. A None
-    rows argument (Garmin's "no data" for the day) yields an empty list.
+    Values below zero are Garmin's off-wrist markers, stored as NULL, as is
+    a value that is not a number. A None rows argument (Garmin's "no data"
+    for the day) yields an empty list.
     """
-    start_ms = _epoch_ms(start_gmt)
     points: Points = []
-    for row in rows if isinstance(rows, list) else []:
+    for row in as_list(rows):
         if not isinstance(row, list) or len(row) <= value_index:
             continue
         if not isinstance(row[0], (int, float)):
@@ -59,7 +68,7 @@ def _normalise(start_gmt: str, rows: Payload, value_index: int = 1) -> Points:
         if offset < 0:
             continue
         value = row[value_index]
-        if isinstance(value, (int, float)) and value < 0:
+        if not isinstance(value, (int, float)) or value < 0:
             value = None
         points.append((int(offset), value))
     return points
@@ -140,26 +149,19 @@ def sync_intraday(
     client: GarminSource,
     day_list: list[str],
     retention_days: int,
-    today: date_type | None = None,
+    today: date_type,
 ) -> int:
     """Sync intraday for the retention window only. A 365-day backfill must not
-    make 4 calls for each of 358 days the next prune would delete."""
-    cutoff = windows.retention_cutoff(retention_days, today or windows.today())
+    make 4 calls for each of 358 days the next prune would delete. Endpoint
+    failures are absorbed per series by guarded(); anything else is a bug and
+    propagates for sync_user to report."""
+    cutoff = windows.retention_cutoff(retention_days, today)
     synced = 0
     for day in day_list:
         if day < cutoff:
             continue
-        try:
-            if sync_day(conn, user_id, client, day):
-                synced += 1
-        except Exception as exc:
-            logger.warning(
-                "intraday sync failed for user %s on %s: %s",
-                user_id,
-                day,
-                exc,
-                exc_info=True,
-            )
+        if sync_day(conn, user_id, client, day):
+            synced += 1
     return synced
 
 
@@ -167,11 +169,11 @@ def prune(
     conn: ConnectionLike,
     user_id: int,
     retention_days: int,
-    today: date_type | None = None,
+    today: date_type,
 ) -> int:
     """Delete points AND ledger rows older than the cutoff. The absent ledger
     row is what tells the day page "aged out" within the API's cutoff check."""
-    cutoff = windows.retention_cutoff(retention_days, today or windows.today())
+    cutoff = windows.retention_cutoff(retention_days, today)
     cursor = conn.execute(
         "DELETE FROM intraday_point WHERE user_id = ? AND date < ?",
         (user_id, cutoff),

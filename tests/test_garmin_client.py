@@ -1,4 +1,6 @@
 import pytest
+import requests
+from garminconnect import Garmin
 
 from garmin_dashboard import garmin_client
 from tests.fakes import FakeGarmin, reset_fake_garmin
@@ -97,3 +99,76 @@ def test_load_client_raises_token_expired_when_tokens_are_rejected(tmp_path):
     FakeGarmin.tokens_valid = False
     with pytest.raises(garmin_client.TokenExpiredError):
         garmin_client.load_client(tmp_path, 7, factory=FakeGarmin)
+
+
+class _Response:
+    def __init__(self, status_code, body=None):
+        self.status_code = status_code
+        self._body = body
+        self.text = "<html>maintenance</html>"
+        self.content = self.text.encode()
+
+    def json(self):
+        if self._body is None:
+            raise requests.exceptions.JSONDecodeError("Expecting value", self.text, 0)
+        return self._body
+
+
+def _garmin_answering(behaviour):
+    """A real garminconnect.Garmin whose HTTP session is replaced, so the
+    library's own error translation runs on each simulated failure."""
+    garmin = Garmin(retry_attempts=0)
+    garmin.client.di_token = "token"  # not a JWT: no expiry, no refresh
+    garmin.client._refresh_session = lambda: None
+
+    def request(method, url, **kwargs):
+        return behaviour()
+
+    garmin.client._api_session.request = request
+    return garmin
+
+
+def _raise(exc):
+    def behaviour():
+        raise exc
+
+    return behaviour
+
+
+@pytest.mark.parametrize(
+    "behaviour",
+    [
+        _raise(requests.ConnectionError("connection reset")),
+        _raise(requests.Timeout("read timed out")),
+        lambda: _Response(500, {"message": "oops"}),
+        lambda: _Response(404, {}),
+        lambda: _Response(429, {}),
+        lambda: _Response(200, None),  # a body that is not JSON
+    ],
+    ids=["connection", "timeout", "http-500", "http-404", "http-429", "bad-json"],
+)
+def test_garminconnect_raises_only_endpoint_errors_for_transport_failures(
+    behaviour,
+):
+    """sync's guarded() absorbs exactly ENDPOINT_ERRORS. That is only safe if
+    the installed garminconnect still translates raw requests exceptions and
+    undecodable bodies into its own exception types — pinned here, so an
+    upstream change fails a test instead of aborting whole sync tiers."""
+    garmin = _garmin_answering(behaviour)
+    with pytest.raises(garmin_client.ENDPOINT_ERRORS):
+        garmin.get_hrv_data("2026-07-29")
+
+
+def test_garminconnect_raises_an_auth_error_for_rejected_tokens():
+    garmin = _garmin_answering(lambda: _Response(401, {}))
+    with pytest.raises(garmin_client.AUTH_ERRORS):
+        garmin.get_hrv_data("2026-07-29")
+
+
+def test_auth_errors_are_not_endpoint_errors():
+    """An auth failure must never be absorbed per endpoint: every later call
+    would fail the same way while the user's status stayed 'ok'."""
+    assert not any(
+        issubclass(auth, garmin_client.ENDPOINT_ERRORS)
+        for auth in garmin_client.AUTH_ERRORS
+    )

@@ -380,3 +380,181 @@ def test_a_day_without_an_anchor_is_not_a_series_but_no_values_is_empty():
     assert intraday.parse_series({"heartRateValues": []}, "heartRateValues") is None
     anchored = {"startTimestampGMT": INTRADAY_START_GMT, "spO2HourlyAverages": None}
     assert intraday.parse_series(anchored, "spO2HourlyAverages") == []
+
+
+# Malformed nested shapes. Each of these used to raise (AttributeError,
+# TypeError or ValueError) out of the parser, costing the whole day, window or
+# tier; now an oddly shaped field reads as absent and a malformed item is
+# skipped.
+
+
+def test_daily_summary_with_non_numeric_active_seconds_is_null():
+    row = daily.parse_daily_summary("2026-07-29", {"highlyActiveSeconds": "1800"})
+    assert row["active_minutes"] is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"dailySleepDTO": [{"sleepTimeSeconds": 27720}]},
+        {"dailySleepDTO": "27720"},
+    ],
+    ids=["dto-list", "dto-string"],
+)
+def test_sleep_with_a_malformed_dto_is_no_row(payload):
+    assert daily.parse_sleep("2026-07-29", payload) is None
+
+
+@pytest.mark.parametrize(
+    "scores",
+    [[{"overall": {"value": 84}}], {"overall": "84"}, {"overall": [84]}, "84"],
+    ids=["scores-list", "overall-string", "overall-list", "scores-string"],
+)
+def test_sleep_with_malformed_scores_keeps_the_night_without_a_score(scores):
+    payload = {"dailySleepDTO": {"sleepTimeSeconds": 27720, "sleepScores": scores}}
+    row = daily.parse_sleep("2026-07-29", payload)
+    assert row["total_seconds"] == 27720
+    assert row["sleep_score"] is None
+
+
+@pytest.mark.parametrize(
+    ("hrv", "metrics"),
+    [
+        ({"hrvSummary": "BALANCED"}, [{"generic": "44.5"}]),
+        ({"hrvSummary": ["BALANCED"]}, [{"generic": [44.5]}]),
+    ],
+    ids=["nested-string", "nested-list"],
+)
+def test_performance_day_with_malformed_nested_hrv_and_vo2_keeps_the_rest(hrv, metrics):
+    row = daily.parse_performance_day(
+        "2026-07-29", [{"score": 75}], hrv, metrics, {"moderateIntensityMinutes": 32}
+    )
+    assert row["readiness_score"] == 75
+    assert row["moderate_intensity_minutes"] == 32
+    assert "hrv_status" not in row
+    assert "vo2_max" not in row
+
+
+def test_one_malformed_activity_does_not_cost_the_window():
+    payload = [
+        {"activityId": 1, "startTimeLocal": 1753771860000},  # epoch, not a string
+        {"activityId": 2, "startTimeLocal": "yesterday morning"},
+        {"activityId": 3, "startTimeLocal": ["2026-07-24 06:31:00"]},
+        {"activityId": 4, "activityType": "running"},  # type not an object
+        ACTIVITY,
+    ]
+    rows = activity.parse_activities(payload, fallback_date="2026-07-29")
+    assert [r["activity_id"] for r in rows] == ["4", "555001"]
+    assert rows[0]["date"] == "2026-07-29"
+    assert rows[0]["activity_type"] is None
+    assert rows[1]["start_time_local"] == "2026-07-24 06:31:00"
+
+
+@pytest.mark.parametrize("laps", [7, "laps", {"lapIndex": 1}])
+def test_splits_with_a_non_list_lap_array_are_no_rows(laps):
+    assert activity.parse_splits({"lapDTOs": laps}) == []
+
+
+@pytest.mark.parametrize(
+    ("weather_type", "desc"),
+    [
+        ("Clear", None),
+        (["Clear"], None),
+        ({"desc": 7}, None),
+        ({"desc": " Clear "}, "Clear"),
+    ],
+    ids=["string", "list", "non-string-desc", "padded"],
+)
+def test_detail_with_malformed_weather_keeps_the_temperature(weather_type, desc):
+    row = activity.parse_activity_detail(
+        ["not", "splits"],
+        None,
+        None,
+        {"temp": 70, "weatherTypeDTO": weather_type},
+        ["not", "sets"],
+        "not gear",
+    )
+    assert row["weather_temp_f"] == 70
+    assert row["weather_desc"] == desc
+    assert row["exercise_sets_json"] is None
+    assert row["gear_json"] is None
+
+
+def test_gear_with_malformed_fields_still_gets_a_row():
+    item = {
+        "uuid": "d900ae31",
+        "customMakeModel": 42,
+        "displayName": ["Foxy"],
+        "gearMakeName": "Other",
+        "gearModelName": {"name": "Shoes"},
+        "dateBegin": 1570485600000,
+        "dateEnd": "retired",
+    }
+    row = gear.parse_gear(item, ["not", "stats"])
+    assert row["display_name"] == "Other"
+    assert row["date_begin"] is None
+    assert row["date_end"] is None
+    assert "total_distance" not in row
+
+
+@pytest.mark.parametrize("uuid", [{"id": "d900ae31"}, 42, ""])
+def test_gear_with_a_non_string_uuid_is_no_row(uuid):
+    assert gear.parse_gear({"uuid": uuid}, {}) is None
+
+
+def test_range_parsers_skip_malformed_dates_and_containers():
+    bad_dates = [{"calendarDate": 20260714}, {"calendarDate": "soon"}]
+    assert snapshot.parse_body_composition({"dateWeightList": bad_dates}) == []
+    assert snapshot.parse_body_composition({"dateWeightList": "none"}) == []
+    assert snapshot.parse_hill_scores({"hillScoreDTOList": bad_dates}) == []
+    assert snapshot.parse_hill_scores({"hillScoreDTOList": {"x": 1}}) == []
+    assert snapshot.parse_running_tolerance(bad_dates) == []
+    assert snapshot.parse_endurance_scores(
+        {"groupMap": {"week 30": {"groupAverage": 1}, "2026-07-20": "5405"}}
+    ) == [{"date": "2026-07-20", "endurance_score": None}]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [{"mostRecentVO2Max": "44.4"}, {"mostRecentVO2Max": [{"generic": {}}]}],
+    ids=["string", "list"],
+)
+def test_vo2_max_with_a_malformed_status_is_no_snapshot(status):
+    assert snapshot.parse_vo2_max(status) is None
+
+
+def test_vo2_max_with_a_malformed_measured_date_keeps_the_value():
+    status = {
+        "mostRecentVO2Max": {
+            "generic": {"vo2MaxPreciseValue": 44.4, "calendarDate": 20260719}
+        }
+    }
+    vo2 = snapshot.parse_vo2_max(status)
+    assert vo2.value == pytest.approx(44.4)
+    assert vo2.measured_on is None
+
+
+@pytest.mark.parametrize(
+    "anchor",
+    ["not-a-datetime", 1753761600000, ["2026-07-29T04:00:00.0"]],
+    ids=["invalid-string", "epoch-number", "list"],
+)
+def test_intraday_with_an_unparseable_anchor_is_not_a_series(anchor):
+    payload = {"startTimestampGMT": anchor, "heartRateValues": [[1, 60]]}
+    assert intraday.parse_series(payload, "heartRateValues") is None
+
+
+def test_intraday_non_numeric_values_become_gaps():
+    start = epoch_ms(INTRADAY_START_GMT)
+    payload = {
+        "startTimestampGMT": INTRADAY_START_GMT,
+        "heartRateValues": [[start, "62"], [start + 60_000, {"bpm": 61}]],
+    }
+    assert intraday.parse_series(payload, "heartRateValues") == [(0, None), (60, None)]
+    assert (
+        intraday.parse_series(
+            {"startTimestampGMT": INTRADAY_START_GMT, "heartRateValues": "none"},
+            "heartRateValues",
+        )
+        == []
+    )

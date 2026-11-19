@@ -3,7 +3,7 @@ import logging
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.common import as_dict, as_list, guarded, iso_day, upsert
 from garmin_dashboard.sync.gear import gear_name
 from garmin_dashboard.sync.source import GarminSource, Payload
 
@@ -27,25 +27,24 @@ def sync_activities(
 
 def parse_activities(payload: Payload, fallback_date: str) -> list[dict[str, Any]]:
     """activities rows. Items with no activityId are skipped: they can't be
-    keyed, and storing the literal "None" would fetch detail for it forever."""
-    if not isinstance(payload, list):
-        return []
+    keyed, and storing the literal "None" would fetch detail for it forever.
+    So are items whose startTimeLocal is present but not a dated string —
+    filing them under fallback_date would misdate them. A missing start time
+    is not malformed: those land on fallback_date."""
     rows = []
-    for item in payload:
+    for item in as_list(payload):
         if not isinstance(item, dict) or item.get("activityId") is None:
             continue
-        start = item.get("startTimeLocal") or ""
-        activity_type = item.get("activityType")
+        start = item.get("startTimeLocal") or None
+        day = iso_day(start) if start is not None else fallback_date
+        if day is None:
+            continue
         rows.append(
             {
                 "activity_id": str(item["activityId"]),
-                "date": start[:10] or fallback_date,
-                "start_time_local": start or None,
-                "activity_type": (
-                    activity_type.get("typeKey")
-                    if isinstance(activity_type, dict)
-                    else None
-                ),
+                "date": day,
+                "start_time_local": start,
+                "activity_type": as_dict(item.get("activityType")).get("typeKey"),
                 "name": item.get("activityName"),
                 "duration_seconds": item.get("duration"),
                 "distance_m": item.get("distance"),
@@ -117,9 +116,9 @@ def _sync_one_detail(
 
 
 def parse_splits(splits: Payload) -> list[dict[str, Any]]:
-    laps = splits.get("lapDTOs") if isinstance(splits, dict) else None
+    laps = as_list(as_dict(splits).get("lapDTOs"))
     rows = []
-    for index, lap in enumerate(laps or [], start=1):
+    for index, lap in enumerate(laps, start=1):
         if not isinstance(lap, dict):
             continue
         rows.append(
@@ -144,9 +143,7 @@ def parse_splits(splits: Payload) -> list[dict[str, Any]]:
 def parse_zones(hr_zones: Payload, power_zones: Payload) -> list[dict[str, Any]]:
     rows = []
     for kind, zones in (("hr", hr_zones), ("power", power_zones)):
-        if not isinstance(zones, list):
-            continue
-        for zone in zones:
+        for zone in as_list(zones):
             if not isinstance(zone, dict) or zone.get("zoneNumber") is None:
                 continue
             rows.append(
@@ -168,19 +165,18 @@ def parse_activity_detail(
     sets: Payload,
     gear: Payload,
 ) -> dict[str, Any]:
-    if not isinstance(splits, dict):
-        splits = {}
+    splits = as_dict(splits)
     # Indoor activities return the weather dict with every field null —
     # a normal state. temp is the tell: no temp, no weather columns.
-    if not isinstance(weather, dict):
-        weather = {}
+    weather = as_dict(weather)
     has_weather = weather.get("temp") is not None
-    desc = ((weather.get("weatherTypeDTO") or {}).get("desc") or "").strip()
+    desc = as_dict(weather.get("weatherTypeDTO")).get("desc")
+    desc = desc.strip() if isinstance(desc, str) else ""
 
-    exercise_sets = (sets or {}).get("exerciseSets") if isinstance(sets, dict) else None
+    exercise_sets = as_dict(sets).get("exerciseSets")
     gear_refs = [
         {"uuid": item.get("uuid"), "name": gear_name(item)}
-        for item in (gear if isinstance(gear, list) else [])
+        for item in as_list(gear)
         if isinstance(item, dict) and item.get("uuid")
     ]
 
@@ -193,7 +189,9 @@ def parse_activity_detail(
             weather.get("relativeHumidity") if has_weather else None
         ),
         "weather_wind_mph": weather.get("windSpeed") if has_weather else None,
-        "weather_desc": (desc if has_weather and desc.lower() != "unknown" else None),
+        "weather_desc": (
+            desc if has_weather and desc and desc.lower() != "unknown" else None
+        ),
         "gear_json": json.dumps(gear_refs) if gear_refs else None,
         "exercise_sets_json": (json.dumps(exercise_sets) if exercise_sets else None),
         "raw_json": json.dumps(
