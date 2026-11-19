@@ -1,8 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from garmin_dashboard import auth
+from garmin_dashboard.api import deps
 
 
 def _day(offset: int) -> str:
@@ -193,3 +194,24 @@ def test_catalog_carries_description_and_category(client, conn):
         "Body composition": 3,
         "Activities": 3,
     }
+
+
+def test_a_zero_step_week_is_a_100_pct_drop_not_missing(app, client, conn):
+    """A synced week of 0 steps is data: -100%, not a hidden delta. A zero
+    last week has no baseline to divide by, so it stays null."""
+    app.dependency_overrides[deps.today] = lambda: date(2026, 7, 15)
+    _login(client, conn)
+    uid = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+
+    def seed(day, steps):
+        conn.execute(
+            "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, ?)",
+            (uid, day, steps),
+        )
+
+    seed("2026-07-14", 0)  # this rolling week
+    seed("2026-07-05", 8000)  # the week before
+    assert client.get("/api/metrics/summary").json()["steps_delta_pct"] == -100.0
+
+    conn.execute("UPDATE daily_summary SET steps = 0 WHERE user_id = ?", (uid,))
+    assert client.get("/api/metrics/summary").json()["steps_delta_pct"] is None

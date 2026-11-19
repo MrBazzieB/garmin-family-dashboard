@@ -109,7 +109,7 @@ def summary(data: CurrentUserData) -> SummaryResponse:
     this_week = data.rolling_avg("steps", 7)
     last_week = data.rolling_avg("steps", 7, offset=7)
     delta = None
-    if this_week and last_week:
+    if this_week is not None and last_week:
         delta = round((this_week - last_week) / last_week * 100, 1)
     readiness = data.latest_readiness()
     hrv = data.latest_hrv()
