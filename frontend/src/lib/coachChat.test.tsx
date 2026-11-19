@@ -2,7 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { fetchCoachChat, fetchCoachSettings, sendCoachChat, type ChatMessage } from "@/lib/api"
+import {
+  clearCoachChat,
+  fetchCoachChat,
+  fetchCoachSettings,
+  sendCoachChat,
+  type ChatMessage,
+} from "@/lib/api"
 import { useCoachChat } from "@/lib/coachChat"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -12,6 +18,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchCoachSettings: vi.fn(),
     fetchCoachChat: vi.fn(),
     sendCoachChat: vi.fn(),
+    clearCoachChat: vi.fn(),
   }
 })
 
@@ -82,6 +89,29 @@ describe("useCoachChat", () => {
     await act(async () => reply({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null }))
     await waitFor(() => expect(hook.result.current.pending).toBe(false))
     expect(contents(hook.result.current.bubbles)).toEqual(["q", "a", "ping", "pong"])
+  })
+
+  it("keeps a confirmed exchange when the history refetch fails", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+    const { hook } = setup()
+    await waitFor(() => expect(hook.result.current.bubbles).toHaveLength(2))
+
+    vi.mocked(fetchCoachChat).mockRejectedValue(new Error("history down"))
+    act(() => void hook.result.current.send("ping"))
+    await waitFor(() => expect(fetchCoachChat).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(hook.result.current.pending).toBe(false))
+    expect(contents(hook.result.current.bubbles)).toEqual(["q", "a", "ping", "pong"])
+  })
+
+  it("empties the thread on clear without waiting on a refetch", async () => {
+    vi.mocked(clearCoachChat).mockResolvedValue({ ok: true })
+    const { hook } = setup()
+    await waitFor(() => expect(hook.result.current.bubbles).toHaveLength(2))
+
+    vi.mocked(fetchCoachChat).mockRejectedValue(new Error("history down"))
+    act(() => hook.result.current.clear())
+    await waitFor(() => expect(hook.result.current.bubbles).toEqual([]))
+    expect(fetchCoachChat).toHaveBeenCalledTimes(1)
   })
 
   it("keeps the message and adds an error bubble when sending fails", async () => {
