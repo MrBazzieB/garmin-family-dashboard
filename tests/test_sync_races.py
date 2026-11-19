@@ -66,9 +66,7 @@ def test_failed_fetch_keeps_the_previous_list(conn):
     """Per-user error isolation: a Garmin hiccup must not wipe the card."""
     uid = auth.create_user(conn, "a", "pw123456")
     races.sync_races(conn, uid, _calendar([_event()]))
-    count = races.sync_races(
-        conn, uid, FakeGarminSource(fail={"connectapi": RuntimeError("garmin down")})
-    )
+    count = races.sync_races(conn, uid, FakeGarminSource(fail={"connectapi"}))
 
     assert count == 0
     assert [r["name"] for r in _rows(conn, uid)] == ["HYROX"]
@@ -168,8 +166,8 @@ def test_sync_races_only_touches_the_given_user(conn):
 
 
 def test_sync_user_runs_the_races_step(conn, settings, monkeypatch):
-    """sync_user must actually call the step — and a races failure must not
-    poison the rest of the sync (per-step isolation)."""
+    """sync_user must actually call the step — and a bug in it must not
+    poison the rest of the sync (per-step isolation), though it is reported."""
     from garmin_dashboard import sync as sync_mod
 
     uid = auth.create_user(conn, "a", "pw123456")
@@ -183,5 +181,5 @@ def test_sync_user_runs_the_races_step(conn, settings, monkeypatch):
     result = sync_mod.sync_user(conn, settings, uid, days=1, client=FakeGarminSource())
 
     assert calls == [uid]
-    assert result.error is None
+    assert result.error == "race sync failed: RuntimeError: races blew up"
     assert result.days == 1

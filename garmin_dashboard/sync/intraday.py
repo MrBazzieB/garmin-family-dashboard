@@ -143,23 +143,16 @@ def sync_intraday(
     today: date_type | None = None,
 ) -> int:
     """Sync intraday for the retention window only. A 365-day backfill must not
-    make 4 calls for each of 358 days the next prune would delete."""
+    make 4 calls for each of 358 days the next prune would delete. Endpoint
+    failures are absorbed per series by guarded(); anything else is a bug and
+    propagates for sync_user to report."""
     cutoff = windows.retention_cutoff(retention_days, today or windows.today())
     synced = 0
     for day in day_list:
         if day < cutoff:
             continue
-        try:
-            if sync_day(conn, user_id, client, day):
-                synced += 1
-        except Exception as exc:
-            logger.warning(
-                "intraday sync failed for user %s on %s: %s",
-                user_id,
-                day,
-                exc,
-                exc_info=True,
-            )
+        if sync_day(conn, user_id, client, day):
+            synced += 1
     return synced
 
 

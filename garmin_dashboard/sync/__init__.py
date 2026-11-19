@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -55,83 +56,116 @@ def sync_user(
     days: int | None = None,
     client: GarminSource | None = None,
 ) -> SyncResult:
+    """Sync one user, tier by tier.
+
+    guarded() absorbs a failed endpoint inside each tier. What escapes a tier
+    is either an auth failure — the tokens are dead, so the sync stops and the
+    user is asked to relink — or a bug. A bug costs only its own tier (or day)
+    but is reported: last_sync_error and result.error carry it, and
+    garmin_status is 'sync_error' rather than a false 'ok'.
+    """
     days = days or settings.backfill_days
     result = SyncResult(user_id=user_id)
     if client is None:
         try:
             client = garmin_client.load_client(settings.tokens_dir, user_id)
         except garmin_client.TokenExpiredError as exc:
-            conn.execute(
-                "UPDATE users SET garmin_status = 'token_expired', last_sync_error = ?"
-                " WHERE id = ?",
-                (str(exc), user_id),
-            )
+            _mark_token_expired(conn, user_id, str(exc))
             result.error = str(exc)
             return result
 
+    failures: list[str] = []
+    try:
+        _sync_tiers(conn, settings, user_id, client, days, result, failures)
+    except garmin_client.AUTH_ERRORS as exc:
+        message = f"Garmin rejected the stored tokens: {exc}"
+        _mark_token_expired(conn, user_id, message)
+        result.error = message
+        return result
+
+    if failures:
+        more = f" (and {len(failures) - 1} more)" if len(failures) > 1 else ""
+        result.error = failures[0] + more
+        conn.execute(
+            "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = ?,"
+            " garmin_status = 'sync_error' WHERE id = ?",
+            (result.error, user_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = NULL,"
+            " garmin_status = 'ok' WHERE id = ?",
+            (user_id,),
+        )
+    return result
+
+
+def _mark_token_expired(conn: ConnectionLike, user_id: int, message: str) -> None:
+    conn.execute(
+        "UPDATE users SET garmin_status = 'token_expired', last_sync_error = ?"
+        " WHERE id = ?",
+        (message, user_id),
+    )
+
+
+def _sync_tiers(
+    conn: ConnectionLike,
+    settings: Settings,
+    user_id: int,
+    client: GarminSource,
+    days: int,
+    result: SyncResult,
+    failures: list[str],
+) -> None:
+    def tier[**P, R](
+        label: str, default: R, step: Callable[P, R], *args: P.args, **kwargs: P.kwargs
+    ) -> R:
+        """Run one step, recording a bug in `failures` so the rest still run.
+        Auth failures are not caught here: they end the whole sync."""
+        try:
+            return step(*args, **kwargs)
+        except garmin_client.AUTH_ERRORS:
+            raise
+        except Exception as exc:
+            logger.exception("%s failed for user %s", label, user_id)
+            failures.append(f"{label} failed: {type(exc).__name__}: {exc}")
+            return default
+
+    retention = settings.intraday_retention_days
     day_list = dates_to_sync(days)
     for day in day_list:
-        try:
-            if daily.sync_day(conn, user_id, client, day):
-                result.days += 1
-        except Exception as exc:
-            logger.warning(
-                "sync failed for user %s on %s: %s", user_id, day, exc, exc_info=True
-            )
-
-    try:
-        result.activities = activity.sync_activities(conn, user_id, client, day_list)
-    except Exception as exc:
-        logger.warning(
-            "activity sync failed for user %s: %s", user_id, exc, exc_info=True
-        )
-
-    try:
-        result.details = activity.sync_activity_details(conn, user_id, client)
-    except Exception as exc:
-        logger.warning(
-            "activity detail sync failed for user %s: %s", user_id, exc, exc_info=True
-        )
-
-    try:
-        snapshot.sync_ranges(conn, user_id, client, day_list)
-    except Exception as exc:
-        logger.warning("range sync failed for user %s: %s", user_id, exc, exc_info=True)
-
-    try:
-        snapshot.sync_snapshot(conn, user_id, client, day_list[-1])
-    except Exception as exc:
-        logger.warning(
-            "snapshot sync failed for user %s: %s", user_id, exc, exc_info=True
-        )
-
-    try:
-        result.intraday = intraday.sync_intraday(
-            conn, user_id, client, day_list, settings.intraday_retention_days
-        )
-    except Exception as exc:
-        logger.warning(
-            "intraday sync failed for user %s: %s", user_id, exc, exc_info=True
-        )
-
-    try:
-        intraday.prune(conn, user_id, settings.intraday_retention_days)
-    except Exception as exc:
-        logger.warning(
-            "intraday prune failed for user %s: %s", user_id, exc, exc_info=True
-        )
-
-    try:
-        races.sync_races(conn, user_id, client)
-    except Exception as exc:
-        logger.warning("race sync failed for user %s: %s", user_id, exc, exc_info=True)
-
-    conn.execute(
-        "UPDATE users SET last_sync_at = datetime('now'), last_sync_error = NULL,"
-        " garmin_status = 'ok' WHERE id = ?",
-        (user_id,),
+        if tier(
+            f"daily sync for {day}", False, daily.sync_day, conn, user_id, client, day
+        ):
+            result.days += 1
+    result.activities = tier(
+        "activity sync", 0, activity.sync_activities, conn, user_id, client, day_list
     )
-    return result
+    result.details = tier(
+        "activity detail sync", 0, activity.sync_activity_details, conn, user_id, client
+    )
+    tier("range sync", None, snapshot.sync_ranges, conn, user_id, client, day_list)
+    tier(
+        "snapshot sync",
+        None,
+        snapshot.sync_snapshot,
+        conn,
+        user_id,
+        client,
+        day_list[-1],
+    )
+    result.intraday = tier(
+        "intraday sync",
+        0,
+        intraday.sync_intraday,
+        conn,
+        user_id,
+        client,
+        day_list,
+        retention,
+    )
+    tier("intraday prune", 0, intraday.prune, conn, user_id, retention)
+    tier("race sync", 0, races.sync_races, conn, user_id, client)
 
 
 def sync_all(
@@ -151,7 +185,9 @@ def sync_all(
         except Exception as exc:
             logger.exception("sync_all failed for user %s", user_id)
             conn.execute(
-                "UPDATE users SET last_sync_error = ? WHERE id = ?", (str(exc), user_id)
+                "UPDATE users SET last_sync_error = ?, garmin_status = 'sync_error'"
+                " WHERE id = ?",
+                (str(exc), user_id),
             )
             results.append(SyncResult(user_id=user_id, error=str(exc)))
     try:

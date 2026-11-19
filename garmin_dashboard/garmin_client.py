@@ -3,9 +3,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from garminconnect import Garmin
+from garminconnect import (
+    Garmin,
+    GarminConnectAuthenticationError,
+    GarminConnectConnectionError,
+    GarminConnectTooManyRequestsError,
+)
 
 TOKEN_FILENAME = "garmin_tokens.json"
+
+# What a garminconnect endpoint raises when Garmin, not our code, failed.
+# Garmin.connectapi (which every GarminSource endpoint goes through) translates
+# requests' ConnectionError/Timeout/HTTPError and a body that isn't JSON into
+# these, so the raw transport exceptions never reach sync —
+# tests/test_garmin_client.py pins that translation against the installed
+# library. A 401 becomes AUTH_ERRORS instead: the tokens are dead and every
+# later call will fail the same way, so that one is not an endpoint failure.
+ENDPOINT_ERRORS: tuple[type[Exception], ...] = (
+    GarminConnectConnectionError,
+    GarminConnectTooManyRequestsError,
+)
+AUTH_ERRORS: tuple[type[Exception], ...] = (GarminConnectAuthenticationError,)
 
 
 class GarminLinkError(Exception):

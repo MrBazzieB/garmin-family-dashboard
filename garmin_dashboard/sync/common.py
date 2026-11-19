@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.garmin_client import ENDPOINT_ERRORS
 
 logger = logging.getLogger(__name__)
 
@@ -27,17 +28,20 @@ def upsert(
 def guarded[**P, R](
     endpoint: Callable[P, R], *args: P.args, **kwargs: P.kwargs
 ) -> R | None:
-    """Call one Garmin endpoint, absorbing its failure.
+    """Call one Garmin endpoint, absorbing an endpoint failure.
 
     Per-endpoint isolation: HRV returning a 500 must not cost that day its
     steps or sleep. Returns None on failure so callers can skip the write.
+
+    Only ENDPOINT_ERRORS are absorbed. An auth failure means every later call
+    fails too, and anything else (AttributeError, TypeError, ...) is a bug;
+    both propagate so sync_user reports them instead of syncing None forever.
     Only the call is guarded: the caller binds the method (client.get_hrv_data),
-    so a source missing an endpoint raises AttributeError at the call site
-    instead of quietly syncing None forever.
+    so a source missing an endpoint raises AttributeError at the call site.
     """
     try:
         return endpoint(*args, **kwargs)
-    except Exception as exc:
+    except ENDPOINT_ERRORS as exc:
         name = getattr(endpoint, "__name__", repr(endpoint))
         logger.warning("endpoint %s failed: %s", name, exc, exc_info=True)
         return None

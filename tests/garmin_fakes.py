@@ -10,6 +10,8 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
+from garminconnect import GarminConnectConnectionError
+
 STATS = {
     "totalSteps": 12384,
     "dailyStepGoal": 10000,
@@ -315,6 +317,14 @@ DEFAULT_PAYLOADS: dict[str, Any] = {
 }
 
 
+def server_error(name: str) -> GarminConnectConnectionError:
+    """The exception Garmin.connectapi raises for an HTTP 500 (message shape
+    from garminconnect 0.3.6)."""
+    return GarminConnectConnectionError(
+        f"API call HTTP error: API Error 500 - {name} failed"
+    )
+
+
 class Call(NamedTuple):
     method: str
     args: tuple[Any, ...]
@@ -329,8 +339,9 @@ class FakeGarminSource:
     callable is called with the endpoint's arguments, so a payload can vary
     by date or raise for one date only.
 
-    `fail` makes endpoints raise: a set of names raises RuntimeError("... 500"),
-    a mapping raises the exception given for each name.
+    `fail` makes endpoints raise: a set of names raises what garminconnect
+    raises for an HTTP 500 (GarminConnectConnectionError), a mapping raises
+    the exception given for each name.
 
     Every call lands in `calls`. Touching any attribute outside the protocol
     lands in `unexpected` and raises AttributeError, so a test can prove sync
@@ -348,9 +359,7 @@ class FakeGarminSource:
         if isinstance(fail, Mapping):
             self.failures = dict(fail)
         else:
-            self.failures = {
-                name: RuntimeError(f"{name} returned 500") for name in fail or ()
-            }
+            self.failures = {name: server_error(name) for name in fail or ()}
         self.calls: list[Call] = []
         self.unexpected: list[str] = []
 
