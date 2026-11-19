@@ -249,7 +249,7 @@ describe("GoalsCard plans", () => {
 
   it("hides a proposed goal that belongs to a pending plan", async () => {
     vi.mocked(fetchGoals).mockResolvedValueOnce({
-      goals: [goal({ id: 9, state: "proposed", source: "coach" })],
+      goals: [goal({ id: 9, state: "proposed", source: "coach", plan_id: 5, plan_state: "proposed" })],
     })
     vi.mocked(fetchPlans).mockResolvedValueOnce({ plans: [planItem({ goal_id: 9 })] })
     renderCard()
@@ -260,7 +260,9 @@ describe("GoalsCard plans", () => {
   })
 
   it("links an active goal to its plan", async () => {
-    vi.mocked(fetchGoals).mockResolvedValueOnce({ goals: [goal({ id: 9 })] })
+    vi.mocked(fetchGoals).mockResolvedValueOnce({
+      goals: [goal({ id: 9, plan_id: 5, plan_state: "active" })],
+    })
     vi.mocked(fetchPlans).mockResolvedValueOnce({
       plans: [planItem({ state: "active" })],
     })

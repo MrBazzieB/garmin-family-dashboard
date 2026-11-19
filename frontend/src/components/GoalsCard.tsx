@@ -355,14 +355,8 @@ export function GoalsCard() {
 
   const planList = plans.data?.plans ?? []
   const pendingPlans = planList.filter((p) => p.state === "proposed")
-  const pendingGoalIds = new Set(pendingPlans.map((p) => p.goal_id))
-  const planByGoal = new Map(
-    planList.filter((p) => p.state !== "proposed").map((p) => [p.goal_id, p.id]),
-  )
-
-  const list = (goals.data?.goals ?? []).filter(
-    (g) => !(g.state === "proposed" && pendingGoalIds.has(g.id)),
-  )
+  // A goal whose plan is still pending is shown (and accepted) with the plan.
+  const list = (goals.data?.goals ?? []).filter((g) => g.plan_state !== "proposed")
 
   return (
     <Panel>
@@ -388,7 +382,7 @@ export function GoalsCard() {
       ) : list.length > 0 ? (
         <ul className="mt-2 space-y-3">
           {list.map((goal) => (
-            <GoalRow key={goal.id} goal={goal} onEdit={openEdit} planId={planByGoal.get(goal.id)} />
+            <GoalRow key={goal.id} goal={goal} onEdit={openEdit} planId={goal.plan_id ?? undefined} />
           ))}
         </ul>
       ) : null}

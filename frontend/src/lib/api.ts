@@ -295,6 +295,8 @@ export type Goal = {
   current_value: number | null
   progress_pct: number | null
   achieved: boolean
+  plan_id?: number | null
+  plan_state?: PlanState | null
 }
 
 export const fetchGoals = () => apiGet<{ goals: Goal[] }>("/api/goals")
