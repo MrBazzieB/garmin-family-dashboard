@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from garmin_dashboard import auth
+from garmin_dashboard.api import deps
 from garmin_dashboard.coach import snapshot
 from garmin_dashboard.user_data import UserData
 
@@ -144,16 +145,15 @@ def test_unreadable_settings_blob_reads_as_empty(conn):
     assert data.setting("coach") == {"model": "m"}
 
 
-def test_coach_snapshot_and_summary_agree_on_readiness(client, conn):
+def test_coach_snapshot_and_summary_agree_on_readiness(app, client, conn):
     """Today's performance_daily row exists (hrv written) but has no
     readiness_score; yesterday's has one. The dashboard tile and the Coach
     must report the same readiness — not a value on one and 'no data' on
     the other."""
-    from datetime import datetime
-
+    app.dependency_overrides[deps.today] = lambda: TODAY
     client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
     uid = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
-    today = datetime.now().astimezone().date()
+    today = TODAY
     conn.execute(
         "INSERT INTO performance_daily (user_id, date, readiness_score,"
         " readiness_level) VALUES (?, ?, 64, 'MODERATE')",

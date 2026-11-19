@@ -1,5 +1,5 @@
 import sqlite3
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -10,13 +10,11 @@ from garmin_dashboard.api.deps import CoachLLM, CurrentUserData
 
 router = APIRouter(prefix="/api/coach", tags=["coach"])
 
-Provider = Literal["anthropic", "openai_compatible", "local"]
-
 
 class CoachSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider: Provider
+    provider: llm.Provider
     api_url: str = Field(min_length=1)
     model: str = Field(min_length=1)
     api_key: str | None = None  # omitted/empty keeps the stored key

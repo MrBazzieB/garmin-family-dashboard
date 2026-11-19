@@ -93,8 +93,10 @@ class AnthropicLLM:
                         arguments=arguments if isinstance(arguments, dict) else None,
                     )
                 )
+        stop = _STOP.get(data.get("stop_reason", ""), "end")
         return llm.LLMReply(
             text="".join(text_parts),
-            tool_calls=tool_calls,
-            stop=_STOP.get(data.get("stop_reason", ""), "end"),
+            # As in openai_compat: no tool call from a refused reply runs.
+            tool_calls=[] if stop == "refusal" else tool_calls,
+            stop=stop,
         )

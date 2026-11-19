@@ -1,6 +1,8 @@
 from pathlib import Path
 
+import pytest
 import yaml
+from pydantic import ValidationError
 
 from garmin_dashboard.config import Settings, load_settings
 
@@ -55,3 +57,10 @@ def test_llm_seed_fields_load_from_yaml(tmp_path):
     s = load_settings(p)
     assert s.llm_provider == "local"
     assert s.llm_api_url == "http://localhost:8081/v1"
+
+
+def test_unknown_llm_provider_fails_at_load(tmp_path):
+    p = tmp_path / "config.yaml"
+    p.write_text("llm_provider: bogus\n")
+    with pytest.raises(ValidationError, match="llm_provider"):
+        load_settings(p)

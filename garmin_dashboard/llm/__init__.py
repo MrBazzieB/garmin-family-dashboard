@@ -8,10 +8,13 @@ Neutral message format (what the Coach speaks; adapters translate):
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Literal, Protocol
 
 import httpx
 from pydantic import BaseModel
+
+# The provider choices from_config knows; settings validate against this.
+Provider = Literal["anthropic", "openai_compatible", "local"]
 
 
 @dataclass(frozen=True)

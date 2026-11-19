@@ -1,8 +1,12 @@
 """Coach unit tests: settings precedence, snapshot, tools, tool loop."""
 
+from datetime import date
+
 from garmin_dashboard import coach
 from garmin_dashboard.coach import snapshot, tools
 from garmin_dashboard.user_data import UserData
+
+TODAY = date(2026, 8, 12)  # a Wednesday
 
 
 def _user(conn, name="u1"):
@@ -14,7 +18,7 @@ def _user(conn, name="u1"):
 
 def test_unconfigured_returns_none(conn, settings):
     uid = _user(conn)
-    assert coach.load_coach_config(UserData(conn, uid), settings) is None
+    assert coach.load_coach_config(UserData(conn, uid, TODAY), settings) is None
 
 
 def test_yaml_seed_used_when_user_has_no_settings(conn, settings):
@@ -26,7 +30,7 @@ def test_yaml_seed_used_when_user_has_no_settings(conn, settings):
             "llm_model": "gemma",
         }
     )
-    config = coach.load_coach_config(UserData(conn, uid), seeded)
+    config = coach.load_coach_config(UserData(conn, uid, TODAY), seeded)
     assert config.provider == "local"
     assert config.api_url == "http://seed:8081/v1"
     assert config.api_key is None
@@ -42,43 +46,47 @@ def test_saved_settings_beat_yaml_seed(conn, settings):
         }
     )
     coach.save_coach_settings(
-        UserData(conn, uid),
+        UserData(conn, uid, TODAY),
         "anthropic",
         "https://api.anthropic.com",
         "claude-opus-5",
         "sk-1",
     )
-    config = coach.load_coach_config(UserData(conn, uid), seeded)
+    config = coach.load_coach_config(UserData(conn, uid, TODAY), seeded)
     assert (config.provider, config.api_key) == ("anthropic", "sk-1")
 
 
 def test_empty_api_key_on_save_preserves_stored_key(conn, settings):
     uid = _user(conn)
     coach.save_coach_settings(
-        UserData(conn, uid), "anthropic", "https://a", "m", "sk-1"
+        UserData(conn, uid, TODAY), "anthropic", "https://a", "m", "sk-1"
     )
-    coach.save_coach_settings(UserData(conn, uid), "anthropic", "https://b", "m2", None)
-    config = coach.load_coach_config(UserData(conn, uid), settings)
+    coach.save_coach_settings(
+        UserData(conn, uid, TODAY), "anthropic", "https://b", "m2", None
+    )
+    config = coach.load_coach_config(UserData(conn, uid, TODAY), settings)
     assert config.api_key == "sk-1"
     assert config.api_url == "https://b"
 
 
 def test_settings_are_per_user(conn, settings):
     a, b = _user(conn, "a"), _user(conn, "b")
-    coach.save_coach_settings(UserData(conn, a), "anthropic", "https://a", "m", "sk-a")
-    assert coach.load_coach_config(UserData(conn, b), settings) is None
+    coach.save_coach_settings(
+        UserData(conn, a, TODAY), "anthropic", "https://a", "m", "sk-a"
+    )
+    assert coach.load_coach_config(UserData(conn, b, TODAY), settings) is None
 
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 
 def _day(offset: int) -> str:
-    return (datetime.now().astimezone().date() - timedelta(days=offset)).isoformat()
+    return (TODAY - timedelta(days=offset)).isoformat()
 
 
 def test_snapshot_empty_user_says_no_data(conn, settings):
     uid = _user(conn)
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "no data" in text.lower()
 
 
@@ -104,7 +112,7 @@ def test_snapshot_includes_latest_metrics_and_goals(conn, settings):
         " VALUES (?, 'steps', 70000, 'at_least', 'week')",
         (uid,),
     )
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "12345" in text or "12,345" in text
     assert "Morning Run" in text
     assert "steps" in text
@@ -117,7 +125,7 @@ def test_snapshot_is_scoped_to_the_user(conn, settings):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 99999)",
         (b, _day(0)),
     )
-    assert "99999" not in snapshot.build_snapshot(UserData(conn, a))
+    assert "99999" not in snapshot.build_snapshot(UserData(conn, a, TODAY))
 
 
 def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings):
@@ -135,7 +143,7 @@ def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings)
         " VALUES (?, 'steps', 50000, 'at_least', 'week')",
         (uid,),
     )
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "no data" in text.lower()  # daily_summary absent
     assert "Evening Ride" in text
     assert "steps" in text
@@ -162,7 +170,7 @@ def test_snapshot_proposed_goals_separated_from_active(conn, settings):
         " 'coach', 'proposed')",
         (uid,),
     )
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     # Active section lists the active goal
     assert "steps" in text
     # Pending section lists the proposed goal
@@ -184,7 +192,7 @@ def _call(name, args):
 
 
 def _ctx(conn, uid):
-    return tools.ToolContext(UserData(conn, uid))
+    return tools.ToolContext(UserData(conn, uid, TODAY))
 
 
 def test_get_metric_series_returns_scoped_points(conn):
@@ -328,7 +336,7 @@ def test_get_intraday_day_unknown_series_is_error(conn):
 def test_run_chat_plain_answer(conn):
     uid = _user(conn)
     fake = ScriptedLLM(text("fine"))
-    result = coach.run_chat(UserData(conn, uid), fake, [], "how am I doing?")
+    result = coach.run_chat(UserData(conn, uid, TODAY), fake, [], "how am I doing?")
     assert result.reply == "fine"
     assert result.proposed_goal_id is None
     assert "snapshot" in fake.calls[0].system.lower()
@@ -344,7 +352,7 @@ def test_run_chat_tool_roundtrip_and_proposed_goal(conn):
         ),
         text("proposed!"),
     )
-    result = coach.run_chat(UserData(conn, uid), fake, [], "set me a goal")
+    result = coach.run_chat(UserData(conn, uid, TODAY), fake, [], "set me a goal")
     assert result.reply == "proposed!"
     assert fake.calls[1].last["role"] == "tool"  # second turn sees the result
     row = conn.execute("SELECT * FROM goals").fetchone()
@@ -360,7 +368,7 @@ def test_run_chat_loop_is_bounded(conn):
         ),
         repeat_last=True,
     )
-    result = coach.run_chat(UserData(conn, uid), fake, [], "loop forever")
+    result = coach.run_chat(UserData(conn, uid, TODAY), fake, [], "loop forever")
     assert result.reply == "forced answer"
     assert len(fake.calls) == coach.MAX_TOOL_ITERATIONS + 1
 
@@ -368,7 +376,7 @@ def test_run_chat_loop_is_bounded(conn):
 def test_run_chat_refusal_is_honest_and_not_retried(conn):
     uid = _user(conn)
     fake = ScriptedLLM(text("", stop="refusal"))
-    result = coach.run_chat(UserData(conn, uid), fake, [], "hi")
+    result = coach.run_chat(UserData(conn, uid, TODAY), fake, [], "hi")
     assert "declined" in result.reply
     assert len(fake.calls) == 1
 
@@ -378,7 +386,7 @@ def test_run_chat_degrades_to_snapshot_only(conn):
     fake = ScriptedLLM(
         llm.LLMError("tool call blew up", retryable=True), text("snapshot answer")
     )
-    result = coach.run_chat(UserData(conn, uid), fake, [], "hi")
+    result = coach.run_chat(UserData(conn, uid, TODAY), fake, [], "hi")
     assert result.reply == "snapshot answer"
     assert fake.calls[0].tools is not None and fake.calls[1].tools is None
 
@@ -387,7 +395,7 @@ def test_run_chat_propagates_total_failure(conn):
     uid = _user(conn)
     fake = ScriptedLLM(llm.LLMError("down", retryable=True), repeat_last=True)
     with pytest.raises(llm.LLMError):
-        coach.run_chat(UserData(conn, uid), fake, [], "hi")
+        coach.run_chat(UserData(conn, uid, TODAY), fake, [], "hi")
 
 
 def test_coach_modules_cannot_reach_garmin():
@@ -555,7 +563,7 @@ def test_build_chart_title_falls_back_to_metric_label():
 def test_page_context_reaches_the_system_prompt(conn):
     fake = ScriptedLLM(text("ok"))
     coach.run_chat(
-        UserData(conn, 1),
+        UserData(conn, 1, TODAY),
         fake,
         [],
         "why is my HR high?",
@@ -566,8 +574,8 @@ def test_page_context_reaches_the_system_prompt(conn):
 
 def test_absent_page_context_leaves_prompt_unchanged(conn):
     fake = ScriptedLLM(text("ok"), text("ok"))
-    coach.run_chat(UserData(conn, 1), fake, [], "hi")
-    coach.run_chat(UserData(conn, 1), fake, [], "hi", page_context=None)
+    coach.run_chat(UserData(conn, 1, TODAY), fake, [], "hi")
+    coach.run_chat(UserData(conn, 1, TODAY), fake, [], "hi", page_context=None)
     assert fake.calls[0].system == fake.calls[1].system
     assert "currently looking at" not in fake.calls[0].system
 
@@ -582,7 +590,9 @@ def test_run_explain_sends_series_no_tools(conn):
     )
     fake = ScriptedLLM(text("an explanation"))
     out = coach.run_explain(
-        UserData(conn, uid), fake, chart_spec.ChartSpec(metric="steps", range="7d")
+        UserData(conn, uid, TODAY),
+        fake,
+        chart_spec.ChartSpec(metric="steps", range="7d"),
     )
     assert out == "an explanation"
     assert fake.calls[0].tools is None
@@ -595,9 +605,7 @@ def test_run_explain_sends_series_no_tools(conn):
 
 
 def _next_monday() -> str:
-    from datetime import datetime, timedelta
-
-    today = datetime.now().astimezone().date()
+    today = TODAY
     return (today + timedelta(days=(7 - today.weekday()) % 7 or 7)).isoformat()
 
 
@@ -732,7 +740,7 @@ def test_snapshot_lists_pending_plan_proposals_and_hides_their_goals(conn, setti
     uid = _user(conn)
     ctx = _ctx(conn, uid)
     tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
-    snap = snapshot.build_snapshot(UserData(conn, uid))
+    snap = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "Pending plan proposals (do NOT re-propose)" in snap
     assert "5k build-up" in snap
     # The plan-linked proposed goal is covered by the plan line, not repeated
@@ -741,10 +749,8 @@ def test_snapshot_lists_pending_plan_proposals_and_hides_their_goals(conn, setti
 
 
 def test_snapshot_active_plan_shows_week_and_targets(conn, settings):
-    from datetime import datetime, timedelta
-
     uid = _user(conn)
-    today = datetime.now().astimezone().date()
+    today = TODAY
     start = (today - timedelta(days=today.weekday())).isoformat()  # this Monday
     end = (today - timedelta(days=today.weekday()) + timedelta(days=13)).isoformat()
     goal_id = conn.execute(
@@ -767,7 +773,7 @@ def test_snapshot_active_plan_shows_week_and_targets(conn, settings):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 12000)",
         (uid, today.isoformat()),
     )
-    snap = snapshot.build_snapshot(UserData(conn, uid))
+    snap = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "Active plan 'Live plan': week 1 of 2" in snap
     assert "steps at_least 40000" in snap
     assert "12000" in snap
@@ -777,7 +783,7 @@ def test_snapshot_is_scoped_for_plans(conn, settings):
     uid = _user(conn)
     other = _user(conn, "u2")
     tools.dispatch_tool(_ctx(conn, other), _call("propose_plan", _plan_args()))
-    snap = snapshot.build_snapshot(UserData(conn, uid))
+    snap = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "5k build-up" not in snap
 
 
@@ -787,10 +793,8 @@ def test_snapshot_is_scoped_for_plans(conn, settings):
 
 
 def test_suggest_workouts_sends_targets_actuals_and_activities(conn):
-    from datetime import datetime, timedelta
-
     uid = _user(conn)
-    today = datetime.now().astimezone().date()
+    today = TODAY
     start = (today - timedelta(days=today.weekday())).isoformat()
     end = (today - timedelta(days=today.weekday()) + timedelta(days=6)).isoformat()
     goal_id = conn.execute(
@@ -824,7 +828,7 @@ def test_suggest_workouts_sends_targets_actuals_and_activities(conn):
         (uid, today.isoformat()),
     )
     fake = ScriptedLLM(text("- Tuesday: intervals"))
-    result = coach.run_suggest_workouts(UserData(conn, uid), fake, plan, week=1)
+    result = coach.run_suggest_workouts(UserData(conn, uid, TODAY), fake, plan, week=1)
     assert result == "- Tuesday: intervals"
     sent = fake.calls[0].messages[0]["content"]
     assert "Live plan" in sent
@@ -842,7 +846,7 @@ def test_suggest_workouts_refusal_is_honest(conn):
     tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
     plan = plans.get(conn, uid, ctx.proposed_plan_id)
     result = coach.run_suggest_workouts(
-        UserData(conn, uid), ScriptedLLM(text("", stop="refusal")), plan, week=1
+        UserData(conn, uid, TODAY), ScriptedLLM(text("", stop="refusal")), plan, week=1
     )
     assert "declined" in result
 
@@ -860,7 +864,7 @@ def test_snapshot_lists_upcoming_races(conn, settings):
         " VALUES (?, 1, 'HYROX', '2099-08-15', 'Cape Town', 'other', 8.0, 'kilometer')",
         (uid,),
     )
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "Upcoming races:" in text
     assert "HYROX on 2099-08-15 (in " in text
     assert "Cape Town" in text
@@ -869,7 +873,7 @@ def test_snapshot_lists_upcoming_races(conn, settings):
 
 def test_snapshot_races_degrade_to_none_scheduled(conn, settings):
     uid = _user(conn)
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     assert "Upcoming races: none scheduled" in text
 
 
@@ -882,7 +886,7 @@ def test_snapshot_races_are_scoped_to_the_user(conn, settings):
         " VALUES (?, 1, 'SecretRace', '2099-08-15', NULL, NULL, NULL, NULL)",
         (b,),
     )
-    assert "SecretRace" not in snapshot.build_snapshot(UserData(conn, a))
+    assert "SecretRace" not in snapshot.build_snapshot(UserData(conn, a, TODAY))
 
 
 def test_snapshot_races_omit_missing_location_and_target(conn, settings):
@@ -893,7 +897,7 @@ def test_snapshot_races_omit_missing_location_and_target(conn, settings):
         " VALUES (?, 1, 'Bare Race', '2099-08-15', NULL, NULL, NULL, NULL)",
         (uid,),
     )
-    text = snapshot.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid, TODAY))
     line = next(ln for ln in text.splitlines() if "Bare Race" in ln)
     assert "target" not in line
     assert line.endswith("days)")
@@ -903,8 +907,6 @@ def test_snapshot_races_today_and_tomorrow_grammar(conn, settings):
     """0-day gap must say '(today)' and 1-day gap must say '(tomorrow)', not
     '(in 0 days)' / '(in 1 days)'. The coach's words feed directly into LLM
     context, so grammar matters."""
-    from datetime import date
-
     uid = _user(conn)
     today = date(2026, 8, 1)
     for i, d in enumerate(["2026-08-01", "2026-08-02", "2026-07-31"]):

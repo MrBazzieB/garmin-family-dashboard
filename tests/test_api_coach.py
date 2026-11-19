@@ -1,11 +1,17 @@
 """Coach API routes: settings (key write-only), chat, explain, guards."""
 
 import json
+from datetime import timedelta
+
+import pytest
 
 from garmin_dashboard import coach, llm
 from garmin_dashboard.api import deps
 from garmin_dashboard.user_data import UserData
+from tests.clock import TODAY
 from tests.llm_fakes import ScriptedLLM, text, tool_call
+
+pytestmark = pytest.mark.usefixtures("pinned_today")
 
 
 def _login(client, conn):
@@ -83,7 +89,7 @@ def test_put_without_key_keeps_stored_key(client, conn):
         "/api/coach/settings",
         json={"provider": "anthropic", "api_url": "https://b", "model": "m"},
     )
-    stored = coach.stored_coach_settings(UserData(conn, uid))
+    stored = coach.stored_coach_settings(UserData(conn, uid, TODAY))
     assert stored["api_key"] == "sk-1"
     assert stored["api_url"] == "https://b"
 
@@ -138,7 +144,7 @@ def test_test_connection_does_not_save(app, client, conn):
             "api_key": "sk-test",
         },
     )
-    assert coach.stored_coach_settings(UserData(conn, uid)) is None
+    assert coach.stored_coach_settings(UserData(conn, uid, TODAY)) is None
 
 
 def test_chat_routes_require_session(client):
@@ -155,6 +161,34 @@ def test_unconfigured_coach_answers_503(client, conn):
     assert (
         client.post("/api/coach/explain", json={"metric": "steps"}).status_code == 503
     )
+
+
+def test_stored_settings_with_unknown_provider_answer_503(client, conn):
+    """Settings saved before the provider list changed, or edited by hand,
+    reach the real provider switch: a deliberate 503, never a crash."""
+    uid = _login(client, conn)
+    UserData(conn, uid, TODAY).update_setting(
+        "coach", lambda _: {"provider": "bogus", "api_url": "http://x", "model": "m"}
+    )
+    for path, body in (
+        ("/api/coach/chat", {"message": "x"}),
+        ("/api/coach/explain", {"metric": "steps"}),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 503
+        assert response.json()["detail"].startswith("coach misconfigured")
+
+
+def test_instance_default_with_unknown_provider_answers_503(app, client, conn):
+    """Settings validate llm_provider at load; a default that bypassed that
+    still fails as a 503 at the provider switch."""
+    _login(client, conn)
+    app.state.settings = app.state.settings.model_copy(
+        update={"llm_provider": "bogus", "llm_api_url": "http://x", "llm_model": "m"}
+    )
+    response = client.post("/api/coach/chat", json={"message": "x"})
+    assert response.status_code == 503
+    assert response.json()["detail"].startswith("coach misconfigured")
 
 
 def test_chat_persists_history_and_returns_reply(app, client, conn):
@@ -271,9 +305,7 @@ def test_build_chart_success_returns_scoped_series(app, client, conn):
     other = conn.execute("SELECT id FROM users WHERE username = 'other'").fetchone()[
         "id"
     ]
-    from datetime import datetime, timedelta
-
-    day = (datetime.now().astimezone().date() - timedelta(days=1)).isoformat()
+    day = (TODAY - timedelta(days=1)).isoformat()
     conn.execute(
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 1111)",
         (mine, day),
@@ -422,12 +454,9 @@ def test_chat_runs_the_real_tool_loop_and_returns_proposal_ids(app, client, conn
     """The route drives the Coach's tool loop end to end: the scripted model
     proposes a plan, the tool writes it for the session user, and the ids
     come back in the response."""
-    from datetime import datetime, timedelta
-
     uid = _login(client, conn)
     _configure(client)
-    today = datetime.now().astimezone().date()
-    monday = (today + timedelta(days=7 - today.weekday())).isoformat()
+    monday = (TODAY + timedelta(days=7 - TODAY.weekday())).isoformat()
     plan_args = {
         "goal": {"metric": "steps", "target": 70000, "comparison": "at_least"},
         "name": "Base block",

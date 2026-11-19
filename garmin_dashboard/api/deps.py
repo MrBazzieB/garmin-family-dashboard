@@ -44,11 +44,17 @@ def coach_llm(
     data: CurrentUserData,
     factory: Annotated[LLMFactory, Depends(llm_factory)],
 ) -> llm.LLM:
-    """The session user's configured Coach model; 503 until one is set."""
+    """The session user's configured Coach model; 503 until one is set, or
+    while the stored settings name a provider no adapter serves."""
     config = coach.load_coach_config(data, request.app.state.settings)
     if config is None:
         raise HTTPException(status_code=503, detail="coach not configured")
-    return factory(config)
+    try:
+        return factory(config)
+    except llm.LLMError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"coach misconfigured: {exc}"
+        ) from None
 
 
 CoachLLM = Annotated[llm.LLM, Depends(coach_llm)]

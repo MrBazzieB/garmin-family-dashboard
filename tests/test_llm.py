@@ -217,6 +217,37 @@ def test_openai_length_stop(monkeypatch):
     assert reply.stop == "length"
 
 
+@pytest.mark.parametrize(
+    "choice",
+    [
+        {"message": {"content": None}, "finish_reason": "content_filter"},
+        {
+            "message": {"content": None, "refusal": "I can't help with that."},
+            "finish_reason": "stop",
+        },
+        {
+            "message": {
+                "content": None,
+                "refusal": "No.",
+                "tool_calls": [
+                    {
+                        "id": "c1",
+                        "type": "function",
+                        "function": {"name": "propose_goal", "arguments": "{}"},
+                    }
+                ],
+            },
+            "finish_reason": "tool_calls",
+        },
+    ],
+    ids=["content_filter", "refusal_field", "refusal_with_tool_calls"],
+)
+def test_openai_refusals_normalize_to_refusal_stop(monkeypatch, choice):
+    _mock(monkeypatch, lambda r: httpx.Response(200, json={"choices": [choice]}))
+    reply = llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
+    assert (reply.stop, reply.text, reply.tool_calls) == ("refusal", "", [])
+
+
 def _anthropic_config():
     return llm.LLMConfig(
         provider="anthropic",
@@ -370,6 +401,30 @@ def test_anthropic_refusal_stop(monkeypatch):
         "s", [{"role": "user", "content": "x"}]
     )
     assert reply.stop == "refusal"
+
+
+def test_anthropic_refusal_drops_tool_calls(monkeypatch):
+    _mock(
+        monkeypatch,
+        lambda r: httpx.Response(
+            200,
+            json={
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "propose_goal",
+                        "input": {},
+                    }
+                ],
+                "stop_reason": "refusal",
+            },
+        ),
+    )
+    reply = llm.from_config(_anthropic_config()).chat(
+        "s", [{"role": "user", "content": "x"}]
+    )
+    assert (reply.stop, reply.tool_calls) == ("refusal", [])
 
 
 def test_anthropic_max_tokens_stop(monkeypatch):

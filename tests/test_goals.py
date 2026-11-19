@@ -52,7 +52,7 @@ def test_custom_period_requires_bounds():
 
 def test_window_is_the_calendar_period_or_custom_bounds():
     week = goals.GoalSpec(metric="steps", target=1, comparison="at_least")
-    # Weeks start Monday, matching chart_spec's %W bucketing.
+    # Weeks start Monday, the same weeks chart_spec buckets by.
     assert goals.window(week, TODAY) == ("2026-07-13", "2026-07-19")
     custom = goals.GoalSpec(
         metric="steps",
