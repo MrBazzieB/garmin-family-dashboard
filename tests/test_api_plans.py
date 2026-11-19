@@ -278,3 +278,18 @@ def test_suggest_workouts_404_house_pattern(client, conn, monkeypatch):
     missing = client.post("/api/plans/99999/suggest-workouts?week=1")
     assert foreign.status_code == missing.status_code == 404
     assert foreign.content == missing.content
+
+
+def test_routes_read_today_from_the_one_clock_dependency(app, client, conn):
+    """Overriding deps.today moves every window the routes compute."""
+    from garmin_dashboard.api import deps
+
+    mine = _login(client, conn)
+    plan_id, _ = _seed_plan(conn, mine, state="active", start="2026-08-03")
+    app.dependency_overrides[deps.today] = lambda: date(2026, 8, 12)
+    try:
+        body = client.get(f"/api/plans/{plan_id}").json()
+    finally:
+        app.dependency_overrides.clear()
+    assert body["current_week"] == 2
+    assert [w["current"] for w in body["weeks"]] == [False, True]

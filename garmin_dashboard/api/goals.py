@@ -1,10 +1,11 @@
-import sqlite3
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from garmin_dashboard import auth, chart_spec, goals
+from garmin_dashboard import chart_spec, goals
+from garmin_dashboard.api.deps import CurrentUserData
+from garmin_dashboard.user_data import UserData
 
 router = APIRouter(prefix="/api/goals", tags=["goals"])
 
@@ -52,9 +53,9 @@ class GoalsResponse(BaseModel):
     goals: list[GoalOut]
 
 
-def _to_out(conn, user_id: int, goal: goals.Goal) -> GoalOut:
+def _to_out(data: UserData, goal: goals.Goal) -> GoalOut:
     metric = chart_spec.METRICS[goal.metric]
-    progress = goals.progress(conn, user_id, goal)
+    progress = goals.progress(data.conn, data.user_id, goal, data.today)
     return GoalOut(
         id=goal.id,
         metric=goal.metric,
@@ -79,55 +80,35 @@ def _to_out(conn, user_id: int, goal: goals.Goal) -> GoalOut:
 
 
 @router.get("", response_model=GoalsResponse)
-def list_goals(
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> GoalsResponse:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
+def list_goals(data: CurrentUserData) -> GoalsResponse:
     return GoalsResponse(
-        goals=[_to_out(conn, user_id, g) for g in goals.list_goals(conn, user_id)]
+        goals=[_to_out(data, g) for g in goals.list_goals(data.conn, data.user_id)]
     )
 
 
 @router.post("", response_model=GoalOut)
-def create_goal(
-    spec: goals.GoalSpec,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> GoalOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    return _to_out(conn, user_id, goals.create(conn, user_id, spec))
+def create_goal(spec: goals.GoalSpec, data: CurrentUserData) -> GoalOut:
+    return _to_out(data, goals.create(data.conn, data.user_id, spec))
 
 
 @router.patch("/{goal_id}", response_model=GoalOut)
-def update_goal(
-    goal_id: int,
-    patch: GoalPatch,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> GoalOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
+def update_goal(goal_id: int, patch: GoalPatch, data: CurrentUserData) -> GoalOut:
     changes = patch.model_dump(exclude_unset=True)
     # An explicit JSON null state is a common client habit; treat it the same
     # as omitting the field.
     activate = changes.pop("state", None) == "active"
     try:
-        goal = goals.update(conn, user_id, goal_id, changes, activate=activate)
+        goal = goals.update(
+            data.conn, data.user_id, goal_id, changes, activate=activate
+        )
     except ValidationError as exc:
         raise HTTPException(
             status_code=422, detail=[{"msg": e["msg"]} for e in exc.errors()]
         ) from None
-    return _to_out(conn, user_id, goal)
+    return _to_out(data, goal)
 
 
 @router.delete("/{goal_id}")
-def archive_goal(
-    goal_id: int,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> dict[str, bool]:
-    goals.archive(request.app.state.conn, int(user["id"]), goal_id)
+def archive_goal(goal_id: int, data: CurrentUserData) -> dict[str, bool]:
+    goals.archive(data.conn, data.user_id, goal_id)
     return {"ok": True}

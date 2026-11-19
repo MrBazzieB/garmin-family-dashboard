@@ -2,14 +2,14 @@
 the coach's propose_plan tool — there is no POST /api/plans, mirroring the
 rule that a request can never write state='proposed'."""
 
-import sqlite3
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from garmin_dashboard import auth, chart_spec, coach, goals, llm, plans
+from garmin_dashboard import chart_spec, coach, goals, llm, plans
 from garmin_dashboard.api.deps import CurrentUserData
+from garmin_dashboard.user_data import UserData
 
 router = APIRouter(prefix="/api/plans", tags=["plans"])
 
@@ -120,7 +120,7 @@ def _week_out(week: plans.WeekStatus) -> WeekOut:
     )
 
 
-def _to_out(conn, user_id: int, plan: plans.Plan) -> PlanOut:
+def _to_out(data: UserData, plan: plans.Plan) -> PlanOut:
     return PlanOut(
         id=plan.id,
         goal_id=plan.goal_id,
@@ -130,17 +130,16 @@ def _to_out(conn, user_id: int, plan: plans.Plan) -> PlanOut:
         start_date=plan.start_date,
         end_date=plan.end_date,
         created_at=plan.created_at,
-        current_week=plan.current_week(),
+        current_week=plan.current_week(data.today),
         goal=_goal_summary(plan.goal),
-        weeks=[_week_out(w) for w in plans.weeks(conn, user_id, plan)],
+        weeks=[
+            _week_out(w) for w in plans.weeks(data.conn, data.user_id, plan, data.today)
+        ],
     )
 
 
 @router.get("", response_model=PlansResponse)
-def list_plans(
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> PlansResponse:
+def list_plans(data: CurrentUserData) -> PlansResponse:
     return PlansResponse(
         plans=[
             PlanListItem(
@@ -151,55 +150,32 @@ def list_plans(
                 start_date=plan.start_date,
                 end_date=plan.end_date,
                 weeks=plan.num_weeks,
-                current_week=plan.current_week(),
+                current_week=plan.current_week(data.today),
                 goal=_goal_summary(plan.goal),
             )
-            for plan in plans.list_plans(request.app.state.conn, int(user["id"]))
+            for plan in plans.list_plans(data.conn, data.user_id)
         ]
     )
 
 
 @router.get("/{plan_id}", response_model=PlanOut)
-def get_plan(
-    plan_id: int,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> PlanOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    return _to_out(conn, user_id, plans.get(conn, user_id, plan_id))
+def get_plan(plan_id: int, data: CurrentUserData) -> PlanOut:
+    return _to_out(data, plans.get(data.conn, data.user_id, plan_id))
 
 
 @router.post("/{plan_id}/accept", response_model=PlanOut)
-def accept_plan(
-    plan_id: int,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> PlanOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    return _to_out(conn, user_id, plans.accept(conn, user_id, plan_id))
+def accept_plan(plan_id: int, data: CurrentUserData) -> PlanOut:
+    return _to_out(data, plans.accept(data.conn, data.user_id, plan_id))
 
 
 @router.post("/{plan_id}/state", response_model=PlanOut)
-def set_state(
-    plan_id: int,
-    payload: StateIn,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> PlanOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    return _to_out(conn, user_id, plans.finish(conn, user_id, plan_id, payload.state))
+def set_state(plan_id: int, payload: StateIn, data: CurrentUserData) -> PlanOut:
+    return _to_out(data, plans.finish(data.conn, data.user_id, plan_id, payload.state))
 
 
 @router.delete("/{plan_id}")
-def discard_plan(
-    plan_id: int,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> dict[str, bool]:
-    plans.discard(request.app.state.conn, int(user["id"]), plan_id)
+def discard_plan(plan_id: int, data: CurrentUserData) -> dict[str, bool]:
+    plans.discard(data.conn, data.user_id, plan_id)
     return {"ok": True}
 
 

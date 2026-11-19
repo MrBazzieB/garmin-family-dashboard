@@ -14,12 +14,11 @@ activates the linked goal in the same transaction) → 'completed' |
 
 from dataclasses import dataclass
 from datetime import date as date_type
-from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from garmin_dashboard import chart_spec, db
+from garmin_dashboard import chart_spec, db, windows
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.goals import InvalidTransition, NotFound
@@ -112,41 +111,15 @@ class PlanSpec(BaseModel):
 
     @property
     def end_date(self) -> str:
-        start = date_type.fromisoformat(self.start_date)
-        return (start + timedelta(days=self.num_weeks * 7 - 1)).isoformat()
-
-
-def week_window(start_date: str, week: int) -> tuple[str, str]:
-    """Week N's Mon-Sun window, 1-based from the plan's Monday start."""
-    start = date_type.fromisoformat(start_date) + timedelta(days=(week - 1) * 7)
-    return start.isoformat(), (start + timedelta(days=6)).isoformat()
-
-
-def current_week(
-    start_date: str, end_date: str, today: date_type | None = None
-) -> int | None:
-    """1-based week index for today, or None outside the plan's horizon."""
-    effective_today = today or datetime.now().astimezone().date()
-    start = date_type.fromisoformat(start_date)
-    end = date_type.fromisoformat(end_date)
-    if effective_today < start or effective_today > end:
-        return None
-    return (effective_today - start).days // 7 + 1
-
-
-def num_weeks(start_date: str, end_date: str) -> int:
-    """Plan length from its stored bounds — the inverse of PlanSpec.end_date."""
-    start = date_type.fromisoformat(start_date)
-    end = date_type.fromisoformat(end_date)
-    return ((end - start).days + 1) // 7
+        return windows.plan_end(self.start_date, self.num_weeks)
 
 
 def target_progress(
     conn: ConnectionLike,
     user_id: int,
     target: TargetSpec,
-    window: tuple[str, str],
-    today: date_type | None = None,
+    window: windows.Window,
+    today: date_type,
 ) -> goals_mod.GoalProgress:
     """One target's actual over one week window."""
     return goals_mod.compute_progress(
@@ -178,10 +151,10 @@ class Plan:
 
     @property
     def num_weeks(self) -> int:
-        return num_weeks(self.start_date, self.end_date)
+        return windows.plan_weeks(self.start_date, self.end_date)
 
-    def current_week(self, today: date_type | None = None) -> int | None:
-        return current_week(self.start_date, self.end_date, today)
+    def current_week(self, today: date_type) -> int | None:
+        return windows.current_week(self.start_date, self.end_date, today)
 
 
 @dataclass(frozen=True)
@@ -270,9 +243,9 @@ def _week_status(
     plan: Plan,
     week: int,
     targets: list[TargetSpec],
-    today: date_type | None,
+    today: date_type,
 ) -> WeekStatus:
-    window = week_window(plan.start_date, week)
+    window = windows.plan_week(plan.start_date, week)
     return WeekStatus(
         week=week,
         start=window[0],
@@ -295,7 +268,7 @@ def week_status(
     user_id: int,
     plan: Plan,
     week: int,
-    today: date_type | None = None,
+    today: date_type,
 ) -> WeekStatus:
     """One week's targets with actuals; no targets = a rest week."""
     targets = [t for _, t in _targets(conn, user_id, plan.id, week)]
@@ -303,7 +276,7 @@ def week_status(
 
 
 def weeks(
-    conn: ConnectionLike, user_id: int, plan: Plan, today: date_type | None = None
+    conn: ConnectionLike, user_id: int, plan: Plan, today: date_type
 ) -> list[WeekStatus]:
     """Every week of the horizon, rest weeks included."""
     by_week: dict[int, list[TargetSpec]] = {}

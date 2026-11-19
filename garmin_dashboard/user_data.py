@@ -12,10 +12,9 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date as date_type
-from datetime import datetime, timedelta
 from typing import Any
 
-from garmin_dashboard import chart_spec, db
+from garmin_dashboard import chart_spec, db, windows
 from garmin_dashboard.db import ConnectionLike
 
 _RACE_PREDICTION_KEYS = ("time5K", "time10K", "timeHalfMarathon", "timeMarathon")
@@ -98,7 +97,7 @@ class UserData:
     ) -> None:
         self.conn = conn
         self.user_id = user_id
-        self.today = today or datetime.now().astimezone().date()
+        self.today = today or windows.today()
 
     def _one(self, sql: str, *params):
         return self.conn.execute(sql, (self.user_id, *params)).fetchone()
@@ -181,14 +180,13 @@ class UserData:
         """Average daily value of `metric` over the `days` local days ending
         `offset` days before today (offset=days is the window before)."""
         m = chart_spec.METRICS[metric]
-        end = self.today - timedelta(days=offset)
-        start = end - timedelta(days=days - 1)
+        start, end = windows.rolling(days, self.today, offset)
         row = self._one(
             f"SELECT AVG(value) AS v FROM (SELECT {m.aggregation}({m.column})"
             f" AS value FROM {m.table} WHERE user_id = ? AND date BETWEEN ? AND ?"
             f" AND {m.column} IS NOT NULL GROUP BY date)",
-            start.isoformat(),
-            end.isoformat(),
+            start,
+            end,
         )
         return None if row["v"] is None else row["v"] * m.scale
 

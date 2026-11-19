@@ -1007,7 +1007,7 @@ def test_snapshot_races_omit_missing_location_and_target(conn, settings):
     assert line.endswith("days)")
 
 
-def test_snapshot_races_today_and_tomorrow_grammar(conn, settings, monkeypatch):
+def test_snapshot_races_today_and_tomorrow_grammar(conn, settings):
     """0-day gap must say '(today)' and 1-day gap must say '(tomorrow)', not
     '(in 0 days)' / '(in 1 days)'. The coach's words feed directly into LLM
     context, so grammar matters."""
@@ -1015,27 +1015,16 @@ def test_snapshot_races_today_and_tomorrow_grammar(conn, settings, monkeypatch):
 
     uid = _user(conn)
     today = date(2026, 8, 1)
-    tomorrow = date(2026, 8, 2)
-
-    # Monkeypatch date_type.today() inside the coach module only.
-    class _FakeDate(date):
-        @classmethod
-        def today(cls):
-            return today
-
-    monkeypatch.setattr(coach, "date_type", _FakeDate)
-
-    for i, (d, expected) in enumerate(
-        [(today.isoformat(), "(today)"), (tomorrow.isoformat(), "(tomorrow)")]
-    ):
+    for i, d in enumerate(["2026-08-01", "2026-08-02", "2026-07-31"]):
         conn.execute(
             "INSERT INTO race_events (user_id, event_id, name, date, location,"
             " event_type, target_value, target_unit)"
-            " VALUES (?, ?, 'TestRace', ?, NULL, NULL, NULL, NULL)",
-            (uid, 100 + i, d),
+            " VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL)",
+            (uid, 100 + i, f"Race{i}", d),
         )
-    text = coach.build_snapshot(UserData(conn, uid))
-    assert "(today)" in text
-    assert "(tomorrow)" in text
+    text = coach.build_snapshot(UserData(conn, uid, today))
+    assert "Race0 on 2026-08-01 (today)" in text
+    assert "Race1 on 2026-08-02 (tomorrow)" in text
+    assert "Race2" not in text  # yesterday's race has passed
     assert "(in 0 days)" not in text
     assert "(in 1 days)" not in text

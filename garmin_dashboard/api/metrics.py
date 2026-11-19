@@ -2,7 +2,7 @@ import sqlite3
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from garmin_dashboard import auth, chart_spec
@@ -90,13 +90,9 @@ def catalog(
 
 
 @router.post("/series", response_model=SeriesResponse)
-def series(
-    spec: chart_spec.ChartSpec,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> SeriesResponse:
+def series(spec: chart_spec.ChartSpec, data: CurrentUserData) -> SeriesResponse:
     return SeriesResponse(
-        series=chart_spec.execute(request.app.state.conn, int(user["id"]), spec)
+        series=chart_spec.execute(data.conn, data.user_id, spec, data.today)
     )
 
 

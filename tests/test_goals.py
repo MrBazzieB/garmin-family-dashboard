@@ -50,24 +50,19 @@ def test_custom_period_requires_bounds():
         goals.GoalSpec(metric="steps", target=1, comparison="at_least", period="custom")
 
 
-def test_resolve_window_day_week_month_custom():
-    assert goals.resolve_window("day", None, None, TODAY) == (
-        "2026-07-15",
-        "2026-07-15",
-    )
+def test_window_is_the_calendar_period_or_custom_bounds():
+    week = goals.GoalSpec(metric="steps", target=1, comparison="at_least")
     # Weeks start Monday, matching chart_spec's %W bucketing.
-    assert goals.resolve_window("week", None, None, TODAY) == (
-        "2026-07-13",
-        "2026-07-19",
+    assert goals.window(week, TODAY) == ("2026-07-13", "2026-07-19")
+    custom = goals.GoalSpec(
+        metric="steps",
+        target=1,
+        comparison="at_least",
+        period="custom",
+        start_date="2026-06-01",
+        end_date="2026-06-14",
     )
-    assert goals.resolve_window("month", None, None, TODAY) == (
-        "2026-07-01",
-        "2026-07-31",
-    )
-    assert goals.resolve_window("custom", "2026-06-01", "2026-06-14", TODAY) == (
-        "2026-06-01",
-        "2026-06-14",
-    )
+    assert goals.window(custom, TODAY) == ("2026-06-01", "2026-06-14")
 
 
 def test_sum_metric_sums_over_the_window(conn):
@@ -208,7 +203,7 @@ def test_user_goals_start_active_and_coach_goals_proposed(conn):
     assert (mine.source, mine.state) == ("user", "active")
     proposed = goals.get(conn, uid, goals.propose(conn, uid, _steps_goal()))
     assert (proposed.source, proposed.state) == ("coach", "proposed")
-    assert goals.progress(conn, uid, proposed) is None  # inert until accepted
+    assert goals.progress(conn, uid, proposed, TODAY) is None  # inert until accepted
     assert goals.progress(conn, uid, mine, TODAY).current_value is None
 
 

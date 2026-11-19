@@ -11,15 +11,13 @@ activates a standalone proposal, or accepts/discards it with its pending plan
 (plans.py) — never on its own. DELETE archives.
 """
 
-import calendar
 from dataclasses import dataclass
 from datetime import date as date_type
-from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from garmin_dashboard import chart_spec
+from garmin_dashboard import chart_spec, windows
 from garmin_dashboard.db import ConnectionLike
 
 Comparison = Literal["at_least", "at_most"]
@@ -99,43 +97,24 @@ class GoalProgress(BaseModel):
     achieved: bool
 
 
-def resolve_window(
-    period: str,
-    start_date: str | None,
-    end_date: str | None,
-    today: date_type | None = None,
-) -> tuple[str, str]:
-    """Rolling calendar windows, resolved at read time: 'this week' is always
-    the current week. Weeks start Monday, matching chart_spec's %W bucketing."""
-    if period == "custom":
-        return start_date, end_date  # type: ignore[return-value]
-    effective_today = today or datetime.now().astimezone().date()
-    if period == "day":
-        iso = effective_today.isoformat()
-        return iso, iso
-    if period == "week":
-        monday = effective_today - timedelta(days=effective_today.weekday())
-        return monday.isoformat(), (monday + timedelta(days=6)).isoformat()
-    # month
-    last_day = calendar.monthrange(effective_today.year, effective_today.month)[1]
-    return (
-        effective_today.replace(day=1).isoformat(),
-        effective_today.replace(day=last_day).isoformat(),
-    )
+def window(spec: GoalSpec, today: date_type) -> windows.Window:
+    """Calendar windows, resolved at read time: 'this week' is always the
+    current week."""
+    if spec.period == "custom":
+        return spec.start_date, spec.end_date  # type: ignore[return-value]
+    return windows.calendar_period(spec.period, today)
 
 
 def compute_progress(
     conn: ConnectionLike,
     user_id: int,
     spec: GoalSpec,
-    today: date_type | None = None,
+    today: date_type,
 ) -> GoalProgress:
     """Progress = the metric's own aggregation over the goal window, compared
     against the target. The data query is chart_spec.execute(), so user_id
     scoping is inherited, not reimplemented."""
-    window_start, window_end = resolve_window(
-        spec.period, spec.start_date, spec.end_date, today
-    )
+    window_start, window_end = window(spec, today)
     series = chart_spec.execute(
         conn,
         user_id,
@@ -331,7 +310,7 @@ def archive(conn: ConnectionLike, user_id: int, goal_id: int) -> None:
 
 
 def progress(
-    conn: ConnectionLike, user_id: int, goal: Goal, today: date_type | None = None
+    conn: ConnectionLike, user_id: int, goal: Goal, today: date_type
 ) -> GoalProgress | None:
     """None while proposed: a proposal is inert, so a misread from the coach
     can't colour the dashboard."""

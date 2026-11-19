@@ -7,7 +7,9 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from garmin_dashboard import auth, goals, plans
+from garmin_dashboard import auth, goals, plans, windows
+
+TODAY = date(2026, 8, 12)
 
 
 def _week(week=1, targets=None):
@@ -107,21 +109,6 @@ def test_name_and_rationale_caps():
         _spec(rationale="x" * 2001)
 
 
-def test_week_window():
-    assert plans.week_window("2026-08-03", 1) == ("2026-08-03", "2026-08-09")
-    assert plans.week_window("2026-08-03", 3) == ("2026-08-17", "2026-08-23")
-
-
-def test_current_week_inside_and_outside_horizon():
-    start, end = "2026-08-03", "2026-08-16"
-    assert plans.current_week(start, end, today=date(2026, 8, 3)) == 1
-    assert plans.current_week(start, end, today=date(2026, 8, 9)) == 1
-    assert plans.current_week(start, end, today=date(2026, 8, 10)) == 2
-    assert plans.current_week(start, end, today=date(2026, 8, 16)) == 2
-    assert plans.current_week(start, end, today=date(2026, 8, 2)) is None
-    assert plans.current_week(start, end, today=date(2026, 8, 17)) is None
-
-
 def test_target_progress_flows_through_chart_spec(conn):
     """Seed a week of steps; the actual is the metric's own aggregation (sum)
     over exactly that window — day 8 must not leak in."""
@@ -136,7 +123,9 @@ def test_target_progress_flows_through_chart_spec(conn):
             (uid, day, steps),
         )
     target = plans.TargetSpec(metric="steps", comparison="at_least", target=50000)
-    progress = plans.target_progress(conn, uid, target, ("2026-08-03", "2026-08-09"))
+    progress = plans.target_progress(
+        conn, uid, target, ("2026-08-03", "2026-08-09"), TODAY
+    )
     assert progress.current_value == 10000
     assert progress.achieved is False
     assert progress.progress_pct == 20.0
@@ -152,14 +141,18 @@ def test_target_progress_is_scoped_to_the_user(conn):
         (b,),
     )
     target = plans.TargetSpec(metric="steps", comparison="at_least", target=50000)
-    progress = plans.target_progress(conn, a, target, ("2026-08-03", "2026-08-09"))
+    progress = plans.target_progress(
+        conn, a, target, ("2026-08-03", "2026-08-09"), TODAY
+    )
     assert progress.current_value is None  # no data, never B's
 
 
 def test_no_data_is_null_not_zero(conn):
     uid = auth.create_user(conn, "u1", "pw123456")
     target = plans.TargetSpec(metric="resting_hr", comparison="at_most", target=55)
-    progress = plans.target_progress(conn, uid, target, ("2026-08-03", "2026-08-09"))
+    progress = plans.target_progress(
+        conn, uid, target, ("2026-08-03", "2026-08-09"), TODAY
+    )
     assert progress.current_value is None
     assert progress.progress_pct is None
     assert progress.achieved is False  # never vacuously met
@@ -312,4 +305,4 @@ def test_lifecycle_is_scoped_to_the_user(conn):
 
 def test_num_weeks_inverts_spec_end_date():
     spec = _spec(weeks=[_week(1), _week(4)])
-    assert plans.num_weeks(spec.start_date, spec.end_date) == spec.num_weeks == 4
+    assert windows.plan_weeks(spec.start_date, spec.end_date) == spec.num_weeks == 4
