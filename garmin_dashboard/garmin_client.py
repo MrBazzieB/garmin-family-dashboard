@@ -77,7 +77,8 @@ def complete_mfa(
 
 def load_client(
     tokens_dir: Path, user_id: int, factory: Callable[..., Any] = Garmin
-) -> Any:
+) -> Garmin:
+    """A logged-in client. Garmin is sync's production GarminSource."""
     destination = token_path(tokens_dir, user_id)
     if not (destination / TOKEN_FILENAME).exists():
         raise TokenExpiredError(f"No stored Garmin tokens for user {user_id}")

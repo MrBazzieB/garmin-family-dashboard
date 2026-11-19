@@ -1,7 +1,6 @@
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any
 
 from garmin_dashboard import garmin_client
 from garmin_dashboard.config import Settings
@@ -9,6 +8,7 @@ from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync import activity, daily, intraday, races, snapshot
 from garmin_dashboard.sync.common import guarded
 from garmin_dashboard.sync.common import upsert as _upsert
+from garmin_dashboard.sync.source import GarminSource
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ def sync_user(
     settings: Settings,
     user_id: int,
     days: int | None = None,
-    client: Any = None,
+    client: GarminSource | None = None,
 ) -> SyncResult:
     days = days or settings.backfill_days
     result = SyncResult(user_id=user_id)

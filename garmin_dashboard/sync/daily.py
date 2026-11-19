@@ -4,11 +4,14 @@ from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.source import GarminSource
 
 logger = logging.getLogger(__name__)
 
 
-def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
+def sync_day(
+    conn: ConnectionLike, user_id: int, client: GarminSource, day: str
+) -> bool:
     """Fetch and store one calendar day.
 
     Each endpoint is guarded individually: HRV returning a 500 must not cost
@@ -82,7 +85,7 @@ def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
 def _sync_performance_day(
     conn: ConnectionLike,
     user_id: int,
-    client: Any,
+    client: GarminSource,
     day: str,
     stats: dict[str, Any],
 ) -> bool:

@@ -18,6 +18,7 @@ from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.source import GarminSource
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,9 @@ def _store(
     )
 
 
-def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
+def sync_day(
+    conn: ConnectionLike, user_id: int, client: GarminSource, day: str
+) -> bool:
     """Fetch and store one day's intraday series. Returns True if any series
     landed. Each endpoint is guarded: SpO2 failing must not cost heart rate."""
     wrote = False
@@ -143,7 +146,7 @@ def sync_day(conn: ConnectionLike, user_id: int, client: Any, day: str) -> bool:
 def sync_intraday(
     conn: ConnectionLike,
     user_id: int,
-    client: Any,
+    client: GarminSource,
     day_list: list[str],
     retention_days: int,
     today: date_type | None = None,

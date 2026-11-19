@@ -1,9 +1,9 @@
 import json
 import logging
-from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.source import GarminSource
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,7 @@ DETAIL_ENDPOINTS = (
 
 
 def sync_activities(
-    conn: ConnectionLike, user_id: int, client: Any, days: list[str]
+    conn: ConnectionLike, user_id: int, client: GarminSource, days: list[str]
 ) -> int:
     activities = client.get_activities_by_date(days[0], days[-1]) or []
     for item in activities:
@@ -48,7 +48,9 @@ def sync_activities(
     return len(activities)
 
 
-def sync_activity_details(conn: ConnectionLike, user_id: int, client: Any) -> int:
+def sync_activity_details(
+    conn: ConnectionLike, user_id: int, client: GarminSource
+) -> int:
     """Fetch per-activity detail for every activity that has none yet.
 
     Activities are immutable after upload, so detail_synced_at gates each one
@@ -83,7 +85,7 @@ def _gear_name(item: dict) -> str | None:
 
 
 def _sync_one_detail(
-    conn: ConnectionLike, user_id: int, client: Any, activity_id: str
+    conn: ConnectionLike, user_id: int, client: GarminSource, activity_id: str
 ) -> bool:
     splits = guarded(client, "get_activity_splits", activity_id)
     hr_zones = guarded(client, "get_activity_hr_in_timezones", activity_id)

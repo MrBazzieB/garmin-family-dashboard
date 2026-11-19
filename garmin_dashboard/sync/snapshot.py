@@ -3,6 +3,7 @@ from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.source import GarminSource
 
 
 def _merge_performance(
@@ -25,7 +26,7 @@ def _merge_performance(
 
 
 def sync_ranges(
-    conn: ConnectionLike, user_id: int, client: Any, days: list[str]
+    conn: ConnectionLike, user_id: int, client: GarminSource, days: list[str]
 ) -> None:
     """Endpoints where one call covers the whole window.
 
@@ -154,7 +155,9 @@ def _snapshot_latest_stored_vo2(conn: ConnectionLike, user_id: int, today: str) 
     )
 
 
-def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -> None:
+def sync_snapshot(
+    conn: ConnectionLike, user_id: int, client: GarminSource, today: str
+) -> None:
     """Current-value-only endpoints, stamped with today's date.
 
     These have no per-day history: race predictions and FTP are "as of now",
@@ -233,7 +236,7 @@ def sync_snapshot(conn: ConnectionLike, user_id: int, client: Any, today: str) -
     _sync_gear(conn, user_id, client)
 
 
-def _sync_gear(conn: ConnectionLike, user_id: int, client: Any) -> None:
+def _sync_gear(conn: ConnectionLike, user_id: int, client: GarminSource) -> None:
     """Mirror Garmin gear read-only. Never creates or edits gear in Garmin."""
     profile = guarded(client, "get_user_profile") or {}
     profile_id = profile.get("id")

@@ -13,13 +13,14 @@ from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded
+from garmin_dashboard.sync.source import GarminSource
 
 logger = logging.getLogger(__name__)
 
 EVENTS_PATH = "/calendar-service/events"
 
 
-def sync_races(conn: ConnectionLike, user_id: int, client: Any) -> int:
+def sync_races(conn: ConnectionLike, user_id: int, client: GarminSource) -> int:
     """Mirror the user's upcoming races. Replace-all: Garmin's current list is
     the truth (races get added, cancelled, and pass into history upstream).
     A failed or non-list fetch leaves the previous list intact; [] is a real
