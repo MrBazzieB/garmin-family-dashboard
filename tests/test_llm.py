@@ -1,5 +1,7 @@
 """LLM adapter tests. All HTTP is stubbed via llm._client() + MockTransport."""
 
+import json
+
 import httpx
 import pytest
 
@@ -385,3 +387,38 @@ def test_anthropic_max_tokens_stop(monkeypatch):
         "s", [{"role": "user", "content": "x"}]
     )
     assert reply.stop == "length"
+
+
+def test_tool_parameters_flattens_a_pydantic_schema():
+    from typing import Literal
+
+    from pydantic import BaseModel, Field
+
+    class Inner(BaseModel):
+        """Docstrings are for developers, not the model."""
+
+        kind: Literal["a", "b"]
+
+    class Outer(BaseModel):
+        title: str = Field(description="A property literally named title.")
+        inner: Inner = Field(description="Nested.")
+        items: list[Inner] = Field(max_length=3)
+        note: str | None = None
+
+    schema = llm.tool_parameters(Outer)
+    text = json.dumps(schema)
+    assert "$ref" not in text and "$defs" not in text and "anyOf" not in text
+    assert "Docstrings" not in text
+    assert schema["properties"]["title"] == {
+        "description": "A property literally named title.",
+        "type": "string",
+    }
+    assert schema["properties"]["inner"]["properties"]["kind"]["enum"] == ["a", "b"]
+    assert schema["properties"]["inner"]["description"] == "Nested."
+    assert schema["properties"]["items"]["maxItems"] == 3
+    assert schema["properties"]["note"] == {"type": "string"}
+    assert schema["required"] == ["title", "inner", "items"]
+
+    subset = llm.tool_parameters(Outer, only=["note"])
+    assert list(subset["properties"]) == ["note"]
+    assert "required" not in subset

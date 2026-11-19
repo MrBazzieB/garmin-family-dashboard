@@ -6,10 +6,12 @@ Neutral message format (what the Coach speaks; adapters translate):
   {"role": "tool", "tool_call_id": str, "content": str}
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpx
+from pydantic import BaseModel
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,51 @@ class ToolSpec:
     name: str
     description: str
     parameters: dict
+
+
+def tool_parameters(model: type[BaseModel], only: Iterable[str] | None = None) -> dict:
+    """A pydantic model's JSON Schema as tool parameters, so a spec change
+    reaches the model without editing a copy. Flattened for providers that
+    reject $ref: definitions are inlined, Optional[X] collapses to X, and
+    pydantic's titles, null defaults and model docstrings are dropped. Field
+    descriptions and constraints (enums, min/max, lengths) stay. `only`
+    keeps a subset of top-level properties."""
+    schema = model.model_json_schema()
+    defs = schema.pop("$defs", {})
+    flat = _flatten(schema, defs)
+    flat.pop("description", None)
+    if only is not None:
+        keep = list(only)
+        flat["properties"] = {k: flat["properties"][k] for k in keep}
+        flat["required"] = [k for k in flat.get("required", []) if k in keep]
+    if not flat.get("required"):
+        flat.pop("required", None)
+    return flat
+
+
+def _flatten(node, defs: dict):
+    if isinstance(node, list):
+        return [_flatten(item, defs) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if "$ref" in node:
+        target = defs[node["$ref"].rsplit("/", 1)[-1]]
+        inlined = {k: v for k, v in target.items() if k not in ("title", "description")}
+        return _flatten(inlined | {k: v for k, v in node.items() if k != "$ref"}, defs)
+    if "anyOf" in node:
+        branches = [b for b in node["anyOf"] if b != {"type": "null"}]
+        if len(branches) == 1:
+            rest = {k: v for k, v in node.items() if k != "anyOf"}
+            return _flatten(branches[0] | rest, defs)
+    out: dict = {}
+    for key, value in node.items():
+        if key == "title" or (key == "default" and value is None):
+            continue
+        if key == "properties":
+            out[key] = {name: _flatten(prop, defs) for name, prop in value.items()}
+        else:
+            out[key] = _flatten(value, defs)
+    return out
 
 
 @dataclass(frozen=True)

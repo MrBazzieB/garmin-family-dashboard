@@ -52,8 +52,11 @@ class IntradaySpec(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    date: str
-    series: list[str] = Field(default_factory=lambda: list(INTRADAY_SERIES))
+    date: str = Field(description="YYYY-MM-DD.")
+    series: list[str] = Field(
+        default_factory=lambda: list(INTRADAY_SERIES),
+        description="Any of: " + ", ".join(INTRADAY_SERIES) + ". Default: all.",
+    )
 
     @field_validator("date")
     @classmethod

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date as date_type
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from garmin_dashboard import chart_spec, windows
 from garmin_dashboard.db import ConnectionLike
@@ -43,12 +43,14 @@ class GoalSpec(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    metric: str
-    target: float
+    metric: str = Field(description="A metric name from the catalogue.")
+    target: float = Field(description="Greater than 0.")
     comparison: Comparison
     period: Period = "week"
-    start_date: str | None = None
-    end_date: str | None = None
+    start_date: str | None = Field(
+        default=None, description="YYYY-MM-DD; with end_date, only for 'custom'."
+    )
+    end_date: str | None = Field(default=None, description="YYYY-MM-DD.")
 
     @field_validator("metric")
     @classmethod
@@ -138,13 +140,7 @@ def compute_progress(
             progress_pct=None,
             achieved=False,
         )
-    aggregation = chart_spec.METRICS[spec.metric].aggregation
-    if aggregation == "sum":
-        current = sum(values)
-    elif aggregation == "max":
-        current = max(values)
-    else:
-        current = sum(values) / len(values)
+    current = chart_spec.aggregate(spec.metric, values)
     achieved = (
         current >= spec.target
         if spec.comparison == "at_least"

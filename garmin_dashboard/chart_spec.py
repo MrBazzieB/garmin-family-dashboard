@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from garmin_dashboard import windows
 from garmin_dashboard.db import ConnectionLike
@@ -371,6 +371,17 @@ SLEEP_STAGE_METRICS: list[str] = [
 RANGE_DAYS: dict[str, int] = {"7d": 7, "30d": 30, "90d": 90, "1y": 365}
 
 
+def aggregate(metric_name: str, values: list[float]) -> float:
+    """Roll daily values up with the metric's own aggregation: 'run 60 km'
+    sums, 'average 8 h sleep' averages, 'max HR' takes the peak."""
+    aggregation = METRICS[metric_name].aggregation
+    if aggregation == "sum":
+        return sum(values)
+    if aggregation == "max":
+        return max(values)
+    return sum(values) / len(values)
+
+
 class SeriesPoint(BaseModel):
     date: str
     value: float | None
@@ -392,11 +403,15 @@ class ChartSpec(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    metric: str
-    compare_to: str | None = None
+    metric: str = Field(description="A metric name from the catalogue.")
+    compare_to: str | None = Field(
+        default=None, description="A second metric overlaid on the same chart."
+    )
     range: Literal["7d", "30d", "90d", "1y", "custom"] = "30d"
-    start: str | None = None
-    end: str | None = None
+    start: str | None = Field(
+        default=None, description="YYYY-MM-DD; with end, for range 'custom'."
+    )
+    end: str | None = Field(default=None, description="YYYY-MM-DD.")
     granularity: Literal["day", "week"] = "day"
     chart: Literal["line", "bar", "area", "stacked_bar"] = "line"
 
