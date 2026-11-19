@@ -33,6 +33,7 @@ def dates_to_sync(days: int, today: date | None = None) -> list[str]:
 
 
 __all__ = [
+    "GarminSource",
     "SyncResult",
     "_upsert",
     "activity",

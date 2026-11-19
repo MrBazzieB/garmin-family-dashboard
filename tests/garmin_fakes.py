@@ -6,7 +6,7 @@ endpoint answering. Tests override only the endpoints they are about.
 """
 
 import copy
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -459,12 +459,3 @@ class FakeGarminSource:
 
     def connectapi(self, path: str, /) -> Any:
         return self._serve("connectapi", path)
-
-
-def raises(exc: BaseException) -> Callable[..., Any]:
-    """A payload that raises when served — for failing one call, not all."""
-
-    def payload(*args: Any, **kwargs: Any) -> Any:
-        raise exc
-
-    return payload
