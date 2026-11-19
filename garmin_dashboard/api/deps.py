@@ -1,0 +1,54 @@
+"""Request-scoped dependencies shared by the routers."""
+
+import sqlite3
+from collections.abc import Callable
+from datetime import date
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+
+from garmin_dashboard import auth, coach, llm, windows
+from garmin_dashboard.user_data import UserData
+
+
+def today() -> date:
+    """The one clock read per request; tests override it for a fixed date."""
+    return windows.today()
+
+
+Today = Annotated[date, Depends(today)]
+
+
+def user_data(
+    request: Request,
+    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    today: Today,
+) -> UserData:
+    return UserData(request.app.state.conn, int(user["id"]), today)
+
+
+CurrentUserData = Annotated[UserData, Depends(user_data)]
+
+
+LLMFactory = Callable[[llm.LLMConfig], llm.LLM]
+
+
+def llm_factory() -> LLMFactory:
+    """How an LLMConfig becomes a client. The test seam: overriding this
+    swaps every provider call for a fake while the Coach runs for real."""
+    return llm.from_config
+
+
+def coach_llm(
+    request: Request,
+    data: CurrentUserData,
+    factory: Annotated[LLMFactory, Depends(llm_factory)],
+) -> llm.LLM:
+    """The session user's configured Coach model; 503 until one is set."""
+    config = coach.load_coach_config(data, request.app.state.settings)
+    if config is None:
+        raise HTTPException(status_code=503, detail="coach not configured")
+    return factory(config)
+
+
+CoachLLM = Annotated[llm.LLM, Depends(coach_llm)]

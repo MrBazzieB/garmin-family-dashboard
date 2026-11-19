@@ -1,12 +1,13 @@
 """Provider-agnostic LLM layer. Knows nothing about Garmin, SQL, or users.
 
-Neutral message format (what coach.py speaks; adapters translate):
+Neutral message format (what the Coach speaks; adapters translate):
   {"role": "user", "content": str}
   {"role": "assistant", "content": str[, "tool_calls": list[ToolCall]]}
   {"role": "tool", "tool_call_id": str, "content": str}
 """
 
 from dataclasses import dataclass, field
+from typing import Protocol
 
 import httpx
 
@@ -75,17 +76,25 @@ def post_json(url: str, headers: dict, payload: dict) -> dict:
     raise LLMError(f"connection failed: {last_error}", retryable=True) from last_error
 
 
-def chat(
-    config: LLMConfig,
-    system: str,
-    messages: list[dict],
-    tools: list[ToolSpec] | None = None,
-    max_tokens: int = 4096,
-) -> LLMReply:
+class LLM(Protocol):
+    """The seam the Coach talks through. Adapters: anthropic.AnthropicLLM,
+    openai_compat.OpenAICompatLLM; tests use a scripted fake."""
+
+    def chat(
+        self,
+        system: str,
+        messages: list[dict],
+        tools: list[ToolSpec] | None = None,
+        max_tokens: int = 4096,
+    ) -> LLMReply: ...
+
+
+def from_config(config: LLMConfig) -> LLM:
+    """The provider switch: the one place a provider string picks an adapter."""
     from garmin_dashboard.llm import anthropic, openai_compat
 
     if config.provider == "anthropic":
-        return anthropic.chat(config, system, messages, tools, max_tokens)
+        return anthropic.AnthropicLLM(config)
     if config.provider in ("openai_compatible", "local"):
-        return openai_compat.chat(config, system, messages, tools, max_tokens)
+        return openai_compat.OpenAICompatLLM(config)
     raise LLMError(f"Unknown provider {config.provider!r}")

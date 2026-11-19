@@ -7,7 +7,9 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from garmin_dashboard import auth, goals, plans
+from garmin_dashboard import auth, goals, plans, windows
+
+TODAY = date(2026, 8, 12)
 
 
 def _week(week=1, targets=None):
@@ -107,21 +109,6 @@ def test_name_and_rationale_caps():
         _spec(rationale="x" * 2001)
 
 
-def test_week_window():
-    assert plans.week_window("2026-08-03", 1) == ("2026-08-03", "2026-08-09")
-    assert plans.week_window("2026-08-03", 3) == ("2026-08-17", "2026-08-23")
-
-
-def test_current_week_inside_and_outside_horizon():
-    start, end = "2026-08-03", "2026-08-16"
-    assert plans.current_week(start, end, today=date(2026, 8, 3)) == 1
-    assert plans.current_week(start, end, today=date(2026, 8, 9)) == 1
-    assert plans.current_week(start, end, today=date(2026, 8, 10)) == 2
-    assert plans.current_week(start, end, today=date(2026, 8, 16)) == 2
-    assert plans.current_week(start, end, today=date(2026, 8, 2)) is None
-    assert plans.current_week(start, end, today=date(2026, 8, 17)) is None
-
-
 def test_target_progress_flows_through_chart_spec(conn):
     """Seed a week of steps; the actual is the metric's own aggregation (sum)
     over exactly that window — day 8 must not leak in."""
@@ -136,7 +123,9 @@ def test_target_progress_flows_through_chart_spec(conn):
             (uid, day, steps),
         )
     target = plans.TargetSpec(metric="steps", comparison="at_least", target=50000)
-    progress = plans.target_progress(conn, uid, target, ("2026-08-03", "2026-08-09"))
+    progress = plans.target_progress(
+        conn, uid, target, ("2026-08-03", "2026-08-09"), TODAY
+    )
     assert progress.current_value == 10000
     assert progress.achieved is False
     assert progress.progress_pct == 20.0
@@ -152,14 +141,18 @@ def test_target_progress_is_scoped_to_the_user(conn):
         (b,),
     )
     target = plans.TargetSpec(metric="steps", comparison="at_least", target=50000)
-    progress = plans.target_progress(conn, a, target, ("2026-08-03", "2026-08-09"))
+    progress = plans.target_progress(
+        conn, a, target, ("2026-08-03", "2026-08-09"), TODAY
+    )
     assert progress.current_value is None  # no data, never B's
 
 
 def test_no_data_is_null_not_zero(conn):
     uid = auth.create_user(conn, "u1", "pw123456")
     target = plans.TargetSpec(metric="resting_hr", comparison="at_most", target=55)
-    progress = plans.target_progress(conn, uid, target, ("2026-08-03", "2026-08-09"))
+    progress = plans.target_progress(
+        conn, uid, target, ("2026-08-03", "2026-08-09"), TODAY
+    )
     assert progress.current_value is None
     assert progress.progress_pct is None
     assert progress.achieved is False  # never vacuously met
@@ -171,9 +164,9 @@ def _goal_spec():
     )
 
 
-def test_create_proposal_writes_goal_and_plan_atomically(conn):
+def test_propose_writes_goal_and_plan_atomically(conn):
     uid = auth.create_user(conn, "u1", "pw123456")
-    goal_id, plan_id = plans.create_proposal(conn, uid, _goal_spec(), _spec())
+    goal_id, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
     goal = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
     assert (goal["source"], goal["state"]) == ("coach", "proposed")
     plan = conn.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
@@ -187,7 +180,7 @@ def test_create_proposal_writes_goal_and_plan_atomically(conn):
     assert all(t["user_id"] == uid for t in targets)
 
 
-def test_create_proposal_rolls_back_whole_on_failure(conn, monkeypatch):
+def test_propose_rolls_back_whole_on_failure(conn, monkeypatch):
     """Atomicity: if inserting targets blows up, neither the goal nor the plan
     row survives — no orphaned proposal halves."""
     uid = auth.create_user(conn, "u1", "pw123456")
@@ -200,15 +193,15 @@ def test_create_proposal_rolls_back_whole_on_failure(conn, monkeypatch):
 
     monkeypatch.setattr(conn, "execute", exploding)
     with pytest.raises(RuntimeError):
-        plans.create_proposal(conn, uid, _goal_spec(), _spec())
+        plans.propose(conn, uid, _goal_spec(), _spec())
     monkeypatch.undo()
     assert conn.execute("SELECT COUNT(*) AS n FROM goals").fetchone()["n"] == 0
     assert conn.execute("SELECT COUNT(*) AS n FROM plans").fetchone()["n"] == 0
 
 
-def test_replace_proposal_swaps_targets_goal_and_metadata(conn):
+def test_revise_swaps_targets_goal_and_metadata(conn):
     uid = auth.create_user(conn, "u1", "pw123456")
-    goal_id, plan_id = plans.create_proposal(conn, uid, _goal_spec(), _spec())
+    goal_id, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
     revised_goal = goals.GoalSpec(
         metric="steps", target=60000, comparison="at_least", period="week"
     )
@@ -218,7 +211,7 @@ def test_replace_proposal_swaps_targets_goal_and_metadata(conn):
             _week(1, [{"metric": "steps", "comparison": "at_least", "target": 30000}])
         ],
     )
-    plans.replace_proposal(conn, uid, plan_id, goal_id, revised_goal, revised)
+    plans.revise(conn, uid, plan_id, revised_goal, revised)
     plan = conn.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
     assert plan["name"] == "Gentler build-up"
     assert plan["end_date"] == "2026-08-09"  # now 1 week
@@ -230,3 +223,86 @@ def test_replace_proposal_swaps_targets_goal_and_metadata(conn):
     ).fetchall()
     assert len(targets) == 1
     assert targets[0]["target"] == 30000
+
+
+# ---------------------------------------------------------------------------
+# Lifecycle, through the module interface
+# ---------------------------------------------------------------------------
+
+
+def test_proposal_reads_back_with_its_goal_and_weeks(conn):
+    uid = auth.create_user(conn, "u1", "pw123456")
+    goal_id, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
+    plan = plans.get(conn, uid, plan_id)
+    assert (plan.state, plan.goal_id, plan.num_weeks) == ("proposed", goal_id, 2)
+    assert plan.goal.awaits_plan is True
+    weeks = plans.weeks(conn, uid, plan, today=date(2026, 8, 11))
+    assert [(w.week, w.start, w.current) for w in weeks] == [
+        (1, "2026-08-03", False),
+        (2, "2026-08-10", True),
+    ]
+    assert weeks[0].targets[0].met is None  # no data, never vacuously unmet
+
+
+def test_accept_activates_plan_and_goal_together(conn):
+    uid = auth.create_user(conn, "u1", "pw123456")
+    _, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
+    plan = plans.accept(conn, uid, plan_id)
+    assert plan.state == "active"
+    assert plan.goal.state == "active"
+    assert plan.goal.awaits_plan is False
+    with pytest.raises(plans.InvalidTransition):
+        plans.accept(conn, uid, plan_id)
+
+
+def test_only_proposed_plans_can_be_revised_or_discarded(conn):
+    uid = auth.create_user(conn, "u1", "pw123456")
+    _, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
+    plans.accept(conn, uid, plan_id)
+    with pytest.raises(plans.InvalidTransition, match="active"):
+        plans.revise(conn, uid, plan_id, _goal_spec(), _spec())
+    with pytest.raises(plans.InvalidTransition):
+        plans.discard(conn, uid, plan_id)
+
+
+def test_finish_moves_active_plans_only(conn):
+    uid = auth.create_user(conn, "u1", "pw123456")
+    _, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
+    with pytest.raises(plans.InvalidTransition):
+        plans.finish(conn, uid, plan_id, "completed")
+    plans.accept(conn, uid, plan_id)
+    assert plans.finish(conn, uid, plan_id, "abandoned").state == "abandoned"
+    with pytest.raises(plans.InvalidTransition):
+        plans.finish(conn, uid, plan_id, "completed")
+
+
+def test_discard_removes_plan_goal_and_targets(conn):
+    uid = auth.create_user(conn, "u1", "pw123456")
+    goal_id, plan_id = plans.propose(conn, uid, _goal_spec(), _spec())
+    plans.discard(conn, uid, plan_id)
+    with pytest.raises(plans.NotFound):
+        plans.get(conn, uid, plan_id)
+    with pytest.raises(goals.NotFound):
+        goals.get(conn, uid, goal_id, include_archived=True)
+    assert conn.execute("SELECT COUNT(*) AS n FROM plan_targets").fetchone()["n"] == 0
+
+
+def test_lifecycle_is_scoped_to_the_user(conn):
+    a = auth.create_user(conn, "a", "pw123456")
+    b = auth.create_user(conn, "b", "pw123456")
+    _, plan_id = plans.propose(conn, b, _goal_spec(), _spec())
+    for transition in (
+        lambda: plans.get(conn, a, plan_id),
+        lambda: plans.accept(conn, a, plan_id),
+        lambda: plans.discard(conn, a, plan_id),
+        lambda: plans.revise(conn, a, plan_id, _goal_spec(), _spec()),
+    ):
+        with pytest.raises(plans.NotFound):
+            transition()
+    assert plans.list_plans(conn, a) == []
+    assert plans.get(conn, b, plan_id).state == "proposed"
+
+
+def test_num_weeks_inverts_spec_end_date():
+    spec = _spec(weeks=[_week(1), _week(4)])
+    assert windows.plan_weeks(spec.start_date, spec.end_date) == spec.num_weeks == 4

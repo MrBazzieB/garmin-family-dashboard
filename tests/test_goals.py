@@ -50,24 +50,19 @@ def test_custom_period_requires_bounds():
         goals.GoalSpec(metric="steps", target=1, comparison="at_least", period="custom")
 
 
-def test_resolve_window_day_week_month_custom():
-    assert goals.resolve_window("day", None, None, TODAY) == (
-        "2026-07-15",
-        "2026-07-15",
-    )
+def test_window_is_the_calendar_period_or_custom_bounds():
+    week = goals.GoalSpec(metric="steps", target=1, comparison="at_least")
     # Weeks start Monday, matching chart_spec's %W bucketing.
-    assert goals.resolve_window("week", None, None, TODAY) == (
-        "2026-07-13",
-        "2026-07-19",
+    assert goals.window(week, TODAY) == ("2026-07-13", "2026-07-19")
+    custom = goals.GoalSpec(
+        metric="steps",
+        target=1,
+        comparison="at_least",
+        period="custom",
+        start_date="2026-06-01",
+        end_date="2026-06-14",
     )
-    assert goals.resolve_window("month", None, None, TODAY) == (
-        "2026-07-01",
-        "2026-07-31",
-    )
-    assert goals.resolve_window("custom", "2026-06-01", "2026-06-14", TODAY) == (
-        "2026-06-01",
-        "2026-06-14",
-    )
+    assert goals.window(custom, TODAY) == ("2026-06-01", "2026-06-14")
 
 
 def test_sum_metric_sums_over_the_window(conn):
@@ -191,3 +186,76 @@ def test_progress_over_100_pct_is_reported_not_capped(conn):
         metric="steps", target=10000, comparison="at_least", period="week"
     )
     assert goals.compute_progress(conn, uid, spec, TODAY).progress_pct == 150.0
+
+
+# ---------------------------------------------------------------------------
+# Lifecycle, through the module interface
+# ---------------------------------------------------------------------------
+
+
+def _steps_goal(**over):
+    return goals.GoalSpec(metric="steps", target=10000, comparison="at_least", **over)
+
+
+def test_user_goals_start_active_and_coach_goals_proposed(conn):
+    uid = _user(conn, "a")
+    mine = goals.create(conn, uid, _steps_goal())
+    assert (mine.source, mine.state) == ("user", "active")
+    proposed = goals.get(conn, uid, goals.propose(conn, uid, _steps_goal()))
+    assert (proposed.source, proposed.state) == ("coach", "proposed")
+    assert goals.progress(conn, uid, proposed, TODAY) is None  # inert until accepted
+    assert goals.progress(conn, uid, mine, TODAY).current_value is None
+
+
+def test_activating_a_standalone_proposal(conn):
+    uid = _user(conn, "a")
+    goal_id = goals.propose(conn, uid, _steps_goal())
+    assert goals.update(conn, uid, goal_id, {}, activate=True).state == "active"
+
+
+def test_a_pending_plans_goal_cannot_be_activated_or_archived_alone(conn):
+    from garmin_dashboard import plans
+
+    uid = _user(conn, "a")
+    plan_spec = plans.PlanSpec(
+        name="P",
+        start_date="2026-07-13",
+        weeks=[
+            {
+                "week": 1,
+                "targets": [{"metric": "steps", "comparison": "at_least", "target": 1}],
+            }
+        ],
+    )
+    goal_id, plan_id = plans.propose(conn, uid, _steps_goal(), plan_spec)
+    with pytest.raises(goals.InvalidTransition, match="accept"):
+        goals.update(conn, uid, goal_id, {}, activate=True)
+    with pytest.raises(goals.InvalidTransition):
+        goals.archive(conn, uid, goal_id)
+    assert goals.get(conn, uid, goal_id).state == "proposed"
+    # Accepting the plan is the way in; afterwards the goal is an ordinary one.
+    plans.accept(conn, uid, plan_id)
+    goals.archive(conn, uid, goal_id)
+    with pytest.raises(goals.NotFound):
+        goals.get(conn, uid, goal_id)
+
+
+def test_update_revalidates_the_merged_goal(conn):
+    uid = _user(conn, "a")
+    goal = goals.create(conn, uid, _steps_goal())
+    with pytest.raises(ValidationError, match="start_date and end_date"):
+        goals.update(conn, uid, goal.id, {"period": "custom"})
+    assert goals.update(conn, uid, goal.id, {"target": 12000}).target == 12000
+
+
+def test_lifecycle_is_scoped_to_the_user(conn):
+    a = _user(conn, "a")
+    b = _user(conn, "b")
+    theirs = goals.create(conn, b, _steps_goal())
+    with pytest.raises(goals.NotFound):
+        goals.get(conn, a, theirs.id)
+    with pytest.raises(goals.NotFound):
+        goals.update(conn, a, theirs.id, {"target": 1})
+    with pytest.raises(goals.NotFound):
+        goals.archive(conn, a, theirs.id)
+    assert goals.list_goals(conn, a) == []

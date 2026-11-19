@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
+from garmin_dashboard import windows
 from garmin_dashboard.db import ConnectionLike
 
 Aggregation = Literal["avg", "sum", "max"]
@@ -428,15 +429,10 @@ class ChartSpec(BaseModel):
         return self
 
 
-def resolve_range(spec: ChartSpec, today: date | None = None) -> tuple[str, str]:
+def resolve_range(spec: ChartSpec, today: date) -> windows.Window:
     if spec.range == "custom":
         return spec.start, spec.end  # type: ignore[return-value]
-    effective_today = today or datetime.now().astimezone().date()
-    span = RANGE_DAYS[spec.range]
-    return (
-        (effective_today - timedelta(days=span - 1)).isoformat(),
-        effective_today.isoformat(),
-    )
+    return windows.rolling(RANGE_DAYS[spec.range], today)
 
 
 def _query_series(
@@ -476,7 +472,7 @@ def execute(
     spec: ChartSpec,
     today: date | None = None,
 ) -> list[Series]:
-    start, end = resolve_range(spec, today)
+    start, end = resolve_range(spec, today or windows.today())
     names = [spec.metric] + ([spec.compare_to] if spec.compare_to else [])
     return [
         _query_series(conn, user_id, name, start, end, spec.granularity)

@@ -1,11 +1,12 @@
-import json
 import sqlite3
+from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from garmin_dashboard import auth, chart_spec
+from garmin_dashboard.api.deps import CurrentUserData
 
 router = APIRouter(prefix="/api/metrics", tags=["metrics"])
 
@@ -89,121 +90,56 @@ def catalog(
 
 
 @router.post("/series", response_model=SeriesResponse)
-def series(
-    spec: chart_spec.ChartSpec,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> SeriesResponse:
+def series(spec: chart_spec.ChartSpec, data: CurrentUserData) -> SeriesResponse:
     return SeriesResponse(
-        series=chart_spec.execute(request.app.state.conn, int(user["id"]), spec)
+        series=chart_spec.execute(data.conn, data.user_id, spec, data.today)
     )
 
 
 @router.get("/summary", response_model=SummaryResponse)
-def summary(
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> SummaryResponse:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    latest = conn.execute(
-        "SELECT * FROM daily_summary WHERE user_id = ? ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    sleep_row = conn.execute(
-        "SELECT total_seconds FROM sleep WHERE user_id = ? ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    sparkline_series = chart_spec.execute(
-        conn, user_id, chart_spec.ChartSpec(metric="body_battery_current", range="7d")
-    )
-    sparkline = sparkline_series[0].points
-
-    this_week = conn.execute(
-        "SELECT AVG(steps) AS v FROM daily_summary WHERE user_id = ?"
-        " AND date >= date('now', '-7 day')",
-        (user_id,),
-    ).fetchone()["v"]
-    last_week = conn.execute(
-        "SELECT AVG(steps) AS v FROM daily_summary WHERE user_id = ?"
-        " AND date >= date('now', '-14 day') AND date < date('now', '-7 day')",
-        (user_id,),
-    ).fetchone()["v"]
+def summary(data: CurrentUserData) -> SummaryResponse:
+    latest = data.latest_daily()
+    sleep = data.latest("sleep_hours")
+    sparkline = chart_spec.execute(
+        data.conn,
+        data.user_id,
+        chart_spec.ChartSpec(metric="body_battery_current", range="7d"),
+        data.today,
+    )[0].points
+    this_week = data.rolling_avg("steps", 7)
+    last_week = data.rolling_avg("steps", 7, offset=7)
     delta = None
     if this_week and last_week:
         delta = round((this_week - last_week) / last_week * 100, 1)
-
-    perf = conn.execute(
-        "SELECT readiness_score, readiness_level, readiness_feedback"
-        " FROM performance_daily WHERE user_id = ?"
-        " AND readiness_score IS NOT NULL ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    # hrv_status is written by a separate guarded endpoint and can be present
-    # on days where readiness_score was not computed — query it independently.
-    hrv = conn.execute(
-        "SELECT hrv_status FROM performance_daily WHERE user_id = ?"
-        " AND hrv_status IS NOT NULL ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    vo2 = conn.execute(
-        "SELECT value, measured_on FROM performance_snapshot"
-        " WHERE user_id = ? AND kind = 'vo2_max' ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    predictions_row = conn.execute(
-        "SELECT raw_json FROM performance_snapshot WHERE user_id = ?"
-        " AND kind = 'race_predictions' ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    predictions = None
-    if predictions_row and predictions_row["raw_json"]:
-        try:
-            payload = json.loads(predictions_row["raw_json"])
-            if isinstance(payload, dict):
-                predictions = {
-                    key: int(payload[key])
-                    for key in ("time5K", "time10K", "timeHalfMarathon", "timeMarathon")
-                    if isinstance(payload.get(key), (int, float))
-                } or None
-        # PEP 758 unparenthesized except tuple (Python 3.14+, which this project
-        # requires). Not the Python 2 two-argument form; ruff format enforces it.
-        # OverflowError: json.loads accepts the non-standard literal Infinity,
-        # which passes the isinstance(float) filter and then blows up in int().
-        except ValueError, TypeError, AttributeError, OverflowError:
-            predictions = None
-
+    readiness = data.latest_readiness()
+    hrv = data.latest_hrv()
+    vo2 = data.latest_vo2_max()
     return SummaryResponse(
-        date=latest["date"] if latest else None,
-        steps=latest["steps"] if latest else None,
-        step_goal=latest["step_goal"] if latest else None,
-        sleep_hours=(sleep_row["total_seconds"] / 3600)
-        if sleep_row and sleep_row["total_seconds"]
-        else None,
-        resting_hr=latest["resting_hr"] if latest else None,
-        body_battery=latest["body_battery_current"] if latest else None,
+        date=latest.date if latest else None,
+        steps=latest.steps if latest else None,
+        step_goal=latest.step_goal if latest else None,
+        sleep_hours=sleep.value if sleep else None,
+        resting_hr=latest.resting_hr if latest else None,
+        body_battery=latest.body_battery if latest else None,
         body_battery_sparkline=sparkline,
         steps_delta_pct=delta,
-        readiness_score=perf["readiness_score"] if perf else None,
-        readiness_level=perf["readiness_level"] if perf else None,
-        readiness_feedback=perf["readiness_feedback"] if perf else None,
-        vo2_max=vo2["value"] if vo2 else None,
-        vo2_max_measured_on=vo2["measured_on"] if vo2 else None,
-        hrv_status=hrv["hrv_status"] if hrv else None,
-        race_predictions=predictions,
+        readiness_score=readiness.score if readiness else None,
+        readiness_level=readiness.level if readiness else None,
+        readiness_feedback=readiness.feedback if readiness else None,
+        vo2_max=vo2.value if vo2 else None,
+        vo2_max_measured_on=vo2.measured_on if vo2 else None,
+        hrv_status=hrv.status if hrv else None,
+        race_predictions=data.race_predictions(),
     )
 
 
 @router.get("/activities", response_model=ActivitiesResponse)
 def activities(
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    data: CurrentUserData,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> ActivitiesResponse:
-    rows = request.app.state.conn.execute(
-        "SELECT activity_id, date, start_time_local, activity_type, name,"
-        " duration_seconds, distance_m, calories, avg_hr FROM activities"
-        " WHERE user_id = ? ORDER BY date DESC, start_time_local DESC LIMIT ?",
-        (int(user["id"]), limit),
-    ).fetchall()
-    return ActivitiesResponse(activities=[ActivityItem(**dict(row)) for row in rows])
+    return ActivitiesResponse(
+        activities=[
+            ActivityItem(**asdict(a)) for a in data.recent_activities(limit=limit)
+        ]
+    )

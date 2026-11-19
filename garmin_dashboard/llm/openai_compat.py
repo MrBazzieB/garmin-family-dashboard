@@ -3,6 +3,7 @@ OpenRouter. One adapter serves both the 'openai_compatible' and 'local'
 provider choices."""
 
 import json
+from dataclasses import dataclass
 
 from garmin_dashboard import llm
 
@@ -64,40 +65,46 @@ def _parse_tool_calls(raw: list[dict]) -> list[llm.ToolCall]:
 _STOP = {"tool_calls": "tool_use", "length": "length"}
 
 
-def chat(
-    config: llm.LLMConfig,
-    system: str,
-    messages: list[dict],
-    tools: list[llm.ToolSpec] | None,
-    max_tokens: int,
-) -> llm.LLMReply:
-    payload: dict = {
-        "model": config.model,
-        "max_tokens": max_tokens,
-        "messages": _to_openai_messages(system, messages),
-    }
-    if tools:
-        payload["tools"] = [
-            {
-                "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.parameters,
-                },
-            }
-            for t in tools
-        ]
-    headers = {}
-    if config.api_key:
-        headers["Authorization"] = f"Bearer {config.api_key}"
-    url = config.api_url.rstrip("/") + "/chat/completions"
-    data = llm.post_json(url, headers, payload)
-    message = data["choices"][0]["message"]
-    finish = data["choices"][0].get("finish_reason", "stop")
-    tool_calls = _parse_tool_calls(message.get("tool_calls") or [])
-    return llm.LLMReply(
-        text=message.get("content") or "",
-        tool_calls=tool_calls,
-        stop="tool_use" if tool_calls else _STOP.get(finish, "end"),
-    )
+@dataclass(frozen=True)
+class OpenAICompatLLM:
+    """Any OpenAI chat-completions endpoint."""
+
+    config: llm.LLMConfig
+
+    def chat(
+        self,
+        system: str,
+        messages: list[dict],
+        tools: list[llm.ToolSpec] | None = None,
+        max_tokens: int = 4096,
+    ) -> llm.LLMReply:
+        payload: dict = {
+            "model": self.config.model,
+            "max_tokens": max_tokens,
+            "messages": _to_openai_messages(system, messages),
+        }
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": t.parameters,
+                    },
+                }
+                for t in tools
+            ]
+        headers = {}
+        if self.config.api_key:
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
+        url = self.config.api_url.rstrip("/") + "/chat/completions"
+        data = llm.post_json(url, headers, payload)
+        message = data["choices"][0]["message"]
+        finish = data["choices"][0].get("finish_reason", "stop")
+        tool_calls = _parse_tool_calls(message.get("tool_calls") or [])
+        return llm.LLMReply(
+            text=message.get("content") or "",
+            tool_calls=tool_calls,
+            stop="tool_use" if tool_calls else _STOP.get(finish, "end"),
+        )

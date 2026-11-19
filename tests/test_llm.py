@@ -15,7 +15,7 @@ def _mock(monkeypatch, handler):
 def test_chat_rejects_unknown_provider():
     config = llm.LLMConfig(provider="nope", api_url="http://x", model="m")
     with pytest.raises(llm.LLMError):
-        llm.chat(config, "sys", [{"role": "user", "content": "hi"}])
+        llm.from_config(config).chat("sys", [{"role": "user", "content": "hi"}])
 
 
 def _oai_config():
@@ -39,7 +39,9 @@ def test_openai_plain_text_roundtrip(monkeypatch):
         )
 
     _mock(monkeypatch, handler)
-    reply = llm.chat(_oai_config(), "sys", [{"role": "user", "content": "hi"}])
+    reply = llm.from_config(_oai_config()).chat(
+        "sys", [{"role": "user", "content": "hi"}]
+    )
     assert reply.text == "hello"
     assert reply.stop == "end"
     assert reply.tool_calls == []
@@ -91,7 +93,9 @@ def test_openai_tool_call_and_result_conversion(monkeypatch):
     tools = [
         llm.ToolSpec("get_metric_series", "d", {"type": "object", "properties": {}})
     ]
-    reply = llm.chat(_oai_config(), "sys", [{"role": "user", "content": "hi"}], tools)
+    reply = llm.from_config(_oai_config()).chat(
+        "sys", [{"role": "user", "content": "hi"}], tools
+    )
     assert reply.stop == "tool_use"
     call = reply.tool_calls[0]
     assert (call.id, call.name, call.arguments) == (
@@ -105,7 +109,7 @@ def test_openai_tool_call_and_result_conversion(monkeypatch):
         {"role": "assistant", "content": "", "tool_calls": reply.tool_calls},
         {"role": "tool", "tool_call_id": "c1", "content": '{"points": []}'},
     ]
-    reply2 = llm.chat(_oai_config(), "sys", messages, tools)
+    reply2 = llm.from_config(_oai_config()).chat("sys", messages, tools)
     assert reply2.text == "done"
     sent = calls[1]["messages"]
     assert sent[-1] == {
@@ -141,7 +145,7 @@ def test_openai_malformed_tool_arguments_become_none(monkeypatch):
         )
 
     _mock(monkeypatch, handler)
-    reply = llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+    reply = llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
     assert reply.tool_calls[0].arguments is None
 
 
@@ -171,14 +175,14 @@ def test_openai_null_tool_arguments_become_none(monkeypatch):
         )
 
     _mock(monkeypatch, handler)
-    reply = llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+    reply = llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
     assert reply.tool_calls[0].arguments is None
 
 
 def test_openai_4xx_raises_nonretryable(monkeypatch):
     _mock(monkeypatch, lambda r: httpx.Response(401, json={"error": "bad key"}))
     with pytest.raises(llm.LLMError) as exc:
-        llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+        llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
     assert not exc.value.retryable
     assert "401" in str(exc.value)
 
@@ -192,7 +196,7 @@ def test_openai_5xx_retries_once_then_raises_retryable(monkeypatch):
 
     _mock(monkeypatch, handler)
     with pytest.raises(llm.LLMError) as exc:
-        llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+        llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
     assert n["count"] == 2
     assert exc.value.retryable
 
@@ -207,7 +211,7 @@ def test_openai_length_stop(monkeypatch):
             },
         ),
     )
-    reply = llm.chat(_oai_config(), "s", [{"role": "user", "content": "x"}])
+    reply = llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
     assert reply.stop == "length"
 
 
@@ -239,7 +243,9 @@ def test_anthropic_plain_text_roundtrip(monkeypatch):
         )
 
     _mock(monkeypatch, handler)
-    reply = llm.chat(_anthropic_config(), "sys", [{"role": "user", "content": "hi"}])
+    reply = llm.from_config(_anthropic_config()).chat(
+        "sys", [{"role": "user", "content": "hi"}]
+    )
     assert reply.text == "hello"
     assert reply.stop == "end"
     assert captured["url"] == "https://api.test/v1/messages"
@@ -287,7 +293,9 @@ def test_anthropic_tool_use_roundtrip(monkeypatch):
         llm.ToolSpec("get_metric_series", "d", {"type": "object", "properties": {}})
     ]
     config = _anthropic_config()
-    reply = llm.chat(config, "sys", [{"role": "user", "content": "hi"}], tools)
+    reply = llm.from_config(config).chat(
+        "sys", [{"role": "user", "content": "hi"}], tools
+    )
     assert reply.stop == "tool_use"
     assert reply.tool_calls[0].arguments == {"metric": "steps"}
     assert calls[0]["tools"][0]["input_schema"] == {"type": "object", "properties": {}}
@@ -297,7 +305,7 @@ def test_anthropic_tool_use_roundtrip(monkeypatch):
         {"role": "assistant", "content": "checking", "tool_calls": reply.tool_calls},
         {"role": "tool", "tool_call_id": "tu1", "content": '{"points": []}'},
     ]
-    reply2 = llm.chat(config, "sys", messages, tools)
+    reply2 = llm.from_config(config).chat("sys", messages, tools)
     assert reply2.text == "done"
     sent = calls[1]["messages"]
     # assistant turn echoes text + tool_use blocks; tool results ride a user turn
@@ -339,7 +347,7 @@ def test_anthropic_consecutive_tool_results_merged_into_one_user_message(monkeyp
         {"role": "tool", "tool_call_id": "tu1", "content": '{"points": [1]}'},
         {"role": "tool", "tool_call_id": "tu2", "content": '{"points": [2]}'},
     ]
-    llm.chat(_anthropic_config(), "sys", messages)
+    llm.from_config(_anthropic_config()).chat("sys", messages)
     sent = captured["body"]["messages"]
     # assistant block at index 1, then exactly ONE user message with both results
     assert sent[1]["role"] == "assistant"
@@ -356,7 +364,9 @@ def test_anthropic_refusal_stop(monkeypatch):
         monkeypatch,
         lambda r: httpx.Response(200, json={"content": [], "stop_reason": "refusal"}),
     )
-    reply = llm.chat(_anthropic_config(), "s", [{"role": "user", "content": "x"}])
+    reply = llm.from_config(_anthropic_config()).chat(
+        "s", [{"role": "user", "content": "x"}]
+    )
     assert reply.stop == "refusal"
 
 
@@ -371,5 +381,7 @@ def test_anthropic_max_tokens_stop(monkeypatch):
             },
         ),
     )
-    reply = llm.chat(_anthropic_config(), "s", [{"role": "user", "content": "x"}])
+    reply = llm.from_config(_anthropic_config()).chat(
+        "s", [{"role": "user", "content": "x"}]
+    )
     assert reply.stop == "length"

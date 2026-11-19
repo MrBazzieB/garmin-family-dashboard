@@ -235,3 +235,38 @@ def test_at_most_goal_direction_over_the_api(client, conn):
     )
     assert created.json()["achieved"] is True
     assert created.json()["progress_pct"] == 96.2
+
+
+def test_goal_of_a_pending_plan_cannot_be_accepted_alone(client, conn):
+    """A plan's goal was proposed with the plan and activates with it — a PATCH
+    must not activate it on its own (accept the plan instead)."""
+    from garmin_dashboard import goals, plans
+
+    mine = _login(client, conn)
+    today = datetime.now().astimezone().date()
+    monday = (today - timedelta(days=today.weekday())).isoformat()
+    goal_id, plan_id = plans.propose(
+        conn,
+        mine,
+        goals.GoalSpec(metric="steps", target=70000, comparison="at_least"),
+        plans.PlanSpec(
+            name="P",
+            start_date=monday,
+            weeks=[
+                {
+                    "week": 1,
+                    "targets": [
+                        {"metric": "steps", "comparison": "at_least", "target": 1}
+                    ],
+                }
+            ],
+        ),
+    )
+    listed = client.get("/api/goals").json()["goals"]
+    assert (listed[0]["plan_id"], listed[0]["plan_state"]) == (plan_id, "proposed")
+    response = client.patch(f"/api/goals/{goal_id}", json={"state": "active"})
+    assert response.status_code == 409
+    assert client.delete(f"/api/goals/{goal_id}").status_code == 409
+    assert goals.get(conn, mine, goal_id).state == "proposed"
+    assert client.post(f"/api/plans/{plan_id}/accept").status_code == 200
+    assert client.get("/api/goals").json()["goals"][0]["state"] == "active"
