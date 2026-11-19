@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, Navigate, useParams } from "react-router"
+import { Link, useParams } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { IntradayChart } from "@/components/IntradayChart"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError, fetchDay } from "@/lib/api"
+import { fetchDay, type DayResponse } from "@/lib/api"
 import { fromISODate, isISODate, toISODate } from "@/lib/dates"
+import { QueryState } from "@/lib/queryState"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
@@ -35,7 +36,7 @@ export default function DayDetail() {
   const { date } = useParams<{ date: string }>()
   const validDate = isISODate(date)
 
-  const { data, isLoading, error } = useQuery({
+  const query = useQuery({
     queryKey: ["day", date],
     queryFn: () => fetchDay(date!),
     enabled: validDate,
@@ -53,31 +54,33 @@ export default function DayDetail() {
       </main>
     )
   }
-  if (error instanceof ApiError && error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
-  if (error) {
-    return (
-      <main className="mx-auto max-w-3xl p-4 sm:p-6">
-        <p className="text-sm text-[var(--color-ink-muted)]">
-          Something went wrong loading this day.
-        </p>
-        <Link className="text-sm underline" to="/">
-          Back to dashboard
-        </Link>
-      </main>
-    )
-  }
-  if (isLoading || !data) {
-    return (
-      <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-[140px] w-full" />
-        <Skeleton className="h-[140px] w-full" />
-      </main>
-    )
-  }
+  return (
+    <QueryState
+      query={query}
+      loading={
+        <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-[140px] w-full" />
+          <Skeleton className="h-[140px] w-full" />
+        </main>
+      }
+      error={
+        <main className="mx-auto max-w-3xl p-4 sm:p-6">
+          <p className="text-sm text-[var(--color-ink-muted)]">
+            Something went wrong loading this day.
+          </p>
+          <Link className="text-sm underline" to="/">
+            Back to dashboard
+          </Link>
+        </main>
+      }
+    >
+      {(data) => <DayView data={data} />}
+    </QueryState>
+  )
+}
 
+function DayView({ data }: { data: DayResponse }) {
   const { aggregates, activities } = data
   const populated = data.series.filter((s) => s.points.length > 0)
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Link, Navigate, useParams } from "react-router"
+import { Link, useParams } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { ChartCard } from "@/components/ChartCard"
 import { ChartForm } from "@/components/ChartForm"
@@ -12,70 +12,85 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
-  ApiError,
   fetchCoachSettings,
   fetchDashboard,
   updateDashboard,
+  type Dashboard,
   type DashboardChart,
 } from "@/lib/api"
 import { useDrillDown } from "@/lib/drillDown"
+import { QueryState } from "@/lib/queryState"
 import { BuildChartDialog } from "@/components/BuildChartDialog"
 
 export default function SavedDashboard() {
   const { id = "" } = useParams()
+  const dashboard = useQuery({
+    queryKey: ["dashboard", id],
+    queryFn: () => fetchDashboard(id),
+  })
+  // Fetched alongside the dashboard rather than after it, to avoid a waterfall.
+  const coachSettings = useQuery({
+    queryKey: ["coachSettings"],
+    queryFn: fetchCoachSettings,
+  })
+  return (
+    <QueryState
+      query={dashboard}
+      notFound={
+        <div className="mx-auto max-w-2xl p-4 sm:p-6">
+          <p>
+            Dashboard not found.{" "}
+            <Link to="/dashboards" className="underline">Back to dashboards</Link>.
+          </p>
+        </div>
+      }
+      error={
+        <div className="mx-auto max-w-2xl p-4 sm:p-6">
+          <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this dashboard.</p>
+          <Link to="/dashboards" className="text-sm underline">Back to dashboards</Link>
+        </div>
+      }
+    >
+      {(data) => (
+        <SavedDashboardView
+          id={id}
+          dashboard={data}
+          coachConfigured={coachSettings.data?.configured === true}
+        />
+      )}
+    </QueryState>
+  )
+}
+
+// `id` is the route param, which keys the ["dashboard", id] query.
+function SavedDashboardView({
+  id,
+  dashboard,
+  coachConfigured,
+}: {
+  id: string
+  dashboard: Dashboard
+  coachConfigured: boolean
+}) {
   const queryClient = useQueryClient()
   const [formOpen, setFormOpen] = useState(false)
   const [buildOpen, setBuildOpen] = useState(false)
   const [editIndex, setEditIndex] = useState<number | null>(null)
 
-  const dashboard = useQuery({
-    queryKey: ["dashboard", id],
-    queryFn: () => fetchDashboard(id),
-  })
-  const coachSettings = useQuery({
-    queryKey: ["coachSettings"],
-    queryFn: fetchCoachSettings,
-  })
-
   const save = useMutation({
     mutationFn: (charts: DashboardChart[]) =>
-      updateDashboard(Number(id), { name: dashboard.data!.name, charts }),
+      updateDashboard(dashboard.id, { name: dashboard.name, charts }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["dashboard", id] })
       queryClient.invalidateQueries({ queryKey: ["dashboards"] })
     },
   })
 
+  const charts = dashboard.charts
   // Saved dashboards can repeat a metric, so drill-down is keyed by chart
   // *index*, unlike the main dashboard's metric key.
-  const drillDown = useDrillDown(
-    (dashboard.data?.charts ?? []).map((chart, index) => ({ key: String(index), ...chart })),
-  )
+  const drillDown = useDrillDown(charts.map((chart, index) => ({ key: String(index), ...chart })))
 
-  if (dashboard.error instanceof ApiError && dashboard.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
-  if (dashboard.error instanceof ApiError && dashboard.error.status === 404) {
-    return (
-      <div className="mx-auto max-w-2xl p-4 sm:p-6">
-        <p>
-          Dashboard not found.{" "}
-          <Link to="/dashboards" className="underline">Back to dashboards</Link>.
-        </p>
-      </div>
-    )
-  }
-  if (dashboard.error) {
-    return (
-      <div className="mx-auto max-w-2xl p-4 sm:p-6">
-        <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this dashboard.</p>
-        <Link to="/dashboards" className="text-sm underline">Back to dashboards</Link>
-      </div>
-    )
-  }
-  if (!dashboard.data) return null
-
-  const charts = dashboard.data.charts
   function addChart(chart: DashboardChart) {
     save.mutate([...charts, chart], {
       onSuccess: () => setFormOpen(false),
@@ -106,7 +121,7 @@ export default function SavedDashboard() {
       <Button size="sm" onClick={() => setFormOpen(true)}>
         Add chart
       </Button>
-      {coachSettings.data?.configured && (
+      {coachConfigured && (
         <Button size="sm" variant="ghost" onClick={() => setBuildOpen(true)}>
           Build with AI
         </Button>
@@ -116,7 +131,7 @@ export default function SavedDashboard() {
 
   return (
     <div className="min-h-screen">
-      <AppHeader title={dashboard.data.name} actions={pageActions} />
+      <AppHeader title={dashboard.name} actions={pageActions} />
 
       <main className="p-4 sm:p-6">
         {save.error && (

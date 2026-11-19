@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError, fetchPlans, type PlanListItem } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
+import { RedirectOnUnauthorized } from "@/lib/queryState"
 import Plans from "@/pages/Plans"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -52,6 +53,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <ThemeProvider>
         <MemoryRouter initialEntries={["/plans"]}>
+          <RedirectOnUnauthorized />
           <Routes>
             <Route path="/plans" element={<Plans />} />
             <Route path="/login" element={<p>login page</p>} />

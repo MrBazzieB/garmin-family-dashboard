@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, Navigate } from "react-router"
+import { Link } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError, fetchPlans, type PlanListItem } from "@/lib/api"
+import { fetchPlans, type PlanListItem } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
@@ -23,9 +23,6 @@ const STATE_LABEL: Record<PlanListItem["state"], string> = {
 export default function Plans() {
   const list = useQuery({ queryKey: ["plans"], queryFn: fetchPlans })
 
-  if (list.error instanceof ApiError && list.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
   if (list.error) {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6">

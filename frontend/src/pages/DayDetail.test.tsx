@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import DayDetail from "@/pages/DayDetail"
-import { ApiError, fetchDay, type DayResponse } from "@/lib/api"
+import { fetchDay, type DayResponse } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -120,12 +120,6 @@ describe("DayDetail", () => {
     renderPage()
     expect(await screen.findByText(/no intraday data/i)).toBeInTheDocument()
     expect(screen.queryByText(/minute-level detail is kept/i)).not.toBeInTheDocument()
-  })
-
-  it("redirects to login on a 401", async () => {
-    vi.mocked(fetchDay).mockRejectedValueOnce(new ApiError(401, "Not authenticated"))
-    renderPage()
-    expect(await screen.findByText("login page")).toBeInTheDocument()
   })
 
   it("rejects a malformed date without calling the API", async () => {

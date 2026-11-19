@@ -15,6 +15,7 @@ import Setup from "@/pages/Setup"
 import { BottomNav } from "@/components/BottomNav"
 import { CoachPopup } from "@/components/CoachPopup"
 import { fetchMe, fetchSetupStatus } from "@/lib/api"
+import { RedirectOnUnauthorized } from "@/lib/queryState"
 import { ThemeProvider } from "@/lib/theme"
 
 const queryClient = new QueryClient({
@@ -36,6 +37,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <BrowserRouter>
+          <RedirectOnUnauthorized />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/setup" element={<Setup />} />

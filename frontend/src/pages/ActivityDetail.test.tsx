@@ -152,12 +152,6 @@ describe("ActivityDetail", () => {
     expect(await screen.findByText(/not found/i)).toBeInTheDocument()
   })
 
-  it("redirects to login on a 401 like the dashboard does", async () => {
-    vi.mocked(fetchActivityDetail).mockRejectedValueOnce(new ApiError(401, "Not authenticated"))
-    renderPage()
-    expect(await screen.findByText("login page")).toBeInTheDocument()
-  })
-
   it("shows a generic error message for non-401/404 errors instead of infinite skeleton", async () => {
     vi.mocked(fetchActivityDetail).mockRejectedValueOnce(new ApiError(500, "boom"))
     renderPage()

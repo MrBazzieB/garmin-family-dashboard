@@ -1,10 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Navigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { MetricChart } from "@/components/MetricChart"
 import {
-  ApiError,
   fetchCatalog,
   fetchDashboard,
   fetchDashboards,
@@ -193,10 +191,6 @@ export default function DataExplorer() {
   })
 
   const grouped = catalog.data ? groupByCategory(catalog.data.metrics) : []
-
-  if (catalog.error instanceof ApiError && catalog.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
 
   return (
     <div className="min-h-screen">
