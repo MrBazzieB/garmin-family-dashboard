@@ -102,6 +102,10 @@ class OpenAICompatLLM:
         data = llm.post_json(url, headers, payload)
         message = data["choices"][0]["message"]
         finish = data["choices"][0].get("finish_reason", "stop")
+        if message.get("refusal") or finish == "content_filter":
+            # The model's own refusal and a provider-side filter both end the
+            # turn: no tool call from a refused reply runs.
+            return llm.LLMReply(text=message.get("content") or "", stop="refusal")
         tool_calls = _parse_tool_calls(message.get("tool_calls") or [])
         return llm.LLMReply(
             text=message.get("content") or "",
