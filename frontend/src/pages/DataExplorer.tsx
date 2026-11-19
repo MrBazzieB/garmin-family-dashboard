@@ -12,17 +12,9 @@ import {
   type MetricInfo,
 } from "@/lib/api"
 import { appendLayoutCard } from "@/lib/layout"
+import { METRIC_CATEGORIES } from "@/lib/metricCategories"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
-
-// Fixed category render order per spec.
-const CATEGORY_ORDER = [
-  "Daily activity",
-  "Sleep",
-  "Performance & readiness",
-  "Body composition",
-  "Activities",
-]
 
 function groupByCategory(metrics: MetricInfo[]): [string, MetricInfo[]][] {
   const map = new Map<string, MetricInfo[]>()
@@ -33,11 +25,11 @@ function groupByCategory(metrics: MetricInfo[]): [string, MetricInfo[]][] {
   }
   // Render in fixed order; append any unknown categories at the end.
   const ordered: [string, MetricInfo[]][] = []
-  for (const cat of CATEGORY_ORDER) {
+  for (const cat of METRIC_CATEGORIES) {
     if (map.has(cat)) ordered.push([cat, map.get(cat)!])
   }
   for (const [cat, items] of map) {
-    if (!CATEGORY_ORDER.includes(cat)) ordered.push([cat, items])
+    if (!(METRIC_CATEGORIES as readonly string[]).includes(cat)) ordered.push([cat, items])
   }
   return ordered
 }

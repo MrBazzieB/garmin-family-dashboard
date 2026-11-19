@@ -14,6 +14,7 @@ import {
 } from "recharts"
 import type { ActiveDotProps, BarRectangleItem } from "recharts"
 import type { Series } from "@/lib/api"
+import type { ChartKind } from "@/lib/chartSpecEnums"
 
 const COLORS = [
   "var(--color-series-1)",
@@ -63,7 +64,7 @@ export function MetricChart({
   onDateClick,
 }: {
   series: Series[]
-  chart: "line" | "bar" | "area" | "stacked_bar"
+  chart: ChartKind
   height?: number
   onDateClick?: (date: string) => void
 }) {

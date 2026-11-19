@@ -4,9 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { fetchCatalog, type ChartSpec, type DashboardChart } from "@/lib/api"
-
-const RANGES = ["7d", "30d", "90d", "1y"] as const
-const CHARTS = ["line", "bar", "area", "stacked_bar"] as const
+import { CHART_KINDS, GRANULARITIES, RANGE_PRESETS } from "@/lib/chartSpecEnums"
 
 // Manual chart form: dropdowns over the metric catalogue. This is the
 // zero-LLM path — saved dashboards must be fully usable with no coach
@@ -96,7 +94,7 @@ export function ChartForm({
             value={range}
             onChange={(e) => setRange(e.target.value as ChartSpec["range"])}
           >
-            {RANGES.map((r) => (
+            {RANGE_PRESETS.map((r) => (
               <option key={r} value={r}>
                 {r}
               </option>
@@ -114,8 +112,11 @@ export function ChartForm({
             value={granularity}
             onChange={(e) => setGranularity(e.target.value as ChartSpec["granularity"])}
           >
-            <option value="day">day</option>
-            <option value="week">week</option>
+            {GRANULARITIES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
           </select>
         </div>
         <div className="space-y-1">
@@ -126,7 +127,7 @@ export function ChartForm({
             value={chart}
             onChange={(e) => setChart(e.target.value as ChartSpec["chart"])}
           >
-            {CHARTS.map((c) => (
+            {CHART_KINDS.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>

@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
-import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
+import { DetailDialog, type RangePatch } from "@/components/DetailDialog"
 import type { ChartSpec, DashboardChart } from "@/lib/api"
+import { isRangePreset } from "@/lib/chartSpecEnums"
 import { isISODate } from "@/lib/dates"
 
 // A chart that can be opened in the drill-down dialog. `key` is what goes in
@@ -26,7 +27,7 @@ export function readRange(
     }
     return { range: fallback.range }
   }
-  if (raw && (PRESETS as readonly string[]).includes(raw)) return { range: raw as ChartSpec["range"] }
+  if (isRangePreset(raw)) return { range: raw }
   return { range: fallback.range }
 }
 
