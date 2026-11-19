@@ -15,6 +15,7 @@ import {
   type MetricInfo,
 } from "@/lib/api"
 import { METRIC_CATEGORIES } from "@/lib/metricCategories"
+import { QueryState } from "@/lib/queryState"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
@@ -118,15 +119,17 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
 
       {expanded && (
         <div className="px-4 pb-4 pt-1">
-          {series.isError ? (
-            <p className="text-sm text-[var(--color-danger)]">Failed to load preview</p>
-          ) : series.data ? (
-            <MetricChart series={series.data.series} chart="line" height={160} />
-          ) : (
-            <div className="flex h-40 items-center justify-center text-sm text-[var(--color-ink-muted)]">
-              Loading…
-            </div>
-          )}
+          <QueryState
+            query={series}
+            loading={
+              <div className="flex h-40 items-center justify-center text-sm text-[var(--color-ink-muted)]">
+                Loading…
+              </div>
+            }
+            error={<p className="text-sm text-[var(--color-danger)]">Failed to load preview</p>}
+          >
+            {(data) => <MetricChart series={data.series} chart="line" height={160} />}
+          </QueryState>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {added ? (
@@ -186,29 +189,30 @@ export default function DataExplorer() {
     queryFn: fetchCatalog,
   })
 
-  const grouped = catalog.data ? groupByCategory(catalog.data.metrics) : []
-
   return (
     <div className="min-h-screen">
       <AppHeader title="Browse data" />
 
       <main className="mx-auto max-w-3xl p-4 sm:p-6 space-y-8">
-        {catalog.isError && (
-          <p className="text-sm text-[var(--color-danger)]">Failed to load metric catalog</p>
-        )}
-
-        {grouped.map(([category, metrics]) => (
-          <section key={category}>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
-              {category}
-            </h2>
-            <div className={cn(panelClass, "p-0")}>
-              {metrics.map((m) => (
-                <MetricRow key={m.name} metric={m} />
-              ))}
-            </div>
-          </section>
-        ))}
+        <QueryState
+          query={catalog}
+          error={<p className="text-sm text-[var(--color-danger)]">Failed to load metric catalog</p>}
+        >
+          {(data) =>
+            groupByCategory(data.metrics).map(([category, metrics]) => (
+              <section key={category}>
+                <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                  {category}
+                </h2>
+                <div className={cn(panelClass, "p-0")}>
+                  {metrics.map((m) => (
+                    <MetricRow key={m.name} metric={m} />
+                  ))}
+                </div>
+              </section>
+            ))
+          }
+        </QueryState>
 
         {/* Beyond metrics — static section */}
         <section>
