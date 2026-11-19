@@ -1,86 +1,19 @@
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from garmin_dashboard import auth, garmin_client, sync
+from tests.garmin_fakes import STATS, FakeGarminSource
 
 
-class FakeGarminData:
-    """Returns plausible Garmin payloads; counts calls so tests can assert scope."""
-
-    def __init__(self, fail_dates: set[str] | None = None):
-        self.fail_dates = fail_dates or set()
-        self.stats_calls: list[str] = []
-
-    def get_stats_and_body(self, cdate):
-        self.stats_calls.append(cdate)
-        if cdate in self.fail_dates:
+def _failing_on(dates: set[str]):
+    def stats(cdate):
+        if cdate in dates:
             raise RuntimeError("garmin hiccup")
-        return {
-            "totalSteps": 12384,
-            "dailyStepGoal": 10000,
-            "totalDistanceMeters": 9012.5,
-            "totalKilocalories": 2450,
-            "highlyActiveSeconds": 1800,
-            "floorsAscended": 12,
-            "restingHeartRate": 52,
-            "minHeartRate": 48,
-            "maxHeartRate": 151,
-            "averageStressLevel": 31,
-            "bodyBatteryHighestValue": 92,
-            "bodyBatteryLowestValue": 24,
-            "bodyBatteryMostRecentValue": 68,
-            "weight": 81200.0,
-            "bmi": 24.1,
-            "bodyFat": 18.4,
-        }
+        return STATS
 
-    def get_sleep_data(self, cdate):
-        return {
-            "dailySleepDTO": {
-                "sleepTimeSeconds": 27720,
-                "deepSleepSeconds": 6480,
-                "lightSleepSeconds": 14040,
-                "remSleepSeconds": 5040,
-                "awakeSleepSeconds": 2160,
-                "sleepScores": {"overall": {"value": 84}},
-                "averageRespirationValue": 14.2,
-            },
-            "restingHeartRate": 52,
-        }
-
-    def get_activities_by_date(self, startdate, enddate=None):
-        return [
-            {
-                "activityId": 555001,
-                "startTimeLocal": "2026-07-24 06:31:00",
-                "activityType": {"typeKey": "running"},
-                "activityName": "Morning Run",
-                "duration": 2712.4,
-                "distance": 8043.2,
-                "calories": 612,
-                "averageHR": 148,
-                "maxHR": 172,
-                "averageSpeed": 2.96,
-                "elevationGain": 84.0,
-                "activityTrainingLoad": 121.5,
-            }
-        ]
-
-    def get_body_composition(self, startdate, enddate=None):
-        return {
-            "dateWeightList": [
-                {
-                    "calendarDate": startdate,
-                    "weight": 81200.0,
-                    "bmi": 24.1,
-                    "bodyFat": 18.4,
-                    "bodyWater": 55.2,
-                    "muscleMass": 34100.0,
-                    "boneMass": 3400.0,
-                }
-            ]
-        }
+    return stats
 
 
 def test_dates_to_sync_returns_most_recent_days_as_iso_strings():
@@ -90,7 +23,7 @@ def test_dates_to_sync_returns_most_recent_days_as_iso_strings():
 
 def test_sync_writes_daily_summary_sleep_and_activities(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    result = sync.sync_user(conn, settings, user_id, days=2, client=FakeGarminData())
+    result = sync.sync_user(conn, settings, user_id, days=2, client=FakeGarminSource())
 
     assert result.error is None
     assert result.days == 2
@@ -120,8 +53,8 @@ def test_repeated_sync_does_not_duplicate_rows(conn, settings):
     """Idempotency matters because the daily job re-pulls recent days to catch
     late device uploads."""
     user_id = auth.create_user(conn, "alice", "pw123456")
-    sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminData())
-    sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminData())
+    sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminSource())
+    sync.sync_user(conn, settings, user_id, days=3, client=FakeGarminSource())
 
     counts = {
         table: conn.execute(f"SELECT COUNT(*) AS c FROM {table}").fetchone()["c"]
@@ -135,7 +68,7 @@ def test_repeated_sync_does_not_duplicate_rows(conn, settings):
 def test_one_bad_day_does_not_abort_the_whole_sync(conn, settings):
     user_id = auth.create_user(conn, "alice", "pw123456")
     dates = sync.dates_to_sync(3, today=None)
-    client = FakeGarminData(fail_dates={dates[1]})
+    client = FakeGarminSource({"get_stats_and_body": _failing_on({dates[1]})})
     result = sync.sync_user(conn, settings, user_id, days=3, client=client)
 
     rows = conn.execute("SELECT COUNT(*) AS c FROM daily_summary").fetchone()["c"]
@@ -149,7 +82,7 @@ def test_sync_records_success_timestamp_and_clears_previous_error(conn, settings
     conn.execute(
         "UPDATE users SET last_sync_error = 'old failure' WHERE id = ?", (user_id,)
     )
-    sync.sync_user(conn, settings, user_id, days=1, client=FakeGarminData())
+    sync.sync_user(conn, settings, user_id, days=1, client=FakeGarminSource())
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     assert row["last_sync_at"] is not None
     assert row["last_sync_error"] is None
@@ -180,7 +113,7 @@ def test_sync_all_isolates_failures_between_users(conn, settings, monkeypatch):
     def fake_load(tokens_dir, user_id, **kwargs):
         if user_id == bad:
             raise garmin_client.TokenExpiredError("nope")
-        return FakeGarminData()
+        return FakeGarminSource()
 
     monkeypatch.setattr(garmin_client, "load_client", fake_load)
     results = {r.user_id: r for r in sync.sync_all(conn, settings)}
@@ -211,30 +144,25 @@ def test_package_split_preserves_the_public_import_surface():
 def test_guarded_swallows_endpoint_failures_and_returns_none(caplog):
     """Per-endpoint isolation: HRV failing must not cost that day its steps.
     guarded() is the primitive that makes that possible."""
-    from garmin_dashboard import sync as sync_pkg
+    client = FakeGarminSource(fail={"get_hrv_data"})
 
-    class Client:
-        def boom(self):
-            raise RuntimeError("garmin 500")
-
-        def ok(self, value):
-            return value + 1
-
-    client = Client()
-    assert sync_pkg.guarded(client, "boom") is None
-    assert "boom" in caplog.text
-    assert sync_pkg.guarded(client, "ok", 1) == 2
-
-
-def test_guarded_treats_a_missing_endpoint_as_a_failure(caplog):
-    """The method is resolved by name INSIDE the try. Binding it at the call
-    site (`guarded(client.get_hrv_data, ...)`) would raise AttributeError
-    outside the guard, and every existing test fake — which has none of the new
-    performance endpoints — would lose its whole day."""
-    from garmin_dashboard import sync as sync_pkg
-
-    class Bare:
-        pass
-
-    assert sync_pkg.guarded(Bare(), "get_hrv_data") is None
+    assert sync.guarded(client.get_hrv_data, "2026-07-29") is None
     assert "get_hrv_data" in caplog.text
+    assert sync.guarded(client.get_stats_and_body, "2026-07-29") == STATS
+
+
+def test_a_missing_endpoint_fails_loudly_instead_of_syncing_none(conn):
+    """Only the call is guarded. The method is bound at the call site, so a
+    source without an endpoint — garminconnect renaming one upstream, say —
+    raises instead of turning into a silent None on every sync forever.
+    (test_sync_source.py catches the rename before it ships.)"""
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    source = FakeGarminSource()
+    renamed = SimpleNamespace(
+        get_stats_and_body=source.get_stats_and_body,
+        get_sleep_data=source.get_sleep_data,
+        get_training_readiness=source.get_training_readiness,
+    )
+
+    with pytest.raises(AttributeError, match="get_hrv_data"):
+        sync.daily.sync_day(conn, user_id, renamed, "2026-07-29")

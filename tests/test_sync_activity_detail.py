@@ -6,59 +6,7 @@ import json
 
 from garmin_dashboard import auth
 from garmin_dashboard.sync import activity as activity_sync
-
-RUN_SPLITS = {
-    "activityId": 23741103846,
-    "lapDTOs": [
-        {
-            "lapIndex": 1,
-            "distance": 1000.0,
-            "duration": 405.131,
-            "movingDuration": 395.0,
-            "elevationGain": 12.0,
-            "elevationLoss": 4.0,
-            "averageSpeed": 2.468,
-            "maxSpeed": 3.023,
-            "averageHR": 133.0,
-            "maxHR": 155.0,
-            "averagePower": 276.0,
-            "calories": 68.0,
-        },
-        {
-            "lapIndex": 2,
-            "distance": 1000.0,
-            "duration": 357.799,
-            "movingDuration": 355.0,
-            "elevationGain": 1.0,
-            "elevationLoss": 4.0,
-            "averageSpeed": 2.795,
-            "averageHR": 140.0,
-            "maxHR": 158.0,
-            "calories": 65.0,
-        },
-    ],
-}
-
-HR_ZONES = [
-    {"zoneNumber": 1, "secsInZone": 48.158, "zoneLowBoundary": 97},
-    {"zoneNumber": 2, "secsInZone": 133.955, "zoneLowBoundary": 116},
-    {"zoneNumber": 3, "secsInZone": 1133.235, "zoneLowBoundary": 135},
-    {"zoneNumber": 4, "secsInZone": 2555.035, "zoneLowBoundary": 154},
-    {"zoneNumber": 5, "secsInZone": 10.99, "zoneLowBoundary": 174},
-]
-
-POWER_ZONES = [
-    {"zoneNumber": 1, "secsInZone": 316.101, "zoneLowBoundary": 209},
-    {"zoneNumber": 2, "secsInZone": 1079.002, "zoneLowBoundary": 260},
-]
-
-OUTDOOR_WEATHER = {
-    "temp": 79,
-    "apparentTemp": 79,
-    "relativeHumidity": 28,
-    "windSpeed": 4,
-    "weatherTypeDTO": {"desc": "Clear"},
-}
+from tests.garmin_fakes import FakeGarminSource
 
 INDOOR_WEATHER = {
     "temp": None,
@@ -82,51 +30,14 @@ STRENGTH_SETS = {
     ]
 }
 
-GEAR = [
-    {
-        "uuid": "494a889fe6534786a32504ba9391f0e7",
-        "displayName": "Foxy",
-        "customMakeModel": "Specialized Turbo Levo Expert Carbon",
-        "gearMakeName": "Other",
-        "gearModelName": "Unknown Bike",
-    }
-]
-
-
-class FakeDetailClient:
-    """Mirrors the live payload shapes probed 2026-07-29. Counts calls so the
-    fetched-once test can assert zero on the second sync."""
-
-    def __init__(self, fail_all=False, fail_endpoints=None):
-        self.fail_all = fail_all
-        self.fail_endpoints = fail_endpoints or set()
-        self.calls: list[tuple[str, str]] = []
-
-    def _serve(self, method, activity_id, payload):
-        self.calls.append((method, str(activity_id)))
-        if self.fail_all or method in self.fail_endpoints:
-            raise RuntimeError("garmin 500")
-        return payload
-
-    def get_activity_splits(self, activity_id):
-        return self._serve("get_activity_splits", activity_id, RUN_SPLITS)
-
-    def get_activity_hr_in_timezones(self, activity_id):
-        return self._serve("get_activity_hr_in_timezones", activity_id, HR_ZONES)
-
-    def get_activity_power_in_timezones(self, activity_id):
-        return self._serve("get_activity_power_in_timezones", activity_id, POWER_ZONES)
-
-    def get_activity_weather(self, activity_id):
-        return self._serve("get_activity_weather", activity_id, OUTDOOR_WEATHER)
-
-    def get_activity_exercise_sets(self, activity_id):
-        return self._serve(
-            "get_activity_exercise_sets", activity_id, {"exerciseSets": None}
-        )
-
-    def get_activity_gear(self, activity_id):
-        return self._serve("get_activity_gear", activity_id, GEAR)
+DETAIL_ENDPOINTS = (
+    "get_activity_splits",
+    "get_activity_hr_in_timezones",
+    "get_activity_power_in_timezones",
+    "get_activity_weather",
+    "get_activity_exercise_sets",
+    "get_activity_gear",
+)
 
 
 def _seed_activity(conn, user_id, activity_id, date="2026-07-26"):
@@ -140,7 +51,7 @@ def _seed_activity(conn, user_id, activity_id, date="2026-07-26"):
 def test_detail_lands_splits_zones_weather_and_gear(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
     _seed_activity(conn, user_id, "23741103846")
-    client = FakeDetailClient()
+    client = FakeGarminSource()
 
     count = activity_sync.sync_activity_details(conn, user_id, client)
     assert count == 1
@@ -168,7 +79,7 @@ def test_detail_lands_splits_zones_weather_and_gear(conn):
     assert detail["weather_temp_f"] == 79
     assert detail["weather_desc"] == "Clear"
     gear = json.loads(detail["gear_json"])
-    # Name preference matches _sync_gear: customMakeModel over displayName.
+    # Same gear_name() as the gear tier: customMakeModel over displayName.
     assert gear == [
         {
             "uuid": "494a889fe6534786a32504ba9391f0e7",
@@ -188,11 +99,11 @@ def test_detail_is_fetched_once_per_activity(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
     _seed_activity(conn, user_id, "23741103846")
 
-    first = FakeDetailClient()
+    first = FakeGarminSource()
     activity_sync.sync_activity_details(conn, user_id, first)
     assert len(first.calls) == 6
 
-    second = FakeDetailClient()
+    second = FakeGarminSource()
     count = activity_sync.sync_activity_details(conn, user_id, second)
     assert count == 0
     assert second.calls == []
@@ -204,14 +115,16 @@ def test_total_failure_leaves_the_gate_open_for_retry(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
     _seed_activity(conn, user_id, "23741103846")
 
-    activity_sync.sync_activity_details(conn, user_id, FakeDetailClient(fail_all=True))
+    activity_sync.sync_activity_details(
+        conn, user_id, FakeGarminSource(fail=DETAIL_ENDPOINTS)
+    )
     row = conn.execute(
         "SELECT detail_synced_at FROM activities WHERE user_id = ?", (user_id,)
     ).fetchone()
     assert row["detail_synced_at"] is None
 
     # Garmin recovers; the same activity is picked up again.
-    count = activity_sync.sync_activity_details(conn, user_id, FakeDetailClient())
+    count = activity_sync.sync_activity_details(conn, user_id, FakeGarminSource())
     assert count == 1
 
 
@@ -222,7 +135,7 @@ def test_one_failing_endpoint_does_not_cost_the_rest(conn):
     _seed_activity(conn, user_id, "23741103846")
 
     activity_sync.sync_activity_details(
-        conn, user_id, FakeDetailClient(fail_endpoints={"get_activity_weather"})
+        conn, user_id, FakeGarminSource(fail={"get_activity_weather"})
     )
     assert conn.execute("SELECT COUNT(*) AS c FROM activity_split").fetchone()["c"] == 2
     detail = conn.execute("SELECT * FROM activity_detail").fetchone()
@@ -239,10 +152,13 @@ def test_indoor_activity_writes_no_weather_and_empty_sections(conn):
     the NORMAL state for an indoor activity, not an error."""
     user_id = auth.create_user(conn, "alice", "pw123456")
     _seed_activity(conn, user_id, "23764593378")
-    client = FakeDetailClient()
-    client.get_activity_weather = lambda aid: INDOOR_WEATHER
-    client.get_activity_power_in_timezones = lambda aid: []
-    client.get_activity_gear = lambda aid: []
+    client = FakeGarminSource(
+        {
+            "get_activity_weather": INDOOR_WEATHER,
+            "get_activity_power_in_timezones": [],
+            "get_activity_gear": [],
+        }
+    )
 
     count = activity_sync.sync_activity_details(conn, user_id, client)
     assert count == 1
@@ -259,8 +175,7 @@ def test_indoor_activity_writes_no_weather_and_empty_sections(conn):
 def test_strength_sets_are_stored(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
     _seed_activity(conn, user_id, "23666332417")
-    client = FakeDetailClient()
-    client.get_activity_exercise_sets = lambda aid: STRENGTH_SETS
+    client = FakeGarminSource({"get_activity_exercise_sets": STRENGTH_SETS})
 
     activity_sync.sync_activity_details(conn, user_id, client)
     detail = conn.execute("SELECT * FROM activity_detail").fetchone()
@@ -276,31 +191,33 @@ def test_detail_sync_processes_newest_first(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
     _seed_activity(conn, user_id, "old", date="2026-06-01")
     _seed_activity(conn, user_id, "new", date="2026-07-28")
-    client = FakeDetailClient()
+    client = FakeGarminSource()
 
     activity_sync.sync_activity_details(conn, user_id, client)
-    first_detailed = client.calls[0][1]
-    assert first_detailed == "new"
+    assert client.calls[0].args == ("new",)
 
 
 def test_sync_user_reports_detail_count(conn, settings):
     """sync_user must orchestrate detail sync and surface the count, so the
     CLI can print it (verify the surface, not just the function beneath)."""
     from garmin_dashboard import sync
-    from tests.test_sync import FakeGarminData
 
     user_id = auth.create_user(conn, "alice", "pw123456")
-    client = FakeGarminData()
-    detail = FakeDetailClient()
-    for method in (
-        "get_activity_splits",
-        "get_activity_hr_in_timezones",
-        "get_activity_power_in_timezones",
-        "get_activity_weather",
-        "get_activity_exercise_sets",
-        "get_activity_gear",
-    ):
-        setattr(client, method, getattr(detail, method))
+    result = sync.sync_user(conn, settings, user_id, days=2, client=FakeGarminSource())
+    assert result.details == 1  # the fake returns one activity
+
+
+def test_a_failed_activity_list_still_syncs_detail_and_the_rest(conn, settings):
+    """get_activities_by_date is guarded like every other endpoint: its
+    failure costs the window's new activities, not the sync."""
+    from garmin_dashboard import sync
+
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    _seed_activity(conn, user_id, "23741103846")
+    client = FakeGarminSource(fail={"get_activities_by_date"})
 
     result = sync.sync_user(conn, settings, user_id, days=2, client=client)
-    assert result.details == 1  # FakeGarminData returns one activity
+    assert result.error is None
+    assert result.activities == 0
+    assert result.details == 1
+    assert result.days == 2
