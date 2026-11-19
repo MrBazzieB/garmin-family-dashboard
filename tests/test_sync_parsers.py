@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from garmin_dashboard.sync import daily
-from tests.garmin_fakes import STATS, max_metrics
+from garmin_dashboard.sync import daily, gear
+from tests.garmin_fakes import GEAR, STATS, max_metrics
 
 
 def test_daily_summary_maps_the_stats_payload():
@@ -99,3 +99,41 @@ def test_performance_day_trusts_no_shape(readiness, hrv, metrics):
     assert "readiness_score" not in row
     assert "hrv_status" not in row
     assert "vo2_max" not in row
+
+
+@pytest.mark.parametrize(
+    ("item", "name"),
+    [
+        # displayName is "" on real payloads; the typed name wins.
+        ({"customMakeModel": " OnCloud Flow ", "displayName": "Foxy"}, "OnCloud Flow"),
+        ({"customMakeModel": "", "displayName": " Foxy "}, "Foxy"),
+        (
+            {"displayName": "", "gearMakeName": "Other", "gearModelName": "Shoes"},
+            "Other Shoes",
+        ),
+        ({"gearModelName": "Shoes"}, "Shoes"),
+        ({"customMakeModel": None, "displayName": None}, None),
+    ],
+)
+def test_gear_name_prefers_what_the_user_typed(item, name):
+    assert gear.gear_name(item) == name
+
+
+def test_gear_row_carries_stats_only_when_the_stats_call_succeeded():
+    """A transient get_gear_stats 500 must not null-out last sync's mileage,
+    so the stats columns are absent — not None — and the upsert keeps them."""
+    item = GEAR[0]
+    with_stats = gear.parse_gear(item, {"totalDistance": 4.5, "totalActivities": 2})
+    assert with_stats["total_distance"] == 4.5
+    assert with_stats["total_activities"] == 2
+    assert with_stats["date_begin"] == "2019-10-07"
+
+    without = gear.parse_gear(item, None)
+    assert "total_distance" not in without
+    assert "total_activities" not in without
+    assert without["display_name"] == "OnCloud Flow"
+
+
+@pytest.mark.parametrize("item", [{"displayName": "No uuid"}, None, "gear"])
+def test_gear_without_a_uuid_is_no_row(item):
+    assert gear.parse_gear(item, {}) is None

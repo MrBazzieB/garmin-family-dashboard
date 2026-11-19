@@ -3,6 +3,7 @@ import logging
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.gear import gear_name
 from garmin_dashboard.sync.source import GarminSource
 
 logger = logging.getLogger(__name__)
@@ -69,19 +70,6 @@ def sync_activity_details(
         if _sync_one_detail(conn, user_id, client, row["activity_id"]):
             detailed += 1
     return detailed
-
-
-def _gear_name(item: dict) -> str | None:
-    # Same preference order as snapshot._sync_gear: displayName is "" on real
-    # payloads; customMakeModel carries the name the user actually typed.
-    name = (
-        (item.get("customMakeModel") or "").strip()
-        or (item.get("displayName") or "").strip()
-        or " ".join(
-            p for p in (item.get("gearMakeName"), item.get("gearModelName")) if p
-        )
-    )
-    return name or None
 
 
 def _sync_one_detail(
@@ -155,7 +143,7 @@ def _sync_one_detail(
 
     exercise_sets = (sets or {}).get("exerciseSets") if isinstance(sets, dict) else None
     gear_refs = [
-        {"uuid": item.get("uuid"), "name": _gear_name(item)}
+        {"uuid": item.get("uuid"), "name": gear_name(item)}
         for item in (gear if isinstance(gear, list) else [])
         if isinstance(item, dict) and item.get("uuid")
     ]

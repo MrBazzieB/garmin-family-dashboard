@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.sync import gear
 from garmin_dashboard.sync.common import guarded, upsert
 from garmin_dashboard.sync.source import GarminSource
 
@@ -233,49 +234,4 @@ def sync_snapshot(
             measured_on=(speed_hr.get("calendarDate") or "")[:10] or None,
         )
 
-    _sync_gear(conn, user_id, client)
-
-
-def _sync_gear(conn: ConnectionLike, user_id: int, client: GarminSource) -> None:
-    """Mirror Garmin gear read-only. Never creates or edits gear in Garmin."""
-    profile = guarded(client.get_user_profile) or {}
-    profile_id = profile.get("id")
-    if not profile_id:
-        return
-    items = guarded(client.get_gear, str(profile_id)) or []
-    for item in items:
-        uuid = item.get("uuid")
-        if not uuid:
-            continue
-        stats = guarded(client.get_gear_stats, uuid)
-        if not isinstance(stats, dict):
-            stats = {}
-        # displayName is "" on real payloads; customMakeModel carries the name
-        # the user actually typed, so prefer it and fall back to make/model.
-        name = (
-            (item.get("customMakeModel") or "").strip()
-            or (item.get("displayName") or "").strip()
-            or " ".join(
-                p for p in (item.get("gearMakeName"), item.get("gearModelName")) if p
-            )
-        )
-        gear_values: dict[str, Any] = {
-            "user_id": user_id,
-            "gear_uuid": uuid,
-            "display_name": name or None,
-            "make": item.get("gearMakeName"),
-            "model": item.get("gearModelName"),
-            "gear_type": item.get("gearTypeName"),
-            "status": item.get("gearStatusName"),
-            "date_begin": (item.get("dateBegin") or "")[:10] or None,
-            "date_end": (item.get("dateEnd") or "")[:10] or None,
-            "maximum_meters": item.get("maximumMeters"),
-            "raw_json": json.dumps({"gear": item, "stats": stats}),
-        }
-        # Only include stats columns when the endpoint succeeded; a transient
-        # 500 from get_gear_stats must not null-out last sync's good values.
-        if stats.get("totalDistance") is not None:
-            gear_values["total_distance"] = stats["totalDistance"]
-        if stats.get("totalActivities") is not None:
-            gear_values["total_activities"] = stats["totalActivities"]
-        upsert(conn, "gear", ["user_id", "gear_uuid"], gear_values)
+    gear.sync_gear(conn, user_id, client)

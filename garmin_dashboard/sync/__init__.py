@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from garmin_dashboard import garmin_client
 from garmin_dashboard.config import Settings
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync import activity, daily, intraday, races, snapshot
+from garmin_dashboard.sync import activity, daily, gear, intraday, races, snapshot
 from garmin_dashboard.sync.common import guarded
 from garmin_dashboard.sync.common import upsert as _upsert
 from garmin_dashboard.sync.source import GarminSource
@@ -38,6 +38,7 @@ __all__ = [
     "activity",
     "daily",
     "dates_to_sync",
+    "gear",
     "guarded",
     "intraday",
     "races",

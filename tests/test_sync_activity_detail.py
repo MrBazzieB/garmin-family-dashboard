@@ -79,7 +79,7 @@ def test_detail_lands_splits_zones_weather_and_gear(conn):
     assert detail["weather_temp_f"] == 79
     assert detail["weather_desc"] == "Clear"
     gear = json.loads(detail["gear_json"])
-    # Name preference matches _sync_gear: customMakeModel over displayName.
+    # Same gear_name() as the gear tier: customMakeModel over displayName.
     assert gear == [
         {
             "uuid": "494a889fe6534786a32504ba9391f0e7",
