@@ -63,3 +63,13 @@ def test_spa_serves_index_and_guards_api_paths(tmp_path, monkeypatch):
         assert "SPA_MARKER" in resp.text
 
         assert tc.get("/api/nope").status_code == 404
+
+
+def test_app_starts_while_frontend_dist_is_half_built(settings, tmp_path, monkeypatch):
+    """`vite build` empties dist/ before writing assets/; an app (or test)
+    created in that window must not crash on the missing assets directory."""
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    monkeypatch.setattr(garmin_dashboard.app, "FRONTEND_DIST", dist)
+    client = TestClient(create_app(settings))
+    assert client.get("/api/setup/status").status_code == 200

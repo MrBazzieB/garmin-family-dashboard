@@ -81,7 +81,9 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app.include_router(intraday_api.router)
     app.include_router(layout_api.router)
 
-    if FRONTEND_DIST.exists():
+    # Check the mounted directory itself: a concurrent `vite build` empties
+    # dist/ before writing assets/, and StaticFiles raises on a missing dir.
+    if (FRONTEND_DIST / "assets").is_dir():
         app.mount(
             "/assets",
             StaticFiles(directory=FRONTEND_DIST / "assets"),
