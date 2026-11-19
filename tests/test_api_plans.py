@@ -2,9 +2,14 @@
 read, accept, mutate, or discard user B's plans, and B's synced data must
 never move A's actuals."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
+
+import pytest
 
 from garmin_dashboard import auth
+from tests.clock import TODAY
+
+pytestmark = pytest.mark.usefixtures("pinned_today")
 
 
 def _login(client, conn):
@@ -13,8 +18,7 @@ def _login(client, conn):
 
 
 def _monday(weeks_ago: int = 0) -> str:
-    today = datetime.now().astimezone().date()
-    monday = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks_ago)
+    monday = TODAY - timedelta(days=TODAY.weekday()) - timedelta(weeks=weeks_ago)
     return monday.isoformat()
 
 

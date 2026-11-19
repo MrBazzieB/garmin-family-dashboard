@@ -1,15 +1,18 @@
 """Performance metrics over the existing /api/metrics surface, plus the
 summary fields the new tiles read."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
 from garmin_dashboard import auth
+from tests.clock import TODAY
+
+pytestmark = pytest.mark.usefixtures("pinned_today")
 
 
 def _day(offset: int) -> str:
-    return (datetime.now().astimezone().date() - timedelta(days=offset)).isoformat()
+    return (TODAY - timedelta(days=offset)).isoformat()
 
 
 def test_performance_series_is_scoped_to_the_session_user(client, conn):

@@ -1,9 +1,14 @@
 """Auth scoping for intraday routes — the security-critical suite for M10.
 User A must never read B's intraday points, aggregates, or activities."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+import pytest
 
 from garmin_dashboard import auth
+from tests.clock import TODAY
+
+pytestmark = pytest.mark.usefixtures("pinned_today")
 
 
 def _register(client, conn, username):
@@ -17,9 +22,7 @@ def _login(client, username):
 
 
 def _iso_today(offset_days: int = 0) -> str:
-    return (
-        datetime.now().astimezone().date() + timedelta(days=offset_days)
-    ).isoformat()
+    return (TODAY + timedelta(days=offset_days)).isoformat()
 
 
 def _seed_day(conn, user_id, date, series="heart_rate", points=((900, 62.0),)):

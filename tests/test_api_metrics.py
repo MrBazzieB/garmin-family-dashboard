@@ -1,17 +1,17 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 
 from garmin_dashboard import auth
 from garmin_dashboard.api import deps
+from tests.clock import TODAY
+
+pytestmark = pytest.mark.usefixtures("pinned_today")
 
 
 def _day(offset: int) -> str:
-    """Return an ISO date string offset days before today (negative = future).
-
-    Uses datetime.now().astimezone().date() rather than date.today() — DTZ011.
-    """
-    return (datetime.now().astimezone().date() - timedelta(days=offset)).isoformat()
+    """Return an ISO date string offset days before today (negative = future)."""
+    return (TODAY - timedelta(days=offset)).isoformat()
 
 
 @pytest.fixture

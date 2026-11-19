@@ -1,13 +1,18 @@
 """Goals CRUD routes. Auth scoping is the security-critical suite: user A must
 never read, edit, archive, or gain progress from user B's rows."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+import pytest
 
 from garmin_dashboard import auth
+from tests.clock import TODAY
+
+pytestmark = pytest.mark.usefixtures("pinned_today")
 
 
 def _day(offset: int) -> str:
-    return (datetime.now().astimezone().date() - timedelta(days=offset)).isoformat()
+    return (TODAY - timedelta(days=offset)).isoformat()
 
 
 def _login(client, conn):
@@ -243,7 +248,7 @@ def test_goal_of_a_pending_plan_cannot_be_accepted_alone(client, conn):
     from garmin_dashboard import goals, plans
 
     mine = _login(client, conn)
-    today = datetime.now().astimezone().date()
+    today = TODAY
     monday = (today - timedelta(days=today.weekday())).isoformat()
     goal_id, plan_id = plans.propose(
         conn,
