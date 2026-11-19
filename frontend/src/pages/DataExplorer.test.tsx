@@ -3,12 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import {
-  ApiError,
-  fetchCatalog,
-  fetchSeries,
-  saveLayout,
-} from "@/lib/api"
+import { apiPut, fetchSeries, saveLayout } from "@/lib/api"
 import { RedirectOnUnauthorized } from "@/lib/queryState"
 import DataExplorer from "@/pages/DataExplorer"
 
@@ -65,7 +60,10 @@ function renderPage() {
   )
 }
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe("DataExplorer", () => {
   it("groups metrics by category with descriptions", async () => {
@@ -103,9 +101,12 @@ describe("DataExplorer", () => {
     expect(screen.getByText(/minute-level/i)).toBeInTheDocument()
   })
 
-  it("redirects to /login on a 401 from fetchCatalog", async () => {
-    vi.mocked(fetchCatalog).mockRejectedValueOnce(new ApiError(401, "Not authenticated"))
+  it("redirects to /login when adding to the dashboard hits an expired session", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })))
+    vi.mocked(saveLayout).mockImplementationOnce((cards) => apiPut("/api/dashboard-layout", { cards }))
     renderPage()
+    await userEvent.click(await screen.findByText("Steps"))
+    await userEvent.click(await screen.findByRole("button", { name: /add to my dashboard/i }))
     expect(await screen.findByText("login page")).toBeInTheDocument()
   })
 })

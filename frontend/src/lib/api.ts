@@ -20,10 +20,31 @@ function messageFrom(body: unknown): string {
   return "Request failed"
 }
 
+// Endpoints whose 401 is an answer rather than an expired session: a wrong
+// password, and the "who is signed in" probe the app gate turns into /login
+// or /setup itself.
+const AUTH_PROBES = ["/api/auth/login", "/api/auth/me"]
+const unauthorizedListeners = new Set<() => void>()
+
+// Every request crosses request(), so this hears every 401 (bar AUTH_PROBES),
+// whether it came from a query, a mutation, or a plain await. Returns the
+// unsubscribe.
+export function onUnauthorized(listener: () => void): () => void {
+  unauthorizedListeners.add(listener)
+  return () => {
+    unauthorizedListeners.delete(listener)
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init })
   const body = await response.json().catch(() => null)
-  if (!response.ok) throw new ApiError(response.status, messageFrom(body))
+  if (!response.ok) {
+    if (response.status === 401 && !AUTH_PROBES.includes(path.split("?")[0])) {
+      unauthorizedListeners.forEach((listener) => listener())
+    }
+    throw new ApiError(response.status, messageFrom(body))
+  }
   return body as T
 }
 

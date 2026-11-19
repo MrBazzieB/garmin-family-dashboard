@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { ApiError, fetchPlans, type PlanListItem } from "@/lib/api"
+import { apiGet, fetchPlans, type PlanListItem } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 import { RedirectOnUnauthorized } from "@/lib/queryState"
 import Plans from "@/pages/Plans"
@@ -64,7 +64,10 @@ function renderPage() {
   )
 }
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe("Plans", () => {
   it("explains the chat flow when there are no plans", async () => {
@@ -92,7 +95,8 @@ describe("Plans", () => {
   })
 
   it("redirects to /login on 401", async () => {
-    vi.mocked(fetchPlans).mockRejectedValueOnce(new ApiError(401, "unauthorized"))
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })))
+    vi.mocked(fetchPlans).mockImplementationOnce(() => apiGet("/api/plans"))
     renderPage()
     expect(await screen.findByText("login page")).toBeInTheDocument()
   })
