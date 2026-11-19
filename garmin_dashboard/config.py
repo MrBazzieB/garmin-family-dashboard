@@ -4,6 +4,8 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
+from garmin_dashboard import llm
+
 
 class Settings(BaseModel):
     data_dir: Path = Field(default=Path("data"))
@@ -14,7 +16,7 @@ class Settings(BaseModel):
     allow_registration: bool = True
 
     # Instance-wide LLM seed defaults; a user's saved coach settings win.
-    llm_provider: str | None = None
+    llm_provider: llm.Provider | None = None
     llm_api_url: str | None = None
     llm_model: str | None = None
     llm_api_key: str | None = None

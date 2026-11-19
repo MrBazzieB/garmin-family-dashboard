@@ -157,6 +157,34 @@ def test_unconfigured_coach_answers_503(client, conn):
     )
 
 
+def test_stored_settings_with_unknown_provider_answer_503(client, conn):
+    """Settings saved before the provider list changed, or edited by hand,
+    reach the real provider switch: a deliberate 503, never a crash."""
+    uid = _login(client, conn)
+    UserData(conn, uid).update_setting(
+        "coach", lambda _: {"provider": "bogus", "api_url": "http://x", "model": "m"}
+    )
+    for path, body in (
+        ("/api/coach/chat", {"message": "x"}),
+        ("/api/coach/explain", {"metric": "steps"}),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 503
+        assert response.json()["detail"].startswith("coach misconfigured")
+
+
+def test_instance_default_with_unknown_provider_answers_503(app, client, conn):
+    """Settings validate llm_provider at load; a default that bypassed that
+    still fails as a 503 at the provider switch."""
+    _login(client, conn)
+    app.state.settings = app.state.settings.model_copy(
+        update={"llm_provider": "bogus", "llm_api_url": "http://x", "llm_model": "m"}
+    )
+    response = client.post("/api/coach/chat", json={"message": "x"})
+    assert response.status_code == 503
+    assert response.json()["detail"].startswith("coach misconfigured")
+
+
 def test_chat_persists_history_and_returns_reply(app, client, conn):
     _login(client, conn)
     _configure(client)
