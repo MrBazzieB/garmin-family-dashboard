@@ -1,43 +1,42 @@
-"""The frontend hand-mirrors a few backend enums as single-line literal arrays.
-Parse them here so a change on either side fails a test instead of drifting."""
+"""The metric categories are the one backend enum the OpenAPI schema can't
+carry (MetricInfo.category is a plain string), so the frontend mirrors them by
+hand. Parse that array here so a change on either side fails a test instead of
+drifting. Everything else reaches the frontend through frontend/openapi.json;
+see tests/test_openapi_snapshot.py."""
 
 import json
 import re
-import typing
 from pathlib import Path
 
 from garmin_dashboard.api.metrics import CATEGORIES
-from garmin_dashboard.chart_spec import ChartSpec
 
-LIB = Path(__file__).resolve().parent.parent / "frontend" / "src" / "lib"
+SOURCE = (
+    Path(__file__).resolve().parent.parent
+    / "frontend"
+    / "src"
+    / "lib"
+    / "metricCategories.ts"
+)
 
 
-def _ts_array(filename: str, name: str) -> list[str]:
-    source = (LIB / filename).read_text()
-    match = re.search(
-        rf"^export const {name} = (\[.*\]) as const$", source, re.MULTILINE
+def _ts_string_array(source: str, name: str) -> list[str]:
+    match = re.search(rf"export const {name} = \[(.*?)\] as const", source, re.DOTALL)
+    assert match, f"{name} is not an `[...] as const` array in {SOURCE.name}"
+    body = match.group(1)
+    strings = re.findall(r'"(?:[^"\\]|\\.)*"', body)
+    leftover = re.sub(r'"(?:[^"\\]|\\.)*"', "", body)
+    assert not leftover.replace(",", "").strip(), (
+        f"{name} in {SOURCE.name} must hold only double-quoted string literals"
     )
-    assert match, f"{name} is not a single-line literal array in {filename}"
-    return json.loads(match.group(1))
-
-
-def _literal(field: str) -> list[str]:
-    return list(typing.get_args(ChartSpec.model_fields[field].annotation))
-
-
-def test_chart_ranges_match_chart_spec():
-    assert _ts_array("chartSpecEnums.ts", "CHART_RANGES") == _literal("range")
-
-
-def test_chart_kinds_match_chart_spec():
-    assert _ts_array("chartSpecEnums.ts", "CHART_KINDS") == _literal("chart")
-
-
-def test_granularities_match_chart_spec():
-    assert _ts_array("chartSpecEnums.ts", "GRANULARITIES") == _literal("granularity")
+    return [json.loads(s) for s in strings]
 
 
 def test_metric_categories_match_catalog():
-    assert _ts_array("metricCategories.ts", "METRIC_CATEGORIES") == list(
+    assert _ts_string_array(SOURCE.read_text(), "METRIC_CATEGORIES") == list(
         CATEGORIES.values()
     )
+
+
+def test_parser_accepts_a_multiline_array():
+    source = 'export const X = [\n  "a, b",\n  "c\\"d",\n] as const\n'
+    assert _ts_string_array(source, "X") == ["a, b", 'c"d']
