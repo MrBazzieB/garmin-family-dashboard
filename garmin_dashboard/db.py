@@ -64,8 +64,26 @@ def connect(db_path: Path) -> sqlite3.Connection:
 @contextmanager
 def transaction(conn: ConnectionLike) -> Iterator[None]:
     """Explicit BEGIN/COMMIT: connections are autocommit (isolation_level=None),
-    so a multi-statement write is only atomic inside this block."""
-    conn.execute("BEGIN")
+    so a multi-statement write is only atomic inside this block.
+
+    BEGIN IMMEDIATE takes the write lock before the first read, so a
+    check-then-write inside the block can't interleave with another
+    connection's write: competing writers wait (busy_timeout), then see the
+    committed result. Nesting is supported, so a transition can call another
+    module's write inside its own transaction: an inner block is a SAVEPOINT
+    (an exception caught before the outer block ends undoes only the inner
+    writes) and only the outermost block commits."""
+    if conn.in_transaction:
+        conn.execute("SAVEPOINT nested")
+        try:
+            yield
+        except BaseException:
+            conn.execute("ROLLBACK TO nested")
+            conn.execute("RELEASE nested")
+            raise
+        conn.execute("RELEASE nested")
+        return
+    conn.execute("BEGIN IMMEDIATE")
     try:
         yield
     except BaseException:

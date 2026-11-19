@@ -5,10 +5,12 @@ already resolves. Progress flows through chart_spec.execute(), never a bespoke
 query, so it inherits the user_id scoping instead of adding a second SQL path.
 Goals are never written to Garmin.
 
-This module is the only writer of the goals table. Lifecycle: a user creates
-('user', 'active'); the coach proposes ('coach', 'proposed'); the user
-activates a standalone proposal, or accepts/discards it with its pending plan
-(plans.py) — never on its own. DELETE archives.
+This module is the only writer of the goals table; plans.py moves a plan's
+goal through the *_with_plan functions inside its own transaction.
+Lifecycle: a user creates ('user', 'active'); the coach proposes ('coach',
+'proposed'); the user activates a standalone proposal, or accepts/discards it
+with its pending plan (plans.py) — never on its own. DELETE archives. Each
+transition checks and writes in one db.transaction.
 """
 
 from dataclasses import dataclass
@@ -17,7 +19,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from garmin_dashboard import chart_spec, windows
+from garmin_dashboard import chart_spec, db, windows
 from garmin_dashboard.db import ConnectionLike
 
 Comparison = Literal["at_least", "at_most"]
@@ -266,41 +268,63 @@ def update(
 ) -> Goal:
     """Merge `changes` over the stored goal and re-validate the whole, so a
     partial update can't leave an invalid row (raises ValidationError).
-    `activate` is the Accept of a standalone proposal."""
-    goal = get(conn, user_id, goal_id)
-    if activate and goal.awaits_plan:
-        raise InvalidTransition(
-            "Goal belongs to a pending plan; accept or discard the plan instead"
+    `activate` is the Accept of a standalone proposal. Read and write share
+    one transaction, so a concurrent update or archive can't be lost."""
+    with db.transaction(conn):
+        goal = get(conn, user_id, goal_id)
+        if activate and goal.awaits_plan:
+            raise InvalidTransition(
+                "Goal belongs to a pending plan; accept or discard the plan instead"
+            )
+        spec = GoalSpec(**(goal._spec_fields() | changes))
+        state = "active" if activate else goal.state
+        conn.execute(
+            "UPDATE goals SET metric = ?, target = ?, comparison = ?, period = ?,"
+            " start_date = ?, end_date = ?, state = ? WHERE id = ? AND user_id = ?",
+            (
+                spec.metric,
+                spec.target,
+                spec.comparison,
+                spec.period,
+                spec.start_date,
+                spec.end_date,
+                state,
+                goal_id,
+                user_id,
+            ),
         )
-    spec = GoalSpec(**(goal._spec_fields() | changes))
-    state = "active" if activate else goal.state
-    conn.execute(
-        "UPDATE goals SET metric = ?, target = ?, comparison = ?, period = ?,"
-        " start_date = ?, end_date = ?, state = ? WHERE id = ? AND user_id = ?",
-        (
-            spec.metric,
-            spec.target,
-            spec.comparison,
-            spec.period,
-            spec.start_date,
-            spec.end_date,
-            state,
-            goal_id,
-            user_id,
-        ),
-    )
-    return get(conn, user_id, goal_id)
+        return get(conn, user_id, goal_id)
 
 
 def archive(conn: ConnectionLike, user_id: int, goal_id: int) -> None:
     """Archive, never hard-delete: a completed goal's history survives."""
-    goal = get(conn, user_id, goal_id)
-    if goal.awaits_plan:
-        raise InvalidTransition(
-            "Goal belongs to a pending plan; discard the plan instead"
+    with db.transaction(conn):
+        goal = get(conn, user_id, goal_id)
+        if goal.awaits_plan:
+            raise InvalidTransition(
+                "Goal belongs to a pending plan; discard the plan instead"
+            )
+        conn.execute(
+            "UPDATE goals SET archived_at = datetime('now')"
+            " WHERE id = ? AND user_id = ?",
+            (goal_id, user_id),
         )
+
+
+def activate_with_plan(conn: ConnectionLike, user_id: int, goal_id: int) -> None:
+    """The goal half of plans.accept, run inside its transaction."""
     conn.execute(
-        "UPDATE goals SET archived_at = datetime('now') WHERE id = ? AND user_id = ?",
+        "UPDATE goals SET state = 'active'"
+        " WHERE id = ? AND user_id = ? AND state = 'proposed'",
+        (goal_id, user_id),
+    )
+
+
+def discard_with_plan(conn: ConnectionLike, user_id: int, goal_id: int) -> None:
+    """The goal half of plans.discard, run inside its transaction. Only a
+    still-proposed goal goes; the DELETE cascades to its plan (FK)."""
+    conn.execute(
+        "DELETE FROM goals WHERE id = ? AND user_id = ? AND state = 'proposed'",
         (goal_id, user_id),
     )
 

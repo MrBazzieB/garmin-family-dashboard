@@ -9,7 +9,9 @@ never reimplemented. Plans are never written to Garmin.
 This module is the only writer of plans and plan_targets. Lifecycle:
 'proposed' (coach; revisable, discardable) → 'active' (accept, which
 activates the linked goal in the same transaction) → 'completed' |
-'abandoned'. Each transition is one function and one transaction.
+'abandoned'. Each transition is one function and one db.transaction that
+reads the state it checks under the write lock, so racing transitions
+serialize; the linked goal's half goes through goals.py in that transaction.
 """
 
 from dataclasses import dataclass
@@ -349,12 +351,12 @@ def revise(
 ) -> Plan:
     """Full-replace a proposed plan: metadata, linked goal, and targets swap
     together or not at all. Active plans change only via a new proposal."""
-    plan = get(conn, user_id, plan_id)
-    if plan.state != "proposed":
-        raise InvalidTransition(
-            f"Only proposed plans can be revised; this plan is {plan.state}"
-        )
     with db.transaction(conn):
+        plan = get(conn, user_id, plan_id)
+        if plan.state != "proposed":
+            raise InvalidTransition(
+                f"Only proposed plans can be revised; this plan is {plan.state}"
+            )
         goals_mod.update(conn, user_id, plan.goal_id, goal_spec.model_dump())
         conn.execute(
             "UPDATE plans SET name = ?, rationale = ?, start_date = ?, end_date = ?"
@@ -373,26 +375,22 @@ def revise(
             (plan_id, user_id),
         )
         _insert_targets(conn, user_id, plan_id, plan_spec)
-    return get(conn, user_id, plan_id)
+        return get(conn, user_id, plan_id)
 
 
 def accept(conn: ConnectionLike, user_id: int, plan_id: int) -> Plan:
     """proposed -> active, and the linked proposed goal activates in the same
     transaction — they were proposed together, they activate together."""
-    plan = get(conn, user_id, plan_id)
-    if plan.state != "proposed":
-        raise InvalidTransition("Plan is not proposed")
     with db.transaction(conn):
+        plan = get(conn, user_id, plan_id)
+        if plan.state != "proposed":
+            raise InvalidTransition("Plan is not proposed")
         conn.execute(
             "UPDATE plans SET state = 'active' WHERE id = ? AND user_id = ?",
             (plan_id, user_id),
         )
-        conn.execute(
-            "UPDATE goals SET state = 'active'"
-            " WHERE id = ? AND user_id = ? AND state = 'proposed'",
-            (plan.goal_id, user_id),
-        )
-    return get(conn, user_id, plan_id)
+        goals_mod.activate_with_plan(conn, user_id, plan.goal_id)
+        return get(conn, user_id, plan_id)
 
 
 def finish(
@@ -401,31 +399,29 @@ def finish(
     plan_id: int,
     state: Literal["completed", "abandoned"],
 ) -> Plan:
-    """active -> completed | abandoned. History stays queryable."""
-    plan = get(conn, user_id, plan_id)
-    if plan.state != "active":
-        raise InvalidTransition("Plan is not active")
-    conn.execute(
-        "UPDATE plans SET state = ? WHERE id = ? AND user_id = ?",
-        (state, plan_id, user_id),
-    )
-    return get(conn, user_id, plan_id)
+    """active -> completed | abandoned, once. History stays queryable."""
+    with db.transaction(conn):
+        plan = get(conn, user_id, plan_id)
+        if plan.state != "active":
+            raise InvalidTransition("Plan is not active")
+        conn.execute(
+            "UPDATE plans SET state = ? WHERE id = ? AND user_id = ?",
+            (state, plan_id, user_id),
+        )
+        return get(conn, user_id, plan_id)
 
 
 def discard(conn: ConnectionLike, user_id: int, plan_id: int) -> None:
-    """Discard a proposed plan and its proposed goal — both unwanted. The
-    goal DELETE cascades to the plan and its targets (FK). Active plans are
-    abandoned, never deleted."""
-    plan = get(conn, user_id, plan_id)
-    if plan.state != "proposed":
-        raise InvalidTransition("Only proposed plans can be discarded")
+    """Discard a proposed plan and its proposed goal — both unwanted. Active
+    plans are abandoned, never deleted."""
     with db.transaction(conn):
-        conn.execute(
-            "DELETE FROM goals WHERE id = ? AND user_id = ? AND state = 'proposed'",
-            (plan.goal_id, user_id),
-        )
+        plan = get(conn, user_id, plan_id)
+        if plan.state != "proposed":
+            raise InvalidTransition("Only proposed plans can be discarded")
+        goals_mod.discard_with_plan(conn, user_id, plan.goal_id)
         # Rows from before goals.update refused standalone activation can
         # pair an active goal with a proposed plan: keep the goal, drop the plan.
         conn.execute(
-            "DELETE FROM plans WHERE id = ? AND user_id = ?", (plan_id, user_id)
+            "DELETE FROM plans WHERE id = ? AND user_id = ? AND state = 'proposed'",
+            (plan_id, user_id),
         )
