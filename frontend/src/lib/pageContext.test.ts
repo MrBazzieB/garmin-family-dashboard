@@ -18,6 +18,34 @@ describe("pageContext", () => {
   it("describes a saved dashboard", () => {
     expect(pageContext("/dashboards/7", "")).toBe("Viewing saved dashboard 7")
   })
+  it("describes an open custom chart by its title and effective range", () => {
+    const chart = { title: "My weight", spec: { metric: "weight_kg", range: "7d" as const } }
+    expect(pageContext("/", "?detail=custom-0&range=banana", chart)).toBe(
+      'Viewing the "My weight" chart (weight_kg, range 7d)',
+    )
+  })
+  it("describes an open chart on a saved dashboard", () => {
+    const chart = {
+      title: "Sleep vs HR",
+      spec: {
+        metric: "sleep_hours",
+        compare_to: "resting_hr",
+        range: "custom" as const,
+        start: "2026-07-01",
+        end: "2026-07-09",
+      },
+    }
+    expect(pageContext("/dashboards/7", "?detail=0", chart)).toBe(
+      'Viewing saved dashboard 7, the "Sleep vs HR" chart (sleep_hours vs resting_hr, range 2026-07-01 to 2026-07-09)',
+    )
+  })
+  it("says nothing about an unresolved custom key", () => {
+    expect(pageContext("/", "?detail=custom-0&range=30d")).toBeNull()
+  })
+  it("ignores a stale open chart when no drill-down is in the URL", () => {
+    const chart = { title: "Steps", spec: { metric: "steps" } }
+    expect(pageContext("/", "", chart)).toBeNull()
+  })
   it("returns null on plain pages", () => {
     expect(pageContext("/", "")).toBeNull()
     expect(pageContext("/settings", "")).toBeNull()

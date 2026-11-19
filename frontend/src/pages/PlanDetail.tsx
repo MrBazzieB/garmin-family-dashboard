@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Navigate, useNavigate, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Markdown } from "@/components/Markdown"
 import { MetricChart } from "@/components/MetricChart"
 import { Button } from "@/components/ui/button"
 import {
   acceptPlan,
-  ApiError,
   deletePlan,
   fetchCoachSettings,
   fetchPlan,
@@ -17,14 +16,9 @@ import {
   type Plan,
   type PlanTarget,
 } from "@/lib/api"
+import { describeGoal, formatTarget, formatValue } from "@/lib/goalFormat"
+import { QueryState } from "@/lib/queryState"
 import { panelClass } from "@/components/Panel"
-
-function formatValue(value: number, unit: string): string {
-  const rounded = Number.isInteger(value)
-    ? value.toLocaleString()
-    : value.toLocaleString(undefined, { maximumFractionDigits: 1 })
-  return unit ? `${rounded} ${unit}` : rounded
-}
 
 function TargetCell({ target }: { target: PlanTarget }) {
   // met == null is a distinct "no data yet" state — never render 0% or false-met.
@@ -39,8 +33,7 @@ function TargetCell({ target }: { target: PlanTarget }) {
   return (
     <div className="rounded border border-[var(--color-hairline)] px-2 py-1 text-xs">
       <span>
-        {target.label} {target.comparison === "at_least" ? "≥" : "≤"}{" "}
-        {formatValue(target.target, target.unit)}
+        {target.label} {formatTarget(target)}
       </span>
       <span className="ml-2 tabular-nums text-[var(--color-ink-secondary)]">
         {target.actual != null ? formatValue(target.actual, "") : "—"}
@@ -53,66 +46,60 @@ function TargetCell({ target }: { target: PlanTarget }) {
 }
 
 export default function PlanDetail() {
-  const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const [suggestion, setSuggestion] = useState<string | null>(null)
-  const plan = useQuery({ queryKey: ["plan", id], queryFn: () => fetchPlan(id!) })
+  const { id = "" } = useParams<{ id: string }>()
+  const plan = useQuery({ queryKey: ["plan", id], queryFn: () => fetchPlan(id) })
+  // Fetched alongside the plan rather than after it, to avoid a waterfall.
   const coachSettings = useQuery({
     queryKey: ["coachSettings"],
     queryFn: fetchCoachSettings,
   })
+  const page = (message: string) => (
+    <div className="min-h-screen">
+      <AppHeader title="Training plan" />
+      <div className="mx-auto max-w-3xl p-4 sm:p-6">
+        <p className="text-sm text-[var(--color-ink-muted)]">{message}</p>
+      </div>
+    </div>
+  )
+  return (
+    <QueryState
+      query={plan}
+      notFound={page("Plan not found.")}
+      error={page("Something went wrong loading this plan.")}
+    >
+      {(p) => <PlanView id={id} p={p} coachConfigured={coachSettings.data?.configured === true} />}
+    </QueryState>
+  )
+}
+
+// `id` is the route param, which keys the ["plan", id] query.
+function PlanView({ id, p, coachConfigured }: { id: string; p: Plan; coachConfigured: boolean }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [suggestion, setSuggestion] = useState<string | null>(null)
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["plan", id] })
     queryClient.invalidateQueries({ queryKey: ["plans"] })
     queryClient.invalidateQueries({ queryKey: ["goals"] })
   }
-  const accept = useMutation({ mutationFn: () => acceptPlan(Number(id)), onSuccess: invalidate })
+  const accept = useMutation({ mutationFn: () => acceptPlan(p.id), onSuccess: invalidate })
   const discard = useMutation({
-    mutationFn: () => deletePlan(Number(id)),
+    mutationFn: () => deletePlan(p.id),
     onSuccess: () => {
       invalidate()
       navigate("/plans")
     },
   })
   const transition = useMutation({
-    mutationFn: (state: "completed" | "abandoned") => setPlanState(Number(id), state),
+    mutationFn: (state: "completed" | "abandoned") => setPlanState(p.id, state),
     onSuccess: invalidate,
   })
   const suggest = useMutation({
-    mutationFn: (week: number) => suggestWorkouts(Number(id), week),
+    mutationFn: (week: number) => suggestWorkouts(p.id, week),
     onSuccess: (r) => setSuggestion(r.suggestion),
   })
 
-  if (plan.error instanceof ApiError && plan.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
-  if (plan.error instanceof ApiError && plan.error.status === 404) {
-    return (
-      <div className="min-h-screen">
-        <AppHeader title="Training plan" />
-        <div className="mx-auto max-w-3xl p-4 sm:p-6">
-          <p className="text-sm text-[var(--color-ink-muted)]">Plan not found.</p>
-        </div>
-      </div>
-    )
-  }
-  if (plan.error) {
-    return (
-      <div className="min-h-screen">
-        <AppHeader title="Training plan" />
-        <div className="mx-auto max-w-3xl p-4 sm:p-6">
-          <p className="text-sm text-[var(--color-ink-muted)]">
-            Something went wrong loading this plan.
-          </p>
-        </div>
-      </div>
-    )
-  }
-  if (!plan.data) return null
-  const p: Plan = plan.data
-  const coachConfigured = coachSettings.data?.configured === true
 
   const headerActions =
     p.state === "proposed" ? (
@@ -161,9 +148,7 @@ export default function PlanDetail() {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">{p.name}</h2>
           <p className="text-xs text-[var(--color-ink-muted)]">
-            {p.state} · {p.start_date} – {p.end_date} · goal: {p.goal.label}{" "}
-            {p.goal.comparison === "at_least" ? "≥" : "≤"}{" "}
-            {formatValue(p.goal.target, p.goal.unit)} per {p.goal.period}
+            {p.state} · {p.start_date} – {p.end_date} · goal: {describeGoal(p.goal)}
           </p>
           {p.rationale ? (
             <p className="mt-2 text-sm text-[var(--color-ink-secondary)]">{p.rationale}</p>

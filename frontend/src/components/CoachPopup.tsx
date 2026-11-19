@@ -1,61 +1,29 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useLocation } from "react-router"
 import { Markdown } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { fetchCoachChat, fetchCoachSettings, sendCoachChat } from "@/lib/api"
+import { useCoachChat } from "@/lib/coachChat"
+import { useOpenDrillDown } from "@/lib/drillDown"
 import { pageContext } from "@/lib/pageContext"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
-
-type Bubble = { role: string; content: string }
 
 // Floating coach on every authenticated page except /coach. Shares the
 // persisted /coach thread; sends what page the user is looking at as
 // prompt-only context.
 export function CoachPopup() {
   const location = useLocation()
-  const queryClient = useQueryClient()
+  const openChart = useOpenDrillDown()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState("")
-  const [extra, setExtra] = useState<Bubble[]>([])
-  const settings = useQuery({ queryKey: ["coachSettings"], queryFn: fetchCoachSettings })
-  const history = useQuery({
-    queryKey: ["coachChat"],
-    queryFn: fetchCoachChat,
-    enabled: open && settings.data?.configured === true,
-  })
-
-  const send = useMutation({
-    mutationFn: (message: string) =>
-      sendCoachChat(message, pageContext(location.pathname, location.search) ?? undefined),
-    onMutate: (message) => {
-      setExtra((prev) => [...prev, { role: "user", content: message }])
-      setDraft("")
-    },
-    onSuccess: (r) => {
-      setExtra([])
-      queryClient.invalidateQueries({ queryKey: ["coachChat"] })
-      if (r.proposed_goal_id != null) queryClient.invalidateQueries({ queryKey: ["goals"] })
-      if (r.proposed_plan_id != null) {
-        queryClient.invalidateQueries({ queryKey: ["plans"] })
-        queryClient.invalidateQueries({ queryKey: ["plan"] })
-      }
-    },
-    onError: (e) => {
-      const message = e instanceof Error ? e.message : "request failed"
-      setExtra((prev) => [...prev, { role: "error", content: `coach offline: ${message}` }])
-    },
+  const chat = useCoachChat({
+    active: open,
+    pageContext: pageContext(location.pathname, location.search, openChart),
   })
 
   if (location.pathname === "/coach") return null
-  if (!settings.data?.configured) return null
-
-  const bubbles: Bubble[] = [
-    ...(history.data?.messages ?? []).map((m) => ({ role: m.role, content: m.content })),
-    ...extra,
-  ]
+  if (!chat.configured) return null
 
   return (
     <div className="fixed right-4 bottom-20 z-50 flex flex-col items-end gap-2 md:bottom-4">
@@ -66,7 +34,7 @@ export function CoachPopup() {
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>✕</Button>
           </div>
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
-            {bubbles.map((b, i) => (
+            {chat.bubbles.map((b, i) => (
               <div
                 key={i}
                 className={
@@ -80,13 +48,13 @@ export function CoachPopup() {
                 {b.role === "assistant" ? <Markdown>{b.content}</Markdown> : b.content}
               </div>
             ))}
-            {send.isPending && <p className="animate-pulse text-xs opacity-70">Thinking…</p>}
+            {chat.pending && <p className="animate-pulse text-xs opacity-70">Thinking…</p>}
           </div>
           <form
             className="flex gap-2 border-t border-[var(--color-hairline)] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             onSubmit={(e) => {
               e.preventDefault()
-              if (draft.trim() && !send.isPending) send.mutate(draft.trim())
+              if (chat.send(draft)) setDraft("")
             }}
           >
             <Input
@@ -95,7 +63,7 @@ export function CoachPopup() {
               placeholder="Ask about this page…"
               enterKeyHint="send"
             />
-            <Button type="submit" size="sm" disabled={send.isPending || !draft.trim()}>
+            <Button type="submit" size="sm" disabled={chat.pending || !draft.trim()}>
               Send
             </Button>
           </form>

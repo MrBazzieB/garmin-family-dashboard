@@ -1,24 +1,10 @@
-import type { LayoutCard } from "@/lib/api"
+import { DEFAULT_LAYOUT } from "@/components/builtinCards"
+import { fetchLayout, saveLayout, type LayoutCard } from "@/lib/api"
 
-export const BUILTIN_CARDS: { id: string; name: string }[] = [
-  { id: "body_battery_hero", name: "Body Battery" },
-  { id: "steps_tile", name: "Steps today" },
-  { id: "sleep_tile", name: "Sleep last night" },
-  { id: "resting_hr_tile", name: "Resting heart rate" },
-  { id: "vo2max_tile", name: "VO2 max" },
-  { id: "chart_steps", name: "Steps chart" },
-  { id: "chart_sleep", name: "Sleep chart" },
-  { id: "chart_resting_hr", name: "Resting HR chart" },
-  { id: "chart_training_load", name: "Training load chart" },
-  { id: "chart_readiness", name: "Training readiness chart" },
-  { id: "chart_vo2max", name: "VO2 max chart" },
-  { id: "chart_hrv", name: "HRV chart" },
-  { id: "chart_endurance", name: "Endurance score chart" },
-  { id: "goals", name: "Goals" },
-  { id: "race_predictions", name: "Race predictions" },
-  { id: "gear", name: "Gear" },
-  { id: "upcoming_races", name: "Upcoming races" },
-  { id: "recent_activities", name: "Recent activities" },
-]
-
-export const DEFAULT_LAYOUT: LayoutCard[] = BUILTIN_CARDS.map((c) => ({ kind: "builtin", id: c.id }))
+// Appends a card to the stored main-dashboard layout from outside the
+// dashboard's edit mode. A user who never customised the layout has none
+// stored, so the card lands after the default cards.
+export async function appendLayoutCard(card: LayoutCard): Promise<void> {
+  const { cards } = await fetchLayout()
+  await saveLayout([...(cards ?? DEFAULT_LAYOUT), card])
+}

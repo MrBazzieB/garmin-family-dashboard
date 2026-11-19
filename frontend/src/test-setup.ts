@@ -26,3 +26,15 @@ class ResizeObserverStub implements ResizeObserver {
 
 globalThis.ResizeObserver = ResizeObserverStub
 Element.prototype.getBoundingClientRect = () => ({ ...RECT, toJSON: () => RECT })
+
+// Node 25+ defines its own localStorage/sessionStorage globals (undefined
+// unless --localstorage-file is given). Vitest won't overwrite a global that
+// already exists, so they shadow jsdom's. Point them back at jsdom's.
+const dom = (globalThis as { jsdom?: { window: Window } }).jsdom
+if (dom) {
+  for (const key of ["localStorage", "sessionStorage"] as const) {
+    Object.defineProperty(globalThis, key, {
+      value: dom.window[key], configurable: true, writable: true,
+    })
+  }
+}

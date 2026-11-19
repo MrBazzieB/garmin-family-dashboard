@@ -1,33 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Navigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { MetricChart } from "@/components/MetricChart"
 import {
-  ApiError,
   fetchCatalog,
   fetchDashboard,
   fetchDashboards,
-  fetchLayout,
   fetchSeries,
-  saveLayout,
   updateDashboard,
   type ChartSpec,
-  type LayoutCard,
   type MetricInfo,
 } from "@/lib/api"
-import { DEFAULT_LAYOUT } from "@/lib/layout"
+import { appendLayoutCard } from "@/lib/layout"
+import { METRIC_CATEGORIES } from "@/lib/metricCategories"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
-
-// Fixed category render order per spec.
-const CATEGORY_ORDER = [
-  "Daily activity",
-  "Sleep",
-  "Performance & readiness",
-  "Body composition",
-  "Activities",
-]
 
 function groupByCategory(metrics: MetricInfo[]): [string, MetricInfo[]][] {
   const map = new Map<string, MetricInfo[]>()
@@ -38,11 +25,11 @@ function groupByCategory(metrics: MetricInfo[]): [string, MetricInfo[]][] {
   }
   // Render in fixed order; append any unknown categories at the end.
   const ordered: [string, MetricInfo[]][] = []
-  for (const cat of CATEGORY_ORDER) {
+  for (const cat of METRIC_CATEGORIES) {
     if (map.has(cat)) ordered.push([cat, map.get(cat)!])
   }
   for (const [cat, items] of map) {
-    if (!CATEGORY_ORDER.includes(cat)) ordered.push([cat, items])
+    if (!(METRIC_CATEGORIES as readonly string[]).includes(cat)) ordered.push([cat, items])
   }
   return ordered
 }
@@ -72,14 +59,11 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
   async function handleAddToMyDashboard() {
     setAddError(null)
     try {
-      const layoutData = await fetchLayout()
-      const existing: LayoutCard[] = layoutData.cards ?? DEFAULT_LAYOUT
-      const newCard: LayoutCard = {
+      await appendLayoutCard({
         kind: "custom",
         title: metric.label,
         spec: { metric: metric.name, range: "30d", chart: "line" },
-      }
-      await saveLayout([...existing, newCard])
+      })
       await queryClient.invalidateQueries({ queryKey: ["layout"] })
       setAdded(true)
     } catch (err) {
@@ -199,10 +183,6 @@ export default function DataExplorer() {
   })
 
   const grouped = catalog.data ? groupByCategory(catalog.data.metrics) : []
-
-  if (catalog.error instanceof ApiError && catalog.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
 
   return (
     <div className="min-h-screen">

@@ -12,9 +12,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { explainChart, fetchCoachSettings, fetchSeries, type ChartSpec } from "@/lib/api"
+import { RANGE_PRESETS } from "@/lib/chartSpecEnums"
 import { fromISODate, isISODate, toISODate } from "@/lib/dates"
 
-export const PRESETS = ["7d", "30d", "90d", "1y"] as const
 // Pinned to en-US so the rendered label ("Jul 7 – Jul 9") is stable across
 // environments and testable. The UI is English throughout.
 const LABEL = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
@@ -101,7 +101,7 @@ export function DetailDialog({
         </DialogHeader>
 
         <div className="flex flex-wrap gap-1">
-          {PRESETS.map((option) => (
+          {RANGE_PRESETS.map((option) => (
             <Button
               key={option}
               size="sm"

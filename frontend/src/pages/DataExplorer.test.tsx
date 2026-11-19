@@ -9,6 +9,7 @@ import {
   fetchSeries,
   saveLayout,
 } from "@/lib/api"
+import { RedirectOnUnauthorized } from "@/lib/queryState"
 import DataExplorer from "@/pages/DataExplorer"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -54,6 +55,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={["/data"]}>
+        <RedirectOnUnauthorized />
         <Routes>
           <Route path="/data" element={<DataExplorer />} />
           <Route path="/login" element={<p>login page</p>} />

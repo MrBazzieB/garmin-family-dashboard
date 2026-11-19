@@ -24,6 +24,7 @@ import {
   type GoalPayload,
   type PlanListItem,
 } from "@/lib/api"
+import { describeGoal, formatTarget, formatValue } from "@/lib/goalFormat"
 
 const PERIOD_LABEL: Record<Goal["period"], string> = {
   day: "today",
@@ -37,11 +38,6 @@ function windowLabel(goal: Goal): string {
     return `${goal.start_date} – ${goal.end_date}`
   }
   return PERIOD_LABEL[goal.period]
-}
-
-function formatValue(value: number, unit: string): string {
-  const rounded = Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 })
-  return unit ? `${rounded} ${unit}` : rounded
 }
 
 function GoalMeter({ goal }: { goal: Goal }) {
@@ -89,8 +85,7 @@ function PlanProposal({ plan }: { plan: PlanListItem }) {
         </span>
       </p>
       <p className="text-xs text-[var(--color-ink-secondary)]">
-        {plan.start_date} – {plan.end_date} · goal: {g.label}{" "}
-        {g.comparison === "at_least" ? "≥" : "≤"} {formatValue(g.target, g.unit)} per {g.period}
+        {plan.start_date} – {plan.end_date} · goal: {describeGoal(g)}
       </p>
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={() => accept.mutate()} disabled={accept.isPending}>
@@ -127,7 +122,7 @@ function GoalRow({
   })
   const archive = useMutation({ mutationFn: () => archiveGoal(goal.id), onSuccess: invalidate })
 
-  const targetText = `${goal.comparison === "at_least" ? "≥" : "≤"} ${formatValue(goal.target, goal.unit)} · ${windowLabel(goal)}`
+  const targetText = `${formatTarget(goal)} · ${windowLabel(goal)}`
 
   if (goal.state === "proposed") {
     return (

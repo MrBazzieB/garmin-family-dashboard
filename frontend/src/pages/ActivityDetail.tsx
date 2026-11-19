@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, Navigate, useParams } from "react-router"
+import { Link, useParams } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { SplitsTable } from "@/components/SplitsTable"
 import { ZoneBars } from "@/components/ZoneBars"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError, fetchActivityDetail, type ActivityWeather, type ExerciseSet } from "@/lib/api"
+import {
+  fetchActivityDetail,
+  type ActivityDetail as ActivityDetailData,
+  type ActivityWeather,
+  type ExerciseSet,
+} from "@/lib/api"
+import { QueryState } from "@/lib/queryState"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
@@ -56,42 +62,42 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export default function ActivityDetail() {
   const { id } = useParams<{ id: string }>()
-  const { data, isLoading, error } = useQuery({
+  const query = useQuery({
     queryKey: ["activity", id],
     queryFn: () => fetchActivityDetail(id!),
     enabled: Boolean(id),
   })
 
-  if (error instanceof ApiError && error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
-  if (error instanceof ApiError && error.status === 404) {
-    return (
-      <main className="mx-auto max-w-3xl p-4 sm:p-6">
-        <p className="text-sm text-[var(--color-ink-muted)]">Activity not found.</p>
-        <Link className="text-sm underline" to="/">
-          Back to dashboard
-        </Link>
-      </main>
-    )
-  }
-  if (error) {
-    return (
-      <main className="mx-auto max-w-3xl p-4 sm:p-6">
-        <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this activity.</p>
-        <Link className="text-sm underline" to="/">Back to dashboard</Link>
-      </main>
-    )
-  }
-  if (isLoading || !data) {
-    return (
-      <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-[200px] w-full" />
-      </main>
-    )
-  }
+  return (
+    <QueryState
+      query={query}
+      loading={
+        <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-[200px] w-full" />
+        </main>
+      }
+      notFound={
+        <main className="mx-auto max-w-3xl p-4 sm:p-6">
+          <p className="text-sm text-[var(--color-ink-muted)]">Activity not found.</p>
+          <Link className="text-sm underline" to="/">
+            Back to dashboard
+          </Link>
+        </main>
+      }
+      error={
+        <main className="mx-auto max-w-3xl p-4 sm:p-6">
+          <p className="text-sm text-[var(--color-ink-muted)]">Something went wrong loading this activity.</p>
+          <Link className="text-sm underline" to="/">Back to dashboard</Link>
+        </main>
+      }
+    >
+      {(data) => <ActivityView data={data} />}
+    </QueryState>
+  )
+}
 
+function ActivityView({ data }: { data: ActivityDetailData }) {
   const { activity, splits, hr_zones, power_zones, weather, exercise_sets, gear } = data
   const activeSets = (exercise_sets ?? []).filter((s) => s.setType === "ACTIVE")
 

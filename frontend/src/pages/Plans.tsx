@@ -1,17 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, Navigate } from "react-router"
+import { Link } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError, fetchPlans, type PlanListItem } from "@/lib/api"
+import { fetchPlans, type PlanListItem } from "@/lib/api"
+import { describeGoal } from "@/lib/goalFormat"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
-
-function formatValue(value: number, unit: string): string {
-  const rounded = Number.isInteger(value)
-    ? value.toLocaleString()
-    : value.toLocaleString(undefined, { maximumFractionDigits: 1 })
-  return unit ? `${rounded} ${unit}` : rounded
-}
 
 const STATE_LABEL: Record<PlanListItem["state"], string> = {
   proposed: "proposed",
@@ -23,9 +17,6 @@ const STATE_LABEL: Record<PlanListItem["state"], string> = {
 export default function Plans() {
   const list = useQuery({ queryKey: ["plans"], queryFn: fetchPlans })
 
-  if (list.error instanceof ApiError && list.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
   if (list.error) {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6">
@@ -72,9 +63,7 @@ export default function Plans() {
                     {p.current_week != null
                       ? ` · week ${p.current_week} of ${p.weeks}`
                       : ` · ${p.weeks} weeks`}
-                    {" · "}goal: {p.goal.label}{" "}
-                    {p.goal.comparison === "at_least" ? "≥" : "≤"}{" "}
-                    {formatValue(p.goal.target, p.goal.unit ?? "")} per {p.goal.period}
+                    {" · "}goal: {describeGoal(p.goal)}
                   </p>
                 </Link>
               </li>

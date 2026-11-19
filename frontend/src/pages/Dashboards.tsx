@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Link, Navigate, useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
-  ApiError,
   createDashboard,
   deleteDashboard,
   fetchDashboards,
@@ -32,10 +31,6 @@ export default function Dashboards() {
     mutationFn: (id: number) => deleteDashboard(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
   })
-
-  if (list.error instanceof ApiError && list.error.status === 401) {
-    return <Navigate to="/login" replace />
-  }
 
   const dashboards = list.data?.dashboards ?? []
 

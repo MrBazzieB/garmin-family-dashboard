@@ -1,3 +1,5 @@
+import type { ChartKind, ChartRange, Granularity } from "@/lib/chartSpecEnums"
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -80,11 +82,11 @@ export type MetricInfo = {
 export type ChartSpec = {
   metric: string
   compare_to?: string | null
-  range?: "7d" | "30d" | "90d" | "1y" | "custom"
+  range?: ChartRange
   start?: string
   end?: string
-  granularity?: "day" | "week"
-  chart?: "line" | "bar" | "area" | "stacked_bar"
+  granularity?: Granularity
+  chart?: ChartKind
 }
 
 export type Summary = {
