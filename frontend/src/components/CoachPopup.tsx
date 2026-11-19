@@ -5,6 +5,7 @@ import { Markdown } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { fetchCoachChat, fetchCoachSettings, sendCoachChat } from "@/lib/api"
+import { useOpenDrillDown } from "@/lib/drillDown"
 import { pageContext } from "@/lib/pageContext"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
@@ -16,6 +17,7 @@ type Bubble = { role: string; content: string }
 // prompt-only context.
 export function CoachPopup() {
   const location = useLocation()
+  const openChart = useOpenDrillDown()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState("")
@@ -29,7 +31,7 @@ export function CoachPopup() {
 
   const send = useMutation({
     mutationFn: (message: string) =>
-      sendCoachChat(message, pageContext(location.pathname, location.search) ?? undefined),
+      sendCoachChat(message, pageContext(location.pathname, location.search, openChart) ?? undefined),
     onMutate: (message) => {
       setExtra((prev) => [...prev, { role: "user", content: message }])
       setDraft("")

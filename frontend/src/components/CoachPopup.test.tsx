@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fetchCoachSettings, sendCoachChat } from "@/lib/api"
 import { CoachPopup } from "@/components/CoachPopup"
+import { useDrillDown } from "@/lib/drillDown"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -21,11 +22,18 @@ vi.mock("@/lib/api", async (importOriginal) => {
   }
 })
 
-function renderPopup(initialPath = "/activity/123") {
+// Stands in for a dashboard page: owns a drill-down without rendering its dialog.
+function CustomCardPage() {
+  useDrillDown([{ key: "custom-0", title: "My weight", spec: { metric: "weight_kg", range: "90d" } }])
+  return null
+}
+
+function renderPopup(initialPath = "/activity/123", page: React.ReactNode = null) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return { qc, ...render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialPath]}>
+        {page}
         <CoachPopup />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -60,6 +68,19 @@ describe("CoachPopup", () => {
     await userEvent.keyboard("{Enter}")
     await waitFor(() =>
       expect(sendCoachChat).toHaveBeenCalledWith("why so high?", "Viewing activity 123"),
+    )
+  })
+
+  it("describes an open custom chart by its title", async () => {
+    renderPopup("/?detail=custom-0&range=7d", <CustomCardPage />)
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.type(await screen.findByPlaceholderText(/ask about this page/i), "why?")
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(sendCoachChat).toHaveBeenCalledWith(
+        "why?",
+        'Viewing the "My weight" chart (weight_kg, range 7d)',
+      ),
     )
   })
 

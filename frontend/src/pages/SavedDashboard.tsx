@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { Link, Navigate, useParams, useSearchParams } from "react-router"
+import { Link, Navigate, useParams } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { ChartCard } from "@/components/ChartCard"
 import { ChartForm } from "@/components/ChartForm"
-import { DetailDialog, PRESETS, type RangePatch } from "@/components/DetailDialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -17,35 +16,14 @@ import {
   fetchCoachSettings,
   fetchDashboard,
   updateDashboard,
-  type ChartSpec,
   type DashboardChart,
 } from "@/lib/api"
-import { isISODate } from "@/lib/dates"
+import { useDrillDown } from "@/lib/drillDown"
 import { BuildChartDialog } from "@/components/BuildChartDialog"
-
-// Same re-validation discipline as Dashboard.tsx: the URL is user-editable,
-// so invalid values degrade to the chart's own saved range.
-function readRange(
-  params: URLSearchParams,
-  fallback: ChartSpec,
-): Pick<ChartSpec, "range" | "start" | "end"> {
-  const raw = params.get("range")
-  if (raw === "custom") {
-    const start = params.get("start")
-    const end = params.get("end")
-    if (isISODate(start) && isISODate(end) && start <= end) {
-      return { range: "custom", start, end }
-    }
-    return { range: fallback.range }
-  }
-  if (raw && (PRESETS as readonly string[]).includes(raw)) return { range: raw as ChartSpec["range"] }
-  return { range: fallback.range }
-}
 
 export default function SavedDashboard() {
   const { id = "" } = useParams()
   const queryClient = useQueryClient()
-  const [searchParams, setSearchParams] = useSearchParams()
   const [formOpen, setFormOpen] = useState(false)
   const [buildOpen, setBuildOpen] = useState(false)
   const [editIndex, setEditIndex] = useState<number | null>(null)
@@ -67,6 +45,12 @@ export default function SavedDashboard() {
       queryClient.invalidateQueries({ queryKey: ["dashboards"] })
     },
   })
+
+  // Saved dashboards can repeat a metric, so drill-down is keyed by chart
+  // *index*, unlike the main dashboard's metric key.
+  const drillDown = useDrillDown(
+    (dashboard.data?.charts ?? []).map((chart, index) => ({ key: String(index), ...chart })),
+  )
 
   if (dashboard.error instanceof ApiError && dashboard.error.status === 401) {
     return <Navigate to="/login" replace />
@@ -92,42 +76,6 @@ export default function SavedDashboard() {
   if (!dashboard.data) return null
 
   const charts = dashboard.data.charts
-  // Saved dashboards can repeat a metric, so drill-down state is keyed by
-  // chart *index*, unlike the main dashboard's metric key.
-  const detailRaw = searchParams.get("detail")
-  const detailIndex =
-    detailRaw !== null && /^\d+$/.test(detailRaw) ? Number(detailRaw) : null
-  const detailChart =
-    detailIndex !== null && detailIndex < charts.length ? charts[detailIndex] : null
-
-  function openDetail(index: number) {
-    const next = new URLSearchParams(searchParams)
-    next.set("detail", String(index))
-    next.set("range", charts[index].spec.range ?? "30d")
-    next.delete("start")
-    next.delete("end")
-    setSearchParams(next)
-  }
-
-  function closeDetail() {
-    const next = new URLSearchParams(searchParams)
-    for (const key of ["detail", "range", "start", "end"]) next.delete(key)
-    setSearchParams(next)
-  }
-
-  function setDetailRange(patch: RangePatch) {
-    const next = new URLSearchParams(searchParams)
-    next.set("range", patch.range ?? "30d")
-    if (patch.range === "custom" && patch.start && patch.end) {
-      next.set("start", patch.start)
-      next.set("end", patch.end)
-    } else {
-      next.delete("start")
-      next.delete("end")
-    }
-    setSearchParams(next)
-  }
-
   function addChart(chart: DashboardChart) {
     save.mutate([...charts, chart], {
       onSuccess: () => setFormOpen(false),
@@ -201,7 +149,7 @@ export default function SavedDashboard() {
                 <ChartCard
                   title={chart.title}
                   spec={chart.spec}
-                  onOpen={() => openDetail(index)}
+                  onOpen={() => drillDown.open(String(index))}
                 />
               </div>
             ))}
@@ -243,15 +191,7 @@ export default function SavedDashboard() {
         />
       )}
 
-      {detailChart ? (
-        <DetailDialog
-          open
-          title={detailChart.title}
-          spec={{ ...detailChart.spec, ...readRange(searchParams, detailChart.spec) }}
-          onRangeChange={setDetailRange}
-          onClose={closeDetail}
-        />
-      ) : null}
+      {drillDown.dialog}
     </div>
   )
 }

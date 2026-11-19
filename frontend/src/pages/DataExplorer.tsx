@@ -8,15 +8,12 @@ import {
   fetchCatalog,
   fetchDashboard,
   fetchDashboards,
-  fetchLayout,
   fetchSeries,
-  saveLayout,
   updateDashboard,
   type ChartSpec,
-  type LayoutCard,
   type MetricInfo,
 } from "@/lib/api"
-import { DEFAULT_LAYOUT } from "@/lib/layout"
+import { appendLayoutCard } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
@@ -72,14 +69,11 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
   async function handleAddToMyDashboard() {
     setAddError(null)
     try {
-      const layoutData = await fetchLayout()
-      const existing: LayoutCard[] = layoutData.cards ?? DEFAULT_LAYOUT
-      const newCard: LayoutCard = {
+      await appendLayoutCard({
         kind: "custom",
         title: metric.label,
         spec: { metric: metric.name, range: "30d", chart: "line" },
-      }
-      await saveLayout([...existing, newCard])
+      })
       await queryClient.invalidateQueries({ queryKey: ["layout"] })
       setAdded(true)
     } catch (err) {
