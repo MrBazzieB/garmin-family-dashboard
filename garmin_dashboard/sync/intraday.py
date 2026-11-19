@@ -17,14 +17,21 @@ from datetime import date as date_type
 
 from garmin_dashboard import windows
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.common import as_dict, as_list, guarded, upsert
 from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
 
 
-def _epoch_ms(iso_gmt: str) -> int:
-    return int(datetime.fromisoformat(iso_gmt).replace(tzinfo=UTC).timestamp() * 1000)
+def _epoch_ms(iso_gmt: Payload) -> int | None:
+    """The anchor as epoch milliseconds, or None if it isn't an ISO datetime."""
+    if not isinstance(iso_gmt, str):
+        return None
+    try:
+        anchor = datetime.fromisoformat(iso_gmt)
+    except ValueError:
+        return None
+    return int(anchor.replace(tzinfo=UTC).timestamp() * 1000)
 
 
 Points = list[tuple[int, float | None]]
@@ -32,25 +39,27 @@ Points = list[tuple[int, float | None]]
 
 def parse_series(payload: Payload, key: str, value_index: int = 1) -> Points | None:
     """One intraday series out of a day's payload, or None when the payload
-    is not a day of data (a failed call, or no startTimestampGMT anchor).
+    is not a day of data (a failed call, or no parseable startTimestampGMT
+    anchor — offsets cannot be computed without it).
 
     A day with the anchor but no values is [] — "fetched, nothing there" must
     stay distinguishable from "never fetched".
     """
-    if not isinstance(payload, dict) or not payload.get("startTimestampGMT"):
+    start_ms = _epoch_ms(as_dict(payload).get("startTimestampGMT"))
+    if start_ms is None:
         return None
-    return _normalise(payload["startTimestampGMT"], payload.get(key), value_index)
+    return _normalise(start_ms, payload.get(key), value_index)
 
 
-def _normalise(start_gmt: str, rows: Payload, value_index: int = 1) -> Points:
+def _normalise(start_ms: int, rows: Payload, value_index: int = 1) -> Points:
     """[epoch_ms, ..., value, ...] pairs -> (offset_seconds, value) tuples.
 
-    Values below zero are Garmin's off-wrist markers, stored as NULL. A None
-    rows argument (Garmin's "no data" for the day) yields an empty list.
+    Values below zero are Garmin's off-wrist markers, stored as NULL, as is
+    a value that is not a number. A None rows argument (Garmin's "no data"
+    for the day) yields an empty list.
     """
-    start_ms = _epoch_ms(start_gmt)
     points: Points = []
-    for row in rows if isinstance(rows, list) else []:
+    for row in as_list(rows):
         if not isinstance(row, list) or len(row) <= value_index:
             continue
         if not isinstance(row[0], (int, float)):
@@ -59,7 +68,7 @@ def _normalise(start_gmt: str, rows: Payload, value_index: int = 1) -> Points:
         if offset < 0:
             continue
         value = row[value_index]
-        if isinstance(value, (int, float)) and value < 0:
+        if not isinstance(value, (int, float)) or value < 0:
             value = None
         points.append((int(offset), value))
     return points

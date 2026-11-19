@@ -2,7 +2,7 @@ import json
 from typing import Any, NamedTuple
 
 from garmin_dashboard.db import ConnectionLike
-from garmin_dashboard.sync.common import guarded, upsert
+from garmin_dashboard.sync.common import as_dict, as_list, guarded, iso_day, upsert
 from garmin_dashboard.sync.gear import sync_gear
 from garmin_dashboard.sync.source import GarminSource, Payload
 
@@ -43,10 +43,9 @@ def sync_ranges(
 
 def parse_body_composition(body: Payload) -> list[dict[str, Any]]:
     """body_comp rows, one per weigh-in in the range."""
-    entries = body.get("dateWeightList") if isinstance(body, dict) else None
     return [
         {
-            "date": entry["calendarDate"],
+            "date": day,
             "weight_g": entry.get("weight"),
             "bmi": entry.get("bmi"),
             "body_fat_pct": entry.get("bodyFat"),
@@ -55,46 +54,39 @@ def parse_body_composition(body: Payload) -> list[dict[str, Any]]:
             "bone_mass_g": entry.get("boneMass"),
             "raw_json": json.dumps(entry),
         }
-        for entry in entries or []
-        if isinstance(entry, dict) and entry.get("calendarDate")
+        for entry in as_list(as_dict(body).get("dateWeightList"))
+        if isinstance(entry, dict) and (day := iso_day(entry.get("calendarDate")))
     ]
 
 
 def parse_hill_scores(hill: Payload) -> list[dict[str, Any]]:
-    rows = hill.get("hillScoreDTOList") if isinstance(hill, dict) else None
     return [
         {
-            "date": row["calendarDate"],
+            "date": day,
             "hill_score": row.get("overallScore"),
             "hill_strength_score": row.get("strengthScore"),
             "hill_endurance_score": row.get("enduranceScore"),
         }
-        for row in rows or []
-        if isinstance(row, dict) and row.get("calendarDate")
+        for row in as_list(as_dict(hill).get("hillScoreDTOList"))
+        if isinstance(row, dict) and (day := iso_day(row.get("calendarDate")))
     ]
 
 
 def parse_endurance_scores(endurance: Payload) -> list[dict[str, Any]]:
     # groupMap is keyed by week-start date, not by day.
-    groups = endurance.get("groupMap") if isinstance(endurance, dict) else None
-    if not isinstance(groups, dict):
-        return []
+    groups = as_dict(as_dict(endurance).get("groupMap"))
     return [
-        {
-            "date": day,
-            "endurance_score": (
-                group.get("groupAverage") if isinstance(group, dict) else None
-            ),
-        }
-        for day, group in groups.items()
+        {"date": day, "endurance_score": as_dict(group).get("groupAverage")}
+        for key, group in groups.items()
+        if (day := iso_day(key))
     ]
 
 
 def parse_running_tolerance(tolerance: Payload) -> list[dict[str, Any]]:
     return [
-        {"date": row["calendarDate"], "running_tolerance": row.get("tolerance")}
-        for row in (tolerance if isinstance(tolerance, list) else [])
-        if isinstance(row, dict) and row.get("calendarDate")
+        {"date": day, "running_tolerance": row.get("tolerance")}
+        for row in as_list(tolerance)
+        if isinstance(row, dict) and (day := iso_day(row.get("calendarDate")))
     ]
 
 
@@ -219,15 +211,10 @@ def sync_snapshot(
     sync_gear(conn, user_id, client)
 
 
-def _day(value: Any) -> str | None:
-    return value[:10] if isinstance(value, str) and value else None
-
-
 def parse_vo2_max(status: Payload) -> Snapshot | None:
     """The latest VO2 max reading from training_status, with the date it was
     actually measured."""
-    recent = status.get("mostRecentVO2Max") if isinstance(status, dict) else None
-    generic = recent.get("generic") if isinstance(recent, dict) else None
+    generic = as_dict(as_dict(status).get("mostRecentVO2Max")).get("generic")
     # generic is None for a user Garmin has never computed VO2 max for — a
     # normal state (indoor training only) — but also, every day, until Garmin
     # computes today's training status. Verified live 2026-07-26: an account
@@ -239,7 +226,7 @@ def parse_vo2_max(status: Payload) -> Snapshot | None:
         "vo2_max",
         generic,
         value=generic["vo2MaxPreciseValue"],
-        measured_on=_day(generic.get("calendarDate")),
+        measured_on=iso_day(generic.get("calendarDate")),
     )
 
 
@@ -253,7 +240,7 @@ def parse_cycling_ftp(ftp: Payload) -> Snapshot | None:
         "cycling_ftp",
         ftp,
         value=ftp.get("functionalThresholdPower"),
-        measured_on=_day(ftp.get("calendarDate")),
+        measured_on=iso_day(ftp.get("calendarDate")),
     )
 
 
@@ -273,5 +260,5 @@ def parse_lactate_threshold(lactate: Payload) -> Snapshot | None:
         "lactate_threshold",
         lactate,
         value=speed_hr.get("heartRate"),
-        measured_on=_day(speed_hr.get("calendarDate")),
+        measured_on=iso_day(speed_hr.get("calendarDate")),
     )
