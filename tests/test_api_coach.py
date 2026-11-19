@@ -3,6 +3,7 @@
 import json
 
 from garmin_dashboard import coach, llm
+from garmin_dashboard.user_data import UserData
 
 
 def _login(client, conn):
@@ -67,7 +68,7 @@ def test_put_without_key_keeps_stored_key(client, conn):
         "/api/coach/settings",
         json={"provider": "anthropic", "api_url": "https://b", "model": "m"},
     )
-    stored = coach.stored_coach_settings(conn, uid)
+    stored = coach.stored_coach_settings(UserData(conn, uid))
     assert stored["api_key"] == "sk-1"
     assert stored["api_url"] == "https://b"
 
@@ -143,7 +144,7 @@ def test_test_connection_does_not_save(client, conn, monkeypatch):
             "api_key": "sk-test",
         },
     )
-    assert coach.stored_coach_settings(conn, uid) is None
+    assert coach.stored_coach_settings(UserData(conn, uid)) is None
 
 
 def test_chat_routes_require_session(client):
@@ -186,7 +187,7 @@ def test_chat_passes_history_to_run_chat(client, conn, monkeypatch):
     _configure(client)
     seen = {}
 
-    def fake_run(conn_, uid, config, history, message, page_context=None):
+    def fake_run(data, config, history, message, page_context=None):
         seen["history"] = history
         return coach.ChatResult("r", None)
 
@@ -417,7 +418,7 @@ def test_chat_accepts_and_forwards_page_context(client, conn, monkeypatch):
     _configure(client)
     seen = {}
 
-    def fake_run_chat(conn_, user_id, config, history, message, page_context=None):
+    def fake_run_chat(data, config, history, message, page_context=None):
         seen["page_context"] = page_context
         return coach.ChatResult(reply="ok", proposed_goal_id=None)
 
@@ -448,7 +449,7 @@ def test_chat_returns_proposed_plan_id(client, conn, monkeypatch):
     _login(client, conn)
     _configure(client)
 
-    def fake_run_chat(conn_, user_id, config, history, message, page_context=None):
+    def fake_run_chat(data, config, history, message, page_context=None):
         return coach.ChatResult("done", proposed_goal_id=7, proposed_plan_id=3)
 
     monkeypatch.setattr(coach, "run_chat", fake_run_chat)

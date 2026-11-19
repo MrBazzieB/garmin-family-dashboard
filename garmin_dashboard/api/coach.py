@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from garmin_dashboard import auth, chart_spec, coach, llm
+from garmin_dashboard.api.deps import CurrentUserData
+from garmin_dashboard.user_data import UserData
 
 router = APIRouter(prefix="/api/coach", tags=["coach"])
 
@@ -51,29 +53,20 @@ def _settings_out(config: llm.LLMConfig | None) -> CoachSettingsOut:
 
 
 @router.get("/settings", response_model=CoachSettingsOut)
-def get_settings(
-    request: Request, user: Annotated[sqlite3.Row, Depends(auth.current_user)]
-) -> CoachSettingsOut:
-    config = coach.load_coach_config(
-        request.app.state.conn, int(user["id"]), request.app.state.settings
-    )
-    return _settings_out(config)
+def get_settings(request: Request, data: CurrentUserData) -> CoachSettingsOut:
+    return _settings_out(coach.load_coach_config(data, request.app.state.settings))
 
 
 @router.put("/settings", response_model=CoachSettingsOut)
 def put_settings(
     payload: CoachSettingsIn,
     request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    data: CurrentUserData,
 ) -> CoachSettingsOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
     coach.save_coach_settings(
-        conn, user_id, payload.provider, payload.api_url, payload.model, payload.api_key
+        data, payload.provider, payload.api_url, payload.model, payload.api_key
     )
-    return _settings_out(
-        coach.load_coach_config(conn, user_id, request.app.state.settings)
-    )
+    return _settings_out(coach.load_coach_config(data, request.app.state.settings))
 
 
 class TestResult(BaseModel):
@@ -84,12 +77,11 @@ class TestResult(BaseModel):
 @router.post("/settings/test", response_model=TestResult)
 def test_connection(
     payload: CoachSettingsIn,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    data: CurrentUserData,
 ) -> TestResult:
     api_key = payload.api_key
     if not api_key:
-        stored = coach.stored_coach_settings(request.app.state.conn, int(user["id"]))
+        stored = coach.stored_coach_settings(data)
         api_key = (stored or {}).get("api_key")
     config = llm.LLMConfig(
         provider=payload.provider,
@@ -136,10 +128,8 @@ class ExplainOut(BaseModel):
     explanation: str
 
 
-def _require_config(request: Request, user_id: int) -> llm.LLMConfig:
-    config = coach.load_coach_config(
-        request.app.state.conn, user_id, request.app.state.settings
-    )
+def _require_config(request: Request, data: UserData) -> llm.LLMConfig:
+    config = coach.load_coach_config(data, request.app.state.settings)
     if config is None:
         raise HTTPException(status_code=503, detail="coach not configured")
     return config
@@ -149,11 +139,10 @@ def _require_config(request: Request, user_id: int) -> llm.LLMConfig:
 def chat(
     payload: ChatIn,
     request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    data: CurrentUserData,
 ) -> ChatOut:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    config = _require_config(request, user_id)
+    conn, user_id = data.conn, data.user_id
+    config = _require_config(request, data)
     rows = conn.execute(
         "SELECT role, content FROM chat_messages WHERE user_id = ?"
         " ORDER BY id DESC LIMIT 20",
@@ -162,8 +151,7 @@ def chat(
     history = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
     try:
         result = coach.run_chat(
-            conn,
-            user_id,
+            data,
             config,
             history,
             payload.message,
@@ -226,10 +214,9 @@ class BuildChartOut(BaseModel):
 def build_chart(
     payload: BuildChartIn,
     request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    data: CurrentUserData,
 ) -> BuildChartOut:
-    user_id = int(user["id"])
-    config = _require_config(request, user_id)
+    config = _require_config(request, data)
     try:
         result = coach.run_build_chart(config, payload.prompt)
     except llm.LLMError as exc:
@@ -238,7 +225,7 @@ def build_chart(
         # An honest "couldn't build that" is an expected outcome, not a
         # transport error: 200 with ok=false, never a guessed chart.
         return BuildChartOut(ok=False, message=result.message)
-    series = chart_spec.execute(request.app.state.conn, user_id, result.spec)
+    series = chart_spec.execute(data.conn, data.user_id, result.spec, data.today)
     return BuildChartOut(ok=True, title=result.title, spec=result.spec, series=series)
 
 
@@ -246,12 +233,11 @@ def build_chart(
 def explain(
     spec: chart_spec.ChartSpec,
     request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    data: CurrentUserData,
 ) -> ExplainOut:
-    user_id = int(user["id"])
-    config = _require_config(request, user_id)
+    config = _require_config(request, data)
     try:
-        text = coach.run_explain(request.app.state.conn, user_id, config, spec)
+        text = coach.run_explain(data, config, spec)
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return ExplainOut(explanation=text)

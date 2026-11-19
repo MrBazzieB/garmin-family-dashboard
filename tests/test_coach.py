@@ -1,6 +1,7 @@
 """coach.py unit tests: settings precedence, snapshot, tools, tool loop."""
 
 from garmin_dashboard import coach
+from garmin_dashboard.user_data import UserData
 
 
 def _user(conn, name="u1"):
@@ -12,7 +13,7 @@ def _user(conn, name="u1"):
 
 def test_unconfigured_returns_none(conn, settings):
     uid = _user(conn)
-    assert coach.load_coach_config(conn, uid, settings) is None
+    assert coach.load_coach_config(UserData(conn, uid), settings) is None
 
 
 def test_yaml_seed_used_when_user_has_no_settings(conn, settings):
@@ -24,7 +25,7 @@ def test_yaml_seed_used_when_user_has_no_settings(conn, settings):
             "llm_model": "gemma",
         }
     )
-    config = coach.load_coach_config(conn, uid, seeded)
+    config = coach.load_coach_config(UserData(conn, uid), seeded)
     assert config.provider == "local"
     assert config.api_url == "http://seed:8081/v1"
     assert config.api_key is None
@@ -40,25 +41,31 @@ def test_saved_settings_beat_yaml_seed(conn, settings):
         }
     )
     coach.save_coach_settings(
-        conn, uid, "anthropic", "https://api.anthropic.com", "claude-opus-5", "sk-1"
+        UserData(conn, uid),
+        "anthropic",
+        "https://api.anthropic.com",
+        "claude-opus-5",
+        "sk-1",
     )
-    config = coach.load_coach_config(conn, uid, seeded)
+    config = coach.load_coach_config(UserData(conn, uid), seeded)
     assert (config.provider, config.api_key) == ("anthropic", "sk-1")
 
 
 def test_empty_api_key_on_save_preserves_stored_key(conn, settings):
     uid = _user(conn)
-    coach.save_coach_settings(conn, uid, "anthropic", "https://a", "m", "sk-1")
-    coach.save_coach_settings(conn, uid, "anthropic", "https://b", "m2", None)
-    config = coach.load_coach_config(conn, uid, settings)
+    coach.save_coach_settings(
+        UserData(conn, uid), "anthropic", "https://a", "m", "sk-1"
+    )
+    coach.save_coach_settings(UserData(conn, uid), "anthropic", "https://b", "m2", None)
+    config = coach.load_coach_config(UserData(conn, uid), settings)
     assert config.api_key == "sk-1"
     assert config.api_url == "https://b"
 
 
 def test_settings_are_per_user(conn, settings):
     a, b = _user(conn, "a"), _user(conn, "b")
-    coach.save_coach_settings(conn, a, "anthropic", "https://a", "m", "sk-a")
-    assert coach.load_coach_config(conn, b, settings) is None
+    coach.save_coach_settings(UserData(conn, a), "anthropic", "https://a", "m", "sk-a")
+    assert coach.load_coach_config(UserData(conn, b), settings) is None
 
 
 from datetime import datetime, timedelta
@@ -70,7 +77,7 @@ def _day(offset: int) -> str:
 
 def test_snapshot_empty_user_says_no_data(conn, settings):
     uid = _user(conn)
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     assert "no data" in text.lower()
 
 
@@ -96,7 +103,7 @@ def test_snapshot_includes_latest_metrics_and_goals(conn, settings):
         " VALUES (?, 'steps', 70000, 'at_least', 'week')",
         (uid,),
     )
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     assert "12345" in text or "12,345" in text
     assert "Morning Run" in text
     assert "steps" in text
@@ -109,7 +116,7 @@ def test_snapshot_is_scoped_to_the_user(conn, settings):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 99999)",
         (b, _day(0)),
     )
-    assert "99999" not in coach.build_snapshot(conn, a)
+    assert "99999" not in coach.build_snapshot(UserData(conn, a))
 
 
 def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings):
@@ -127,7 +134,7 @@ def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings)
         " VALUES (?, 'steps', 50000, 'at_least', 'week')",
         (uid,),
     )
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     assert "no data" in text.lower()  # daily_summary absent
     assert "Evening Ride" in text
     assert "steps" in text
@@ -154,7 +161,7 @@ def test_snapshot_proposed_goals_separated_from_active(conn, settings):
         " 'coach', 'proposed')",
         (uid,),
     )
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     # Active section lists the active goal
     assert "steps" in text
     # Pending section lists the proposed goal
@@ -173,7 +180,7 @@ def _call(name, args):
 
 
 def _ctx(conn, uid):
-    return coach.ToolContext(conn=conn, user_id=uid)
+    return coach.ToolContext(UserData(conn, uid))
 
 
 def test_get_metric_series_returns_scoped_points(conn):
@@ -327,7 +334,7 @@ def test_run_chat_plain_answer(conn, monkeypatch):
         return llm.LLMReply(text="fine", stop="end")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    result = coach.run_chat(conn, uid, _config(), [], "how am I doing?")
+    result = coach.run_chat(UserData(conn, uid), _config(), [], "how am I doing?")
     assert result.reply == "fine"
     assert result.proposed_goal_id is None
 
@@ -355,7 +362,7 @@ def test_run_chat_tool_roundtrip_and_proposed_goal(conn, monkeypatch):
         return llm.LLMReply(text="proposed!", stop="end")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    result = coach.run_chat(conn, uid, _config(), [], "set me a goal")
+    result = coach.run_chat(UserData(conn, uid), _config(), [], "set me a goal")
     assert result.reply == "proposed!"
     row = conn.execute("SELECT * FROM goals").fetchone()
     assert result.proposed_goal_id == row["id"]
@@ -377,7 +384,7 @@ def test_run_chat_loop_is_bounded(conn, monkeypatch):
         return llm.LLMReply(text="forced answer", stop="end")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    result = coach.run_chat(conn, uid, _config(), [], "loop forever")
+    result = coach.run_chat(UserData(conn, uid), _config(), [], "loop forever")
     assert result.reply == "forced answer"
     assert calls["n"] == coach.MAX_TOOL_ITERATIONS + 1
 
@@ -391,7 +398,7 @@ def test_run_chat_refusal_is_honest_and_not_retried(conn, monkeypatch):
         return llm.LLMReply(text="", stop="refusal")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    result = coach.run_chat(conn, uid, _config(), [], "hi")
+    result = coach.run_chat(UserData(conn, uid), _config(), [], "hi")
     assert "declined" in result.reply
     assert calls["n"] == 1
 
@@ -407,7 +414,7 @@ def test_run_chat_degrades_to_snapshot_only(conn, monkeypatch):
         return llm.LLMReply(text="snapshot answer", stop="end")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    result = coach.run_chat(conn, uid, _config(), [], "hi")
+    result = coach.run_chat(UserData(conn, uid), _config(), [], "hi")
     assert result.reply == "snapshot answer"
     assert calls[0] is not None and calls[1] is None
 
@@ -422,7 +429,7 @@ def test_run_chat_propagates_total_failure(conn, monkeypatch):
     import pytest
 
     with pytest.raises(llm.LLMError):
-        coach.run_chat(conn, uid, _config(), [], "hi")
+        coach.run_chat(UserData(conn, uid), _config(), [], "hi")
 
 
 def test_coach_modules_cannot_reach_garmin():
@@ -634,8 +641,7 @@ def test_page_context_reaches_the_system_prompt(conn, monkeypatch):
 
     monkeypatch.setattr(llm, "chat", fake_chat)
     coach.run_chat(
-        conn,
-        1,
+        UserData(conn, 1),
         _config(),
         [],
         "why is my HR high?",
@@ -652,8 +658,8 @@ def test_absent_page_context_leaves_prompt_unchanged(conn, monkeypatch):
         return llm.LLMReply(text="ok")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    coach.run_chat(conn, 1, _config(), [], "hi")
-    coach.run_chat(conn, 1, _config(), [], "hi", page_context=None)
+    coach.run_chat(UserData(conn, 1), _config(), [], "hi")
+    coach.run_chat(UserData(conn, 1), _config(), [], "hi", page_context=None)
     assert systems[0] == systems[1]
     assert "currently looking at" not in systems[0]
 
@@ -675,7 +681,7 @@ def test_run_explain_sends_series_no_tools(conn, monkeypatch):
     from garmin_dashboard import chart_spec
 
     out = coach.run_explain(
-        conn, uid, _config(), chart_spec.ChartSpec(metric="steps", range="7d")
+        UserData(conn, uid), _config(), chart_spec.ChartSpec(metric="steps", range="7d")
     )
     assert out == "an explanation"
     assert seen["tools"] is None
@@ -825,7 +831,7 @@ def test_snapshot_lists_pending_plan_proposals_and_hides_their_goals(conn, setti
     uid = _user(conn)
     ctx = _ctx(conn, uid)
     coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
-    snapshot = coach.build_snapshot(conn, uid)
+    snapshot = coach.build_snapshot(UserData(conn, uid))
     assert "Pending plan proposals (do NOT re-propose)" in snapshot
     assert "5k build-up" in snapshot
     # The plan-linked proposed goal is covered by the plan line, not repeated
@@ -860,7 +866,7 @@ def test_snapshot_active_plan_shows_week_and_targets(conn, settings):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 12000)",
         (uid, today.isoformat()),
     )
-    snapshot = coach.build_snapshot(conn, uid)
+    snapshot = coach.build_snapshot(UserData(conn, uid))
     assert "Active plan 'Live plan': week 1 of 2" in snapshot
     assert "steps at_least 40000" in snapshot
     assert "12000" in snapshot
@@ -870,7 +876,7 @@ def test_snapshot_is_scoped_for_plans(conn, settings):
     uid = _user(conn)
     other = _user(conn, "u2")
     coach.dispatch_tool(_ctx(conn, other), _call("propose_plan", _plan_args()))
-    snapshot = coach.build_snapshot(conn, uid)
+    snapshot = coach.build_snapshot(UserData(conn, uid))
     assert "5k build-up" not in snapshot
 
 
@@ -924,7 +930,7 @@ def test_suggest_workouts_sends_targets_actuals_and_activities(conn, monkeypatch
         return llm.LLMReply(text="- Tuesday: intervals", tool_calls=[], stop="stop")
 
     monkeypatch.setattr(llm, "chat", fake_chat)
-    result = coach.run_suggest_workouts(conn, uid, _config(), plan, week=1)
+    result = coach.run_suggest_workouts(UserData(conn, uid), _config(), plan, week=1)
     assert result == "- Tuesday: intervals"
     assert "Live plan" in captured["user"]
     assert "steps at_least 40000" in captured["user"]
@@ -945,7 +951,7 @@ def test_suggest_workouts_refusal_is_honest(conn, monkeypatch):
         "chat",
         lambda *a, **k: llm.LLMReply(text="", tool_calls=[], stop="refusal"),
     )
-    result = coach.run_suggest_workouts(conn, uid, _config(), plan, week=1)
+    result = coach.run_suggest_workouts(UserData(conn, uid), _config(), plan, week=1)
     assert "declined" in result
 
 
@@ -962,7 +968,7 @@ def test_snapshot_lists_upcoming_races(conn, settings):
         " VALUES (?, 1, 'HYROX', '2099-08-15', 'Cape Town', 'other', 8.0, 'kilometer')",
         (uid,),
     )
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     assert "Upcoming races:" in text
     assert "HYROX on 2099-08-15 (in " in text
     assert "Cape Town" in text
@@ -971,7 +977,7 @@ def test_snapshot_lists_upcoming_races(conn, settings):
 
 def test_snapshot_races_degrade_to_none_scheduled(conn, settings):
     uid = _user(conn)
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     assert "Upcoming races: none scheduled" in text
 
 
@@ -984,7 +990,7 @@ def test_snapshot_races_are_scoped_to_the_user(conn, settings):
         " VALUES (?, 1, 'SecretRace', '2099-08-15', NULL, NULL, NULL, NULL)",
         (b,),
     )
-    assert "SecretRace" not in coach.build_snapshot(conn, a)
+    assert "SecretRace" not in coach.build_snapshot(UserData(conn, a))
 
 
 def test_snapshot_races_omit_missing_location_and_target(conn, settings):
@@ -995,7 +1001,7 @@ def test_snapshot_races_omit_missing_location_and_target(conn, settings):
         " VALUES (?, 1, 'Bare Race', '2099-08-15', NULL, NULL, NULL, NULL)",
         (uid,),
     )
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     line = next(ln for ln in text.splitlines() if "Bare Race" in ln)
     assert "target" not in line
     assert line.endswith("days)")
@@ -1028,7 +1034,7 @@ def test_snapshot_races_today_and_tomorrow_grammar(conn, settings, monkeypatch):
             " VALUES (?, ?, 'TestRace', ?, NULL, NULL, NULL, NULL)",
             (uid, 100 + i, d),
         )
-    text = coach.build_snapshot(conn, uid)
+    text = coach.build_snapshot(UserData(conn, uid))
     assert "(today)" in text
     assert "(tomorrow)" in text
     assert "(in 0 days)" not in text

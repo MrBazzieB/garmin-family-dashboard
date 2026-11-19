@@ -2,14 +2,13 @@
 ["dashboard_layout"] (the coach-settings pattern — no migration). A broken
 stored layout degrades to the default; it must never brick the dashboard."""
 
-import json
-import sqlite3
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from garmin_dashboard import auth, chart_spec
+from garmin_dashboard import chart_spec
+from garmin_dashboard.api.deps import CurrentUserData
 
 router = APIRouter(prefix="/api/dashboard-layout", tags=["layout"])
 
@@ -40,58 +39,21 @@ class Layout(BaseModel):
     cards: list[Card] | None = Field(default=None, max_length=MAX_CARDS)
 
 
-def _stored_layout(conn, user_id: int) -> Layout:
-    row = conn.execute(
-        "SELECT raw_json FROM user_settings WHERE user_id = ?", (user_id,)
-    ).fetchone()
-    if row is None or not row["raw_json"]:
+@router.get("", response_model=Layout)
+def get_layout(data: CurrentUserData) -> Layout:
+    stored = data.setting("dashboard_layout")
+    if not isinstance(stored, dict):
         return Layout(cards=None)
     try:
-        payload = json.loads(row["raw_json"])
-        stored = payload.get("dashboard_layout")
-        if stored is None:
-            return Layout(cards=None)
-        if not isinstance(stored, dict):
-            return Layout(cards=None)
         return Layout(**stored)
-    except (ValueError, ValidationError):  # fmt: skip
-        # Unreadable or invalid stored layout: the dashboard must still
-        # render, so degrade to the default. The next PUT overwrites it.
+    except ValidationError:
+        # Invalid stored layout: the dashboard must still render, so degrade
+        # to the default. The next PUT overwrites it.
         return Layout(cards=None)
-
-
-@router.get("", response_model=Layout)
-def get_layout(
-    request: Request, user: Annotated[sqlite3.Row, Depends(auth.current_user)]
-) -> Layout:
-    return _stored_layout(request.app.state.conn, int(user["id"]))
 
 
 @router.put("", response_model=Layout)
-def put_layout(
-    layout: Layout,
-    request: Request,
-    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-) -> Layout:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    row = conn.execute(
-        "SELECT raw_json FROM user_settings WHERE user_id = ?", (user_id,)
-    ).fetchone()
-    payload: dict = {}
-    if row and row["raw_json"]:
-        try:
-            loaded = json.loads(row["raw_json"])
-            if isinstance(loaded, dict):
-                payload = loaded
-        except ValueError:
-            payload = {}
-    payload["dashboard_layout"] = layout.model_dump(exclude_none=True)
-    conn.execute(
-        "INSERT INTO user_settings (user_id, raw_json, synced_at)"
-        " VALUES (?, ?, datetime('now'))"
-        " ON CONFLICT(user_id) DO UPDATE SET raw_json = excluded.raw_json,"
-        " synced_at = excluded.synced_at",
-        (user_id, json.dumps(payload)),
-    )
+def put_layout(layout: Layout, data: CurrentUserData) -> Layout:
+    stored = layout.model_dump(exclude_none=True)
+    data.update_setting("dashboard_layout", lambda _: stored)
     return layout

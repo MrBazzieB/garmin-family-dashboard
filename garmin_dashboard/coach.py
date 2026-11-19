@@ -6,7 +6,7 @@ and its single write is a proposed goal. Enforced by test.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date as date_type
 
 from pydantic import ValidationError
@@ -15,26 +15,16 @@ from garmin_dashboard import chart_spec, intraday, llm
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard import plans as plans_mod
 from garmin_dashboard.config import Settings
-from garmin_dashboard.db import ConnectionLike
+from garmin_dashboard.user_data import UserData
 
 
-def stored_coach_settings(conn: ConnectionLike, user_id: int) -> dict | None:
-    row = conn.execute(
-        "SELECT raw_json FROM user_settings WHERE user_id = ?", (user_id,)
-    ).fetchone()
-    if row is None or not row["raw_json"]:
-        return None
-    try:
-        payload = json.loads(row["raw_json"])
-    except ValueError:
-        return None
-    value = payload.get("coach") if isinstance(payload, dict) else None
+def stored_coach_settings(data: UserData) -> dict | None:
+    value = data.setting("coach")
     return value if isinstance(value, dict) else None
 
 
 def save_coach_settings(
-    conn: ConnectionLike,
-    user_id: int,
+    data: UserData,
     provider: str,
     api_url: str,
     model: str,
@@ -42,39 +32,21 @@ def save_coach_settings(
 ) -> None:
     """Empty/omitted api_key keeps the stored one: the key is write-only
     over HTTP, so the browser round-trips settings without ever seeing it."""
-    existing = stored_coach_settings(conn, user_id) or {}
-    if not api_key:
-        api_key = existing.get("api_key")
-    row = conn.execute(
-        "SELECT raw_json FROM user_settings WHERE user_id = ?", (user_id,)
-    ).fetchone()
-    payload: dict = {}
-    if row and row["raw_json"]:
-        try:
-            loaded = json.loads(row["raw_json"])
-            if isinstance(loaded, dict):
-                payload = loaded
-        except ValueError:
-            payload = {}
-    payload["coach"] = {
-        "provider": provider,
-        "api_url": api_url,
-        "model": model,
-        "api_key": api_key,
-    }
-    conn.execute(
-        "INSERT INTO user_settings (user_id, raw_json, synced_at)"
-        " VALUES (?, ?, datetime('now'))"
-        " ON CONFLICT(user_id) DO UPDATE SET raw_json = excluded.raw_json,"
-        " synced_at = excluded.synced_at",
-        (user_id, json.dumps(payload)),
-    )
+
+    def merge(existing) -> dict:
+        stored_key = existing.get("api_key") if isinstance(existing, dict) else None
+        return {
+            "provider": provider,
+            "api_url": api_url,
+            "model": model,
+            "api_key": api_key or stored_key,
+        }
+
+    data.update_setting("coach", merge)
 
 
-def load_coach_config(
-    conn: ConnectionLike, user_id: int, settings: Settings
-) -> llm.LLMConfig | None:
-    stored = stored_coach_settings(conn, user_id)
+def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | None:
+    stored = stored_coach_settings(data)
     if (
         stored
         and stored.get("provider")
@@ -105,109 +77,85 @@ def _fmt(value, unit: str = "") -> str:
     return f"{value}{unit}"
 
 
-def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
+def _activity_lines(data: UserData) -> list[str]:
+    acts = data.recent_activities(limit=10)
+    lines = ["Recent activities:" if acts else "Recent activities: none"]
+    for act in acts:
+        lines.append(
+            f"- {act.date} {act.activity_type or '?'}"
+            f' "{act.name or ""}" {round(act.minutes)} min, {round(act.km, 1)} km,'
+            f" avg HR {_fmt(act.avg_hr)}"
+        )
+    return lines
+
+
+def _countdown(days: int) -> str:
+    if days == 0:
+        return "(today)"
+    if days == 1:
+        return "(tomorrow)"
+    return f"(in {days} days)"
+
+
+def build_snapshot(data: UserData) -> str:
     """Compact standing snapshot injected into the system prompt, so even a
     zero-tool-call answer is useful. Read-only, scoped, never invents data."""
+    conn, user_id = data.conn, data.user_id
     lines: list[str] = ["## User data snapshot"]
 
-    latest = conn.execute(
-        "SELECT * FROM daily_summary WHERE user_id = ? ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    sleep_row = conn.execute(
-        "SELECT date, total_seconds, sleep_score FROM sleep WHERE user_id = ?"
-        " ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    perf = conn.execute(
-        "SELECT readiness_score, readiness_level, hrv_last_night_avg, hrv_status,"
-        " endurance_score, date FROM performance_daily WHERE user_id = ?"
-        " ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-    vo2 = conn.execute(
-        "SELECT value, measured_on FROM performance_snapshot"
-        " WHERE user_id = ? AND kind = 'vo2_max' ORDER BY date DESC LIMIT 1",
-        (user_id,),
-    ).fetchone()
-
+    latest = data.latest_daily()
     if latest is None:
         lines.append("Latest daily summary: no data")
     else:
-        lines.append(f"Latest daily summary ({latest['date']}):")
-        lines.append(f"- steps: {_fmt(latest['steps'])}")
-        lines.append(f"- resting HR: {_fmt(latest['resting_hr'], ' bpm')}")
-        lines.append(f"- body battery: {_fmt(latest['body_battery_current'], '%')}")
-        if sleep_row and sleep_row["total_seconds"]:
-            hours = round(sleep_row["total_seconds"] / 3600, 1)
-            lines.append(f"- last sleep ({sleep_row['date']}): {hours} h")
-        else:
-            lines.append("- sleep: no data")
-        if perf:
-            lines.append(
-                f"- training readiness: {_fmt(perf['readiness_score'])}"
-                f" ({perf['readiness_level'] or 'n/a'})"
-            )
-            lines.append(
-                f"- HRV last night: {_fmt(perf['hrv_last_night_avg'], ' ms')}"
-                f" ({perf['hrv_status'] or 'n/a'})"
-            )
-            lines.append(f"- endurance score: {_fmt(perf['endurance_score'])}")
-        if vo2:
-            lines.append(f"- VO2 max: {vo2['value']} (measured {vo2['measured_on']})")
-
-    week = conn.execute(
-        "SELECT AVG(steps) AS steps, COUNT(*) AS days FROM daily_summary"
-        " WHERE user_id = ? AND date >= date('now', '-7 day')",
-        (user_id,),
-    ).fetchone()
-    sleep_week = conn.execute(
-        "SELECT AVG(total_seconds) / 3600.0 AS hours FROM sleep"
-        " WHERE user_id = ? AND date >= date('now', '-7 day')",
-        (user_id,),
-    ).fetchone()
-    lines.append("Last 7 days:")
-    lines.append(f"- avg steps: {_fmt(week['steps'])}")
-    lines.append(f"- avg sleep: {_fmt(sleep_week['hours'], ' h')}")
-
-    acts = conn.execute(
-        "SELECT date, activity_type, name, duration_seconds, distance_m, avg_hr"
-        " FROM activities WHERE user_id = ?"
-        " ORDER BY date DESC, start_time_local DESC LIMIT 10",
-        (user_id,),
-    ).fetchall()
-    lines.append("Recent activities:" if acts else "Recent activities: none")
-    for act in acts:
-        minutes = round((act["duration_seconds"] or 0) / 60)
-        km = round((act["distance_m"] or 0) / 1000, 1)
+        lines.append(f"Latest daily summary ({latest.date}):")
+        lines.append(f"- steps: {_fmt(latest.steps)}")
+        lines.append(f"- resting HR: {_fmt(latest.resting_hr, ' bpm')}")
+        lines.append(f"- body battery: {_fmt(latest.body_battery, '%')}")
+    sleep = data.latest("sleep_hours")
+    if sleep:
+        lines.append(f"- last sleep ({sleep.date}): {round(sleep.value, 1)} h")
+    else:
+        lines.append("- sleep: no data")
+    readiness = data.latest_readiness()
+    if readiness:
         lines.append(
-            f"- {act['date']} {act['activity_type'] or '?'}"
-            f' "{act["name"] or ""}" {minutes} min, {km} km,'
-            f" avg HR {_fmt(act['avg_hr'])}"
+            f"- training readiness ({readiness.date}): {readiness.score}"
+            f" ({readiness.level or 'n/a'})"
         )
+    else:
+        lines.append("- training readiness: no data")
+    hrv = data.latest_hrv()
+    if hrv:
+        lines.append(
+            f"- HRV last night ({hrv.date}): {_fmt(hrv.last_night_avg, ' ms')}"
+            f" ({hrv.status})"
+        )
+    else:
+        lines.append("- HRV: no data")
+    endurance = data.latest("endurance_score")
+    lines.append(f"- endurance score: {_fmt(endurance.value if endurance else None)}")
+    vo2 = data.latest_vo2_max()
+    if vo2:
+        lines.append(f"- VO2 max: {vo2.value} (measured {vo2.measured_on})")
 
-    races = conn.execute(
-        "SELECT name, date, location, target_value, target_unit FROM race_events"
-        " WHERE user_id = ? AND date >= date('now', 'localtime') ORDER BY date",
-        (user_id,),
-    ).fetchall()
+    lines.append("Last 7 days:")
+    lines.append(f"- avg steps: {_fmt(data.rolling_avg('steps', 7))}")
+    lines.append(f"- avg sleep: {_fmt(data.rolling_avg('sleep_hours', 7), ' h')}")
+
+    lines.extend(_activity_lines(data))
+
+    races = data.upcoming_races()
     if races:
         lines.append("Upcoming races:")
         for race in races:
-            days = (date_type.fromisoformat(race["date"]) - date_type.today()).days  # noqa: DTZ011
-            if days == 0:
-                countdown = "(today)"
-            elif days == 1:
-                countdown = "(tomorrow)"
-            else:
-                countdown = f"(in {days} days)"
-            parts = [f"- {race['name']} on {race['date']} {countdown}"]
-            if race["location"]:
-                parts.append(race["location"])
-            if race["target_value"] is not None:
-                unit = race["target_unit"] or ""
+            days = (date_type.fromisoformat(race.date) - data.today).days
+            parts = [f"- {race.name} on {race.date} {_countdown(days)}"]
+            if race.location:
+                parts.append(race.location)
+            if race.target_value is not None:
+                unit = race.target_unit or ""
                 unit = "km" if unit == "kilometer" else unit
-                parts.append(f"target {_fmt(race['target_value'])} {unit}".rstrip())
+                parts.append(f"target {_fmt(race.target_value)} {unit}".rstrip())
             lines.append(", ".join(parts))
     else:
         lines.append("Upcoming races: none scheduled")
@@ -218,7 +166,7 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
     standalone = [g for g in goal_list if g.state == "proposed" and not g.awaits_plan]
     lines.append("Active goals:" if active else "Active goals: none")
     for g in active:
-        progress = goals_mod.progress(conn, user_id, g)
+        progress = goals_mod.progress(conn, user_id, g, data.today)
         lines.append(
             f"- {g.metric} {g.comparison} {g.target} per {g.period}:"
             f" current {_fmt(progress.current_value)}"
@@ -239,7 +187,7 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
             )
         )
     for p in reversed(plans_mod.list_plans(conn, user_id, state="active")):
-        week = p.current_week()
+        week = p.current_week(data.today)
         if week is None:
             lines.append(
                 f"Active plan '{p.name}' is outside its date range"
@@ -248,7 +196,7 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
             )
             continue
         lines.append(f"Active plan '{p.name}': week {week} of {p.num_weeks}.")
-        status = plans_mod.week_status(conn, user_id, p, week)
+        status = plans_mod.week_status(conn, user_id, p, week, data.today)
         if not status.targets:
             lines.append("- this week: rest week, no targets")
         for t in status.targets:
@@ -261,8 +209,7 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
 
 @dataclass
 class ToolContext:
-    conn: ConnectionLike
-    user_id: int
+    data: UserData
     proposed_goal_id: int | None = None
     proposed_plan_id: int | None = None
 
@@ -413,7 +360,7 @@ def _tool_get_metric_series(ctx: ToolContext, args: dict) -> str:
     if args.get("granularity"):
         spec_args["granularity"] = args["granularity"]
     spec = chart_spec.ChartSpec(**spec_args)
-    series = chart_spec.execute(ctx.conn, ctx.user_id, spec)
+    series = chart_spec.execute(ctx.data.conn, ctx.data.user_id, spec, ctx.data.today)
     return json.dumps(
         {
             "metric": series[0].metric,
@@ -427,7 +374,7 @@ def _tool_get_summary_stats(ctx: ToolContext, args: dict) -> str:
     spec = chart_spec.ChartSpec(
         metric=args.get("metric"), range=args.get("range") or "30d"
     )
-    series = chart_spec.execute(ctx.conn, ctx.user_id, spec)
+    series = chart_spec.execute(ctx.data.conn, ctx.data.user_id, spec, ctx.data.today)
     values = [p.value for p in series[0].points if p.value is not None]
     if not values:
         return json.dumps({"count": 0, "note": "no data in range"})
@@ -444,19 +391,11 @@ def _tool_get_summary_stats(ctx: ToolContext, args: dict) -> str:
 
 
 def _tool_list_activities(ctx: ToolContext, args: dict) -> str:
-    limit = min(int(args.get("limit") or 10), 50)
-    sql = (
-        "SELECT activity_id, date, activity_type, name, duration_seconds,"
-        " distance_m, calories, avg_hr FROM activities WHERE user_id = ?"
+    acts = ctx.data.recent_activities(
+        limit=min(int(args.get("limit") or 10), 50),
+        activity_type=args.get("activity_type") or None,
     )
-    params: list = [ctx.user_id]
-    if args.get("activity_type"):
-        sql += " AND activity_type = ?"
-        params.append(args["activity_type"])
-    sql += " ORDER BY date DESC, start_time_local DESC LIMIT ?"
-    params.append(limit)
-    rows = ctx.conn.execute(sql, params).fetchall()
-    return json.dumps({"activities": [dict(r) for r in rows]})
+    return json.dumps({"activities": [asdict(a) for a in acts]})
 
 
 def _tool_get_intraday_day(ctx: ToolContext, args: dict) -> str:
@@ -464,7 +403,7 @@ def _tool_get_intraday_day(ctx: ToolContext, args: dict) -> str:
     if args.get("series"):
         spec_args["series"] = args["series"]
     spec = intraday.IntradaySpec(**spec_args)
-    series = intraday.execute(ctx.conn, ctx.user_id, spec)
+    series = intraday.execute(ctx.data.conn, ctx.data.user_id, spec)
     out = []
     for s in series:
         points = [
@@ -490,7 +429,7 @@ def _tool_propose_goal(ctx: ToolContext, args: dict) -> str:
         comparison=args.get("comparison"),
         period=args.get("period") or "week",
     )
-    ctx.proposed_goal_id = goals_mod.propose(ctx.conn, ctx.user_id, spec)
+    ctx.proposed_goal_id = goals_mod.propose(ctx.data.conn, ctx.data.user_id, spec)
     return (
         "Goal proposed. Tell the user it is pending on their dashboard's goals"
         " card and only becomes active once they accept it."
@@ -518,7 +457,9 @@ def _plan_specs(args: dict) -> tuple[goals_mod.GoalSpec, plans_mod.PlanSpec]:
 
 def _tool_propose_plan(ctx: ToolContext, args: dict) -> str:
     goal_spec, plan_spec = _plan_specs(args)
-    goal_id, plan_id = plans_mod.propose(ctx.conn, ctx.user_id, goal_spec, plan_spec)
+    goal_id, plan_id = plans_mod.propose(
+        ctx.data.conn, ctx.data.user_id, goal_spec, plan_spec
+    )
     ctx.proposed_goal_id = goal_id
     ctx.proposed_plan_id = plan_id
     return (
@@ -535,7 +476,9 @@ def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
         return "Error: plan_id must be an integer."
     goal_spec, plan_spec = _plan_specs(args)
     try:
-        plan = plans_mod.revise(ctx.conn, ctx.user_id, plan_id, goal_spec, plan_spec)
+        plan = plans_mod.revise(
+            ctx.data.conn, ctx.data.user_id, plan_id, goal_spec, plan_spec
+        )
     except plans_mod.NotFound:
         return f"Error: no pending plan with id {plan_id} for this user."
     except plans_mod.InvalidTransition as exc:
@@ -583,17 +526,16 @@ class ChatResult:
 
 
 def run_chat(
-    conn: ConnectionLike,
-    user_id: int,
+    data: UserData,
     config: llm.LLMConfig,
     history: list[dict],
     message: str,
     page_context: str | None = None,
 ) -> ChatResult:
-    system = _CHAT_SYSTEM.format(snapshot=build_snapshot(conn, user_id))
+    system = _CHAT_SYSTEM.format(snapshot=build_snapshot(data))
     if page_context:
         system += f"\n\nThe user is currently looking at: {page_context}"
-    ctx = ToolContext(conn=conn, user_id=user_id)
+    ctx = ToolContext(data)
     messages = list(history) + [{"role": "user", "content": message}]
     try:
         reply = _tool_loop(ctx, config, system, messages)
@@ -637,12 +579,11 @@ def _tool_loop(
 
 
 def run_explain(
-    conn: ConnectionLike,
-    user_id: int,
+    data: UserData,
     config: llm.LLMConfig,
     spec: chart_spec.ChartSpec,
 ) -> str:
-    series_list = chart_spec.execute(conn, user_id, spec)
+    series_list = chart_spec.execute(data.conn, data.user_id, spec, data.today)
     lines = [f"Chart: {spec.metric}, range {spec.range}, {spec.granularity} buckets."]
     for series in series_list:
         points = ", ".join(
@@ -670,8 +611,7 @@ general training guidance and suggest a professional for medical concerns."""
 
 
 def run_suggest_workouts(
-    conn: ConnectionLike,
-    user_id: int,
+    data: UserData,
     config: llm.LLMConfig,
     plan: plans_mod.Plan,
     week: int,
@@ -679,7 +619,7 @@ def run_suggest_workouts(
     """One-shot prose suggestion for one plan week. No tools, nothing stored:
     suggestions are ephemeral by design (the user asked for weekly targets,
     not a prescribed calendar)."""
-    status = plans_mod.week_status(conn, user_id, plan, week)
+    status = plans_mod.week_status(data.conn, data.user_id, plan, week, data.today)
     lines = [
         f"Training plan: {plan.name} — week {week} ({status.start} to {status.end})."
     ]
@@ -694,21 +634,7 @@ def run_suggest_workouts(
             )
     else:
         lines.append("This week has no targets (rest week).")
-    acts = conn.execute(
-        "SELECT date, activity_type, name, duration_seconds, distance_m, avg_hr"
-        " FROM activities WHERE user_id = ?"
-        " ORDER BY date DESC, start_time_local DESC LIMIT 10",
-        (user_id,),
-    ).fetchall()
-    lines.append("Recent activities:" if acts else "Recent activities: none")
-    for act in acts:
-        minutes = round((act["duration_seconds"] or 0) / 60)
-        km = round((act["distance_m"] or 0) / 1000, 1)
-        lines.append(
-            f"- {act['date']} {act['activity_type'] or '?'}"
-            f' "{act["name"] or ""}" {minutes} min, {km} km,'
-            f" avg HR {_fmt(act['avg_hr'])}"
-        )
+    lines.extend(_activity_lines(data))
     lines.append("Suggest sessions for the remainder of this week.")
     reply = llm.chat(
         config, _SUGGEST_SYSTEM, [{"role": "user", "content": "\n".join(lines)}]
