@@ -55,6 +55,8 @@ const goal = (over: Partial<Goal>): Goal => ({
   current_value: 4000,
   progress_pct: 40,
   achieved: false,
+  plan_id: null,
+  plan_state: null,
   ...over,
 })
 

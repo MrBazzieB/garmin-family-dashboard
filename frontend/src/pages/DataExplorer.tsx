@@ -1,18 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { AppHeader } from "@/components/AppHeader"
+import { DEFAULT_LAYOUT } from "@/components/builtinCards"
 import { MetricChart } from "@/components/MetricChart"
 import {
   fetchCatalog,
   fetchDashboard,
   fetchDashboards,
+  fetchLayout,
   fetchSeries,
+  saveLayout,
   updateDashboard,
   type ChartSpec,
   type MetricInfo,
 } from "@/lib/api"
-import { appendLayoutCard } from "@/lib/layout"
 import { METRIC_CATEGORIES } from "@/lib/metricCategories"
+import { QueryState } from "@/lib/queryState"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
@@ -59,11 +62,13 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
   async function handleAddToMyDashboard() {
     setAddError(null)
     try {
-      await appendLayoutCard({
-        kind: "custom",
-        title: metric.label,
-        spec: { metric: metric.name, range: "30d", chart: "line" },
-      })
+      // A user who never customised the main dashboard has no stored layout,
+      // so the card lands after the default cards.
+      const { cards } = await fetchLayout()
+      await saveLayout([
+        ...(cards ?? DEFAULT_LAYOUT),
+        { kind: "custom", title: metric.label, spec: { metric: metric.name, range: "30d", chart: "line" } },
+      ])
       await queryClient.invalidateQueries({ queryKey: ["layout"] })
       setAdded(true)
     } catch (err) {
@@ -114,15 +119,17 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
 
       {expanded && (
         <div className="px-4 pb-4 pt-1">
-          {series.isError ? (
-            <p className="text-sm text-[var(--color-danger)]">Failed to load preview</p>
-          ) : series.data ? (
-            <MetricChart series={series.data.series} chart="line" height={160} />
-          ) : (
-            <div className="flex h-40 items-center justify-center text-sm text-[var(--color-ink-muted)]">
-              Loading…
-            </div>
-          )}
+          <QueryState
+            query={series}
+            loading={
+              <div className="flex h-40 items-center justify-center text-sm text-[var(--color-ink-muted)]">
+                Loading…
+              </div>
+            }
+            error={<p className="text-sm text-[var(--color-danger)]">Failed to load preview</p>}
+          >
+            {(data) => <MetricChart series={data.series} chart="line" height={160} />}
+          </QueryState>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {added ? (
@@ -182,29 +189,30 @@ export default function DataExplorer() {
     queryFn: fetchCatalog,
   })
 
-  const grouped = catalog.data ? groupByCategory(catalog.data.metrics) : []
-
   return (
     <div className="min-h-screen">
       <AppHeader title="Browse data" />
 
       <main className="mx-auto max-w-3xl p-4 sm:p-6 space-y-8">
-        {catalog.isError && (
-          <p className="text-sm text-[var(--color-danger)]">Failed to load metric catalog</p>
-        )}
-
-        {grouped.map(([category, metrics]) => (
-          <section key={category}>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
-              {category}
-            </h2>
-            <div className={cn(panelClass, "p-0")}>
-              {metrics.map((m) => (
-                <MetricRow key={m.name} metric={m} />
-              ))}
-            </div>
-          </section>
-        ))}
+        <QueryState
+          query={catalog}
+          error={<p className="text-sm text-[var(--color-danger)]">Failed to load metric catalog</p>}
+        >
+          {(data) =>
+            groupByCategory(data.metrics).map(([category, metrics]) => (
+              <section key={category}>
+                <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                  {category}
+                </h2>
+                <div className={cn(panelClass, "p-0")}>
+                  {metrics.map((m) => (
+                    <MetricRow key={m.name} metric={m} />
+                  ))}
+                </div>
+              </section>
+            ))
+          }
+        </QueryState>
 
         {/* Beyond metrics — static section */}
         <section>

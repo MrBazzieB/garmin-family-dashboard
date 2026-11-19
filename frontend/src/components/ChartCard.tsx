@@ -28,7 +28,12 @@ export function ChartCard({
       {isLoading ? (
         <Skeleton className="h-[200px] w-full" />
       ) : (
-        <MetricChart series={data?.series ?? []} chart={spec.chart ?? "line"} height={200} />
+        <MetricChart
+          series={data?.series ?? []}
+          chart={spec.chart ?? "line"}
+          height={200}
+          granularity={spec.granularity}
+        />
       )}
     </button>
   )

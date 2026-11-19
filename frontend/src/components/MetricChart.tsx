@@ -14,7 +14,8 @@ import {
 } from "recharts"
 import type { ActiveDotProps, BarRectangleItem } from "recharts"
 import type { Series } from "@/lib/api"
-import type { ChartKind } from "@/lib/chartSpecEnums"
+import type { ChartKind, Granularity } from "@/lib/chartSpecEnums"
+import { bucketLabel } from "@/lib/dates"
 
 const COLORS = [
   "var(--color-series-1)",
@@ -61,11 +62,13 @@ export function MetricChart({
   series,
   chart,
   height = 240,
+  granularity,
   onDateClick,
 }: {
   series: Series[]
   chart: ChartKind
   height?: number
+  granularity?: Granularity
   onDateClick?: (date: string) => void
 }) {
   const rows = toRows(series)
@@ -89,6 +92,7 @@ export function MetricChart({
         tickLine={false}
         axisLine={{ stroke: "var(--color-hairline)" }}
         minTickGap={24}
+        tickFormatter={(date: string) => bucketLabel(date, granularity)}
       />
       <YAxis
         tick={{ fontSize: 11, fill: "var(--color-ink-muted)" }}
@@ -97,6 +101,7 @@ export function MetricChart({
         width={38}
       />
       <Tooltip
+        labelFormatter={(date) => bucketLabel(String(date), granularity)}
         contentStyle={{
           background: "var(--color-surface)",
           border: "1px solid var(--color-hairline)",

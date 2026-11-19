@@ -21,7 +21,7 @@ function measuredLabel(iso: string | null): string | null {
 }
 
 export function Vo2MaxTile({ summary }: { summary: Summary }) {
-  const measured = measuredLabel(summary.vo2_max_measured_on)
+  const measured = measuredLabel(summary.vo2_max_measured_on ?? null)
   // typeof, not === null: a test or a stale API response can hand us undefined,
   // and calling toFixed on it would blank the whole dashboard.
   const hasValue = typeof summary.vo2_max === "number"

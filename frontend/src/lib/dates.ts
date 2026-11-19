@@ -1,3 +1,5 @@
+import type { Granularity } from "@/lib/chartSpecEnums"
+
 // Calendar dates only. Never toISOString() and never new Date("YYYY-MM-DD"):
 // both route through UTC and shift the day west of UTC.
 
@@ -19,4 +21,12 @@ export function isISODate(s: string | null | undefined): s is string {
   // Round-tripping rejects overflow like 2026-02-31, which Date silently
   // rolls forward to 2026-03-03.
   return toISODate(fromISODate(s)) === s
+}
+
+// A chart point's label. Weekly points are keyed by their week's Monday,
+// which as a bare date would read like a single day.
+export function bucketLabel(date: string, granularity?: Granularity): string {
+  if (granularity !== "week" || !isISODate(date)) return date
+  const monday = fromISODate(date)
+  return `Week of ${monday.getDate()} ${monday.toLocaleString("en", { month: "short" })}`
 }

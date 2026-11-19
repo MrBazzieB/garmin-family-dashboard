@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { clearCoachChat, fetchCoachChat, fetchCoachSettings, sendCoachChat } from "@/lib/api"
+import {
+  clearCoachChat,
+  fetchCoachChat,
+  fetchCoachSettings,
+  sendCoachChat,
+  type ChatMessage,
+} from "@/lib/api"
 
 export type Bubble = { role: string; content: string }
 
@@ -8,6 +14,10 @@ export type Bubble = { role: string; content: string }
 // history, the optimistic overlay for an in-flight message, and the cache
 // invalidation a reply implies. `active: false` defers loading history (the
 // popup while closed); `pageContext` is sent with each message.
+//
+// The cached history is the record of what the server holds: a confirmed
+// exchange is written into it directly, so the background refetch only
+// replaces it with the same messages and a failed refetch loses nothing.
 export function useCoachChat({
   active = true,
   pageContext,
@@ -20,7 +30,8 @@ export function useCoachChat({
     queryFn: fetchCoachChat,
     enabled: active && configured === true,
   })
-  // Bubbles shown on top of the persisted history until it is refetched.
+  // Bubbles the server has no record of: the in-flight message, and failed
+  // exchanges with their error.
   const [extra, setExtra] = useState<Bubble[]>([])
   const [proposed, setProposed] = useState<"goal" | "plan" | null>(null)
 
@@ -29,7 +40,7 @@ export function useCoachChat({
     onMutate: (message) => {
       setExtra((prev) => [...prev, { role: "user", content: message }])
     },
-    onSuccess: async (r) => {
+    onSuccess: async (r, message) => {
       if (r.proposed_goal_id != null) queryClient.invalidateQueries({ queryKey: ["goals"] })
       if (r.proposed_plan_id != null) {
         queryClient.invalidateQueries({ queryKey: ["plans"] })
@@ -38,10 +49,18 @@ export function useCoachChat({
       // A plan proposal carries its own goal, so the plan is the news.
       if (r.proposed_plan_id != null) setProposed("plan")
       else if (r.proposed_goal_id != null) setProposed("goal")
-      // The server history now holds both the message and the reply. Drop
-      // the overlay only once it is back, so nothing shows twice or blinks out.
-      await queryClient.invalidateQueries({ queryKey: ["coachChat"] })
+      // A refetch started before the exchange was stored would overwrite it.
+      await queryClient.cancelQueries({ queryKey: ["coachChat"] })
+      const createdAt = new Date().toISOString()
+      queryClient.setQueryData<{ messages: ChatMessage[] }>(["coachChat"], (prev) => ({
+        messages: [
+          ...(prev?.messages ?? []),
+          { role: "user", content: message, created_at: createdAt },
+          { role: "assistant", content: r.reply, created_at: createdAt },
+        ],
+      }))
       setExtra([])
+      queryClient.invalidateQueries({ queryKey: ["coachChat"] })
     },
     onError: (e) => {
       // The server kept no record of a failed exchange, so the overlay stays.
@@ -52,10 +71,11 @@ export function useCoachChat({
 
   const clear = useMutation({
     mutationFn: clearCoachChat,
-    onSuccess: () => {
+    onSuccess: async () => {
+      await queryClient.cancelQueries({ queryKey: ["coachChat"] })
+      queryClient.setQueryData<{ messages: ChatMessage[] }>(["coachChat"], { messages: [] })
       setExtra([])
       setProposed(null)
-      queryClient.invalidateQueries({ queryKey: ["coachChat"] })
     },
   })
 
