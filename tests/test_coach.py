@@ -892,17 +892,20 @@ def test_suggest_workouts_sends_targets_actuals_and_activities(conn, monkeypatch
         " RETURNING id",
         (uid,),
     ).fetchone()["id"]
-    plan = conn.execute(
+    plan_id = conn.execute(
         "INSERT INTO plans (user_id, goal_id, name, rationale, start_date,"
         " end_date, state) VALUES (?, ?, 'Live plan', 'why', ?, ?, 'active')"
-        " RETURNING *",
+        " RETURNING id",
         (uid, goal_id, start, end),
-    ).fetchone()
+    ).fetchone()["id"]
     conn.execute(
         "INSERT INTO plan_targets (plan_id, user_id, week, metric, comparison,"
         " target) VALUES (?, ?, 1, 'steps', 'at_least', 40000)",
-        (plan["id"], uid),
+        (plan_id, uid),
     )
+    from garmin_dashboard import plans
+
+    plan = plans.get(conn, uid, plan_id)
     conn.execute(
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 15000)",
         (uid, today.isoformat()),
@@ -931,14 +934,12 @@ def test_suggest_workouts_sends_targets_actuals_and_activities(conn, monkeypatch
 
 
 def test_suggest_workouts_refusal_is_honest(conn, monkeypatch):
+    from garmin_dashboard import plans
+
     uid = _user(conn)
-    plan = {
-        "id": 1,
-        "name": "P",
-        "rationale": None,
-        "start_date": "2026-08-03",
-        "end_date": "2026-08-09",
-    }
+    ctx = _ctx(conn, uid)
+    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    plan = plans.get(conn, uid, ctx.proposed_plan_id)
     monkeypatch.setattr(
         llm,
         "chat",

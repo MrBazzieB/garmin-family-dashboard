@@ -212,81 +212,49 @@ def build_snapshot(conn: ConnectionLike, user_id: int) -> str:
     else:
         lines.append("Upcoming races: none scheduled")
 
-    goal_rows = conn.execute(
-        "SELECT * FROM goals WHERE user_id = ? AND archived_at IS NULL",
-        (user_id,),
-    ).fetchall()
-    active = [g for g in goal_rows if g["state"] == "active"]
-    proposed = [g for g in goal_rows if g["state"] == "proposed"]
+    goal_list = goals_mod.list_goals(conn, user_id)
+    active = [g for g in goal_list if g.state == "active"]
+    # Goals belonging to a pending plan are covered by the plan line below.
+    standalone = [g for g in goal_list if g.state == "proposed" and not g.awaits_plan]
     lines.append("Active goals:" if active else "Active goals: none")
     for g in active:
-        progress = goals_mod.compute_progress(
-            conn,
-            user_id,
-            goals_mod.GoalSpec(
-                metric=g["metric"],
-                target=g["target"],
-                comparison=g["comparison"],
-                period=g["period"],
-                start_date=g["start_date"],
-                end_date=g["end_date"],
-            ),
-        )
+        progress = goals_mod.progress(conn, user_id, g)
         lines.append(
-            f"- {g['metric']} {g['comparison']} {g['target']} per {g['period']}:"
+            f"- {g.metric} {g.comparison} {g.target} per {g.period}:"
             f" current {_fmt(progress.current_value)}"
         )
-    plan_rows = conn.execute(
-        "SELECT * FROM plans WHERE user_id = ? ORDER BY id", (user_id,)
-    ).fetchall()
-    proposed_plans = [p for p in plan_rows if p["state"] == "proposed"]
-    plan_goal_ids = {p["goal_id"] for p in proposed_plans}
-    # Goals belonging to a pending plan are covered by the plan line below.
-    standalone = [g for g in proposed if g["id"] not in plan_goal_ids]
     if standalone:
         lines.append(
             "Pending coach proposals (do NOT re-propose): "
-            + ", ".join(
-                f"{g['metric']} {g['comparison']} {g['target']}" for g in standalone
-            )
+            + ", ".join(f"{g.metric} {g.comparison} {g.target}" for g in standalone)
         )
+    proposed_plans = plans_mod.list_plans(conn, user_id, state="proposed")
     if proposed_plans:
         lines.append(
             "Pending plan proposals (do NOT re-propose); revise with"
             " revise_plan if asked: "
             + "; ".join(
-                f"'{p['name']}' (id {p['id']}, {p['start_date']} to {p['end_date']})"
-                for p in proposed_plans
+                f"'{p.name}' (id {p.id}, {p.start_date} to {p.end_date})"
+                for p in reversed(proposed_plans)
             )
         )
-    for p in plan_rows:
-        if p["state"] != "active":
-            continue
-        start = date_type.fromisoformat(p["start_date"])
-        end = date_type.fromisoformat(p["end_date"])
-        total = ((end - start).days + 1) // 7
-        week = plans_mod.current_week(p["start_date"], p["end_date"])
+    for p in reversed(plans_mod.list_plans(conn, user_id, state="active")):
+        week = p.current_week()
         if week is None:
             lines.append(
-                f"Active plan '{p['name']}' is outside its date range"
-                f" ({p['start_date']} to {p['end_date']}) — suggest marking it"
+                f"Active plan '{p.name}' is outside its date range"
+                f" ({p.start_date} to {p.end_date}) — suggest marking it"
                 " completed if it has ended."
             )
             continue
-        lines.append(f"Active plan '{p['name']}': week {week} of {total}.")
-        window = plans_mod.week_window(p["start_date"], week)
-        targets = conn.execute(
-            "SELECT * FROM plan_targets WHERE plan_id = ? AND user_id = ?"
-            " AND week = ? ORDER BY id",
-            (p["id"], user_id, week),
-        ).fetchall()
-        if not targets:
+        lines.append(f"Active plan '{p.name}': week {week} of {p.num_weeks}.")
+        status = plans_mod.week_status(conn, user_id, p, week)
+        if not status.targets:
             lines.append("- this week: rest week, no targets")
-        for t in targets:
-            progress = plans_mod.target_progress(conn, user_id, t, window)
+        for t in status.targets:
             lines.append(
-                f"- this week: {t['metric']} {t['comparison']} {t['target']},"
-                f" current {_fmt(progress.current_value)}"
+                f"- this week: {t.metric} {t.comparison} {t.target},"
+                f" current {_fmt(t.progress.current_value)}"
             )
     return "\n".join(lines)
 
@@ -522,13 +490,7 @@ def _tool_propose_goal(ctx: ToolContext, args: dict) -> str:
         comparison=args.get("comparison"),
         period=args.get("period") or "week",
     )
-    row = ctx.conn.execute(
-        "INSERT INTO goals (user_id, metric, target, comparison, period,"
-        " source, state) VALUES (?, ?, ?, ?, ?, 'coach', 'proposed')"
-        " RETURNING id",
-        (ctx.user_id, spec.metric, spec.target, spec.comparison, spec.period),
-    ).fetchone()
-    ctx.proposed_goal_id = row["id"]
+    ctx.proposed_goal_id = goals_mod.propose(ctx.conn, ctx.user_id, spec)
     return (
         "Goal proposed. Tell the user it is pending on their dashboard's goals"
         " card and only becomes active once they accept it."
@@ -556,9 +518,7 @@ def _plan_specs(args: dict) -> tuple[goals_mod.GoalSpec, plans_mod.PlanSpec]:
 
 def _tool_propose_plan(ctx: ToolContext, args: dict) -> str:
     goal_spec, plan_spec = _plan_specs(args)
-    goal_id, plan_id = plans_mod.create_proposal(
-        ctx.conn, ctx.user_id, goal_spec, plan_spec
-    )
+    goal_id, plan_id = plans_mod.propose(ctx.conn, ctx.user_id, goal_spec, plan_spec)
     ctx.proposed_goal_id = goal_id
     ctx.proposed_plan_id = plan_id
     return (
@@ -573,24 +533,18 @@ def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
         plan_id = int(args.get("plan_id"))
     except (TypeError, ValueError):  # fmt: skip
         return "Error: plan_id must be an integer."
-    row = ctx.conn.execute(
-        "SELECT * FROM plans WHERE id = ? AND user_id = ?",
-        (plan_id, ctx.user_id),
-    ).fetchone()
-    if row is None:
+    goal_spec, plan_spec = _plan_specs(args)
+    try:
+        plan = plans_mod.revise(ctx.conn, ctx.user_id, plan_id, goal_spec, plan_spec)
+    except plans_mod.NotFound:
         return f"Error: no pending plan with id {plan_id} for this user."
-    if row["state"] != "proposed":
+    except plans_mod.InvalidTransition as exc:
         return (
-            "Error: only proposed plans can be revised. This plan is"
-            f" {row['state']} — explain to the user that active plans change"
+            f"Error: {exc} — explain to the user that active plans change"
             " only via a new proposal, and offer to propose one."
         )
-    goal_spec, plan_spec = _plan_specs(args)
-    plans_mod.replace_proposal(
-        ctx.conn, ctx.user_id, plan_id, row["goal_id"], goal_spec, plan_spec
-    )
-    ctx.proposed_plan_id = plan_id
-    ctx.proposed_goal_id = row["goal_id"]
+    ctx.proposed_plan_id = plan.id
+    ctx.proposed_goal_id = plan.goal_id
     return "Plan revised. It is still pending user acceptance on the dashboard."
 
 
@@ -719,30 +673,24 @@ def run_suggest_workouts(
     conn: ConnectionLike,
     user_id: int,
     config: llm.LLMConfig,
-    plan_row,
+    plan: plans_mod.Plan,
     week: int,
 ) -> str:
     """One-shot prose suggestion for one plan week. No tools, nothing stored:
     suggestions are ephemeral by design (the user asked for weekly targets,
     not a prescribed calendar)."""
-    window = plans_mod.week_window(plan_row["start_date"], week)
+    status = plans_mod.week_status(conn, user_id, plan, week)
     lines = [
-        f"Training plan: {plan_row['name']} — week {week} ({window[0]} to {window[1]})."
+        f"Training plan: {plan.name} — week {week} ({status.start} to {status.end})."
     ]
-    if plan_row["rationale"]:
-        lines.append(f"Plan rationale: {plan_row['rationale']}")
-    targets = conn.execute(
-        "SELECT * FROM plan_targets WHERE plan_id = ? AND user_id = ? AND week = ?"
-        " ORDER BY id",
-        (plan_row["id"], user_id, week),
-    ).fetchall()
-    if targets:
+    if plan.rationale:
+        lines.append(f"Plan rationale: {plan.rationale}")
+    if status.targets:
         lines.append("This week's targets and progress so far:")
-        for t in targets:
-            progress = plans_mod.target_progress(conn, user_id, t, window)
+        for t in status.targets:
             lines.append(
-                f"- {t['metric']} {t['comparison']} {t['target']}:"
-                f" current {_fmt(progress.current_value)}"
+                f"- {t.metric} {t.comparison} {t.target}:"
+                f" current {_fmt(t.progress.current_value)}"
             )
     else:
         lines.append("This week has no targets (rest week).")

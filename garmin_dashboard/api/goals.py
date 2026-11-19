@@ -42,68 +42,40 @@ class GoalOut(BaseModel):
     current_value: float | None
     progress_pct: float | None
     achieved: bool
+    # The plan this goal belongs to, if any. A goal whose plan is still
+    # 'proposed' is accepted or discarded with that plan, never on its own.
+    plan_id: int | None = None
+    plan_state: str | None = None
 
 
 class GoalsResponse(BaseModel):
     goals: list[GoalOut]
 
 
-def _to_out(conn, user_id: int, row: sqlite3.Row) -> GoalOut:
-    metric = chart_spec.METRICS[row["metric"]]
-    # A proposed goal is inert: no progress until the user accepts it, so a
-    # misread from the M12 coach can't colour the dashboard.
-    if row["state"] == "active":
-        progress = goals.compute_progress(
-            conn,
-            user_id,
-            goals.GoalSpec(
-                metric=row["metric"],
-                target=row["target"],
-                comparison=row["comparison"],
-                period=row["period"],
-                start_date=row["start_date"],
-                end_date=row["end_date"],
-            ),
-        )
-    else:
-        progress = goals.GoalProgress(
-            window_start="",
-            window_end="",
-            current_value=None,
-            progress_pct=None,
-            achieved=False,
-        )
+def _to_out(conn, user_id: int, goal: goals.Goal) -> GoalOut:
+    metric = chart_spec.METRICS[goal.metric]
+    progress = goals.progress(conn, user_id, goal)
     return GoalOut(
-        id=row["id"],
-        metric=row["metric"],
+        id=goal.id,
+        metric=goal.metric,
         label=metric.label,
         unit=metric.unit,
-        target=row["target"],
-        comparison=row["comparison"],
-        period=row["period"],
-        start_date=row["start_date"],
-        end_date=row["end_date"],
-        source=row["source"],
-        state=row["state"],
-        created_at=row["created_at"],
-        window_start=progress.window_start or None,
-        window_end=progress.window_end or None,
-        current_value=progress.current_value,
-        progress_pct=progress.progress_pct,
-        achieved=progress.achieved,
+        target=goal.target,
+        comparison=goal.comparison,
+        period=goal.period,
+        start_date=goal.start_date,
+        end_date=goal.end_date,
+        source=goal.source,
+        state=goal.state,
+        created_at=goal.created_at,
+        window_start=progress.window_start if progress else None,
+        window_end=progress.window_end if progress else None,
+        current_value=progress.current_value if progress else None,
+        progress_pct=progress.progress_pct if progress else None,
+        achieved=progress.achieved if progress else False,
+        plan_id=goal.plan_id,
+        plan_state=goal.plan_state,
     )
-
-
-def _fetch_owned(conn, user_id: int, goal_id: int) -> sqlite3.Row:
-    """404 for cross-user, archived, and never-existed alike — byte-identical,
-    so another user's goal ids are not probeable."""
-    row = conn.execute(
-        "SELECT * FROM goals WHERE id = ? AND user_id = ? AND archived_at IS NULL",
-        (goal_id, user_id),
-    ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Goal not found")
-    return row
 
 
 @router.get("", response_model=GoalsResponse)
@@ -113,12 +85,9 @@ def list_goals(
 ) -> GoalsResponse:
     conn = request.app.state.conn
     user_id = int(user["id"])
-    rows = conn.execute(
-        "SELECT * FROM goals WHERE user_id = ? AND archived_at IS NULL"
-        " ORDER BY state = 'proposed', created_at DESC, id DESC",
-        (user_id,),
-    ).fetchall()
-    return GoalsResponse(goals=[_to_out(conn, user_id, row) for row in rows])
+    return GoalsResponse(
+        goals=[_to_out(conn, user_id, g) for g in goals.list_goals(conn, user_id)]
+    )
 
 
 @router.post("", response_model=GoalOut)
@@ -129,21 +98,7 @@ def create_goal(
 ) -> GoalOut:
     conn = request.app.state.conn
     user_id = int(user["id"])
-    row = conn.execute(
-        "INSERT INTO goals (user_id, metric, target, comparison, period,"
-        " start_date, end_date, source, state)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, 'user', 'active') RETURNING *",
-        (
-            user_id,
-            spec.metric,
-            spec.target,
-            spec.comparison,
-            spec.period,
-            spec.start_date,
-            spec.end_date,
-        ),
-    ).fetchone()
-    return _to_out(conn, user_id, row)
+    return _to_out(conn, user_id, goals.create(conn, user_id, spec))
 
 
 @router.patch("/{goal_id}", response_model=GoalOut)
@@ -155,46 +110,17 @@ def update_goal(
 ) -> GoalOut:
     conn = request.app.state.conn
     user_id = int(user["id"])
-    row = _fetch_owned(conn, user_id, goal_id)
     changes = patch.model_dump(exclude_unset=True)
-    merged = {
-        "metric": row["metric"],
-        "target": row["target"],
-        "comparison": row["comparison"],
-        "period": row["period"],
-        "start_date": row["start_date"],
-        "end_date": row["end_date"],
-    }
-    merged.update({k: v for k, v in changes.items() if k != "state"})
-    # Re-validate the merged goal so a partial patch can't leave an invalid
-    # row (e.g. period=custom with no bounds, or an unknown metric).
+    # An explicit JSON null state is a common client habit; treat it the same
+    # as omitting the field.
+    activate = changes.pop("state", None) == "active"
     try:
-        spec = goals.GoalSpec(**merged)
+        goal = goals.update(conn, user_id, goal_id, changes, activate=activate)
     except ValidationError as exc:
         raise HTTPException(
             status_code=422, detail=[{"msg": e["msg"]} for e in exc.errors()]
         ) from None
-    # An explicit JSON null is a common client habit; treat it the same as
-    # omitting the field — keep the existing state rather than writing NULL into
-    # the NOT NULL column (which would 500 with sqlite3.IntegrityError).
-    state = changes.get("state") or row["state"]
-    updated = conn.execute(
-        "UPDATE goals SET metric = ?, target = ?, comparison = ?, period = ?,"
-        " start_date = ?, end_date = ?, state = ?"
-        " WHERE id = ? AND user_id = ? RETURNING *",
-        (
-            spec.metric,
-            spec.target,
-            spec.comparison,
-            spec.period,
-            spec.start_date,
-            spec.end_date,
-            state,
-            goal_id,
-            user_id,
-        ),
-    ).fetchone()
-    return _to_out(conn, user_id, updated)
+    return _to_out(conn, user_id, goal)
 
 
 @router.delete("/{goal_id}")
@@ -203,12 +129,5 @@ def archive_goal(
     request: Request,
     user: Annotated[sqlite3.Row, Depends(auth.current_user)],
 ) -> dict[str, bool]:
-    conn = request.app.state.conn
-    user_id = int(user["id"])
-    _fetch_owned(conn, user_id, goal_id)
-    # Archive, never hard-delete: a completed goal's history survives.
-    conn.execute(
-        "UPDATE goals SET archived_at = datetime('now') WHERE id = ? AND user_id = ?",
-        (goal_id, user_id),
-    )
+    goals.archive(request.app.state.conn, int(user["id"]), goal_id)
     return {"ok": True}
