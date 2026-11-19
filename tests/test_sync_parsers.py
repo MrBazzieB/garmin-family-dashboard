@@ -1,0 +1,101 @@
+"""Payload parsers, tested directly: payload in, row out, no database.
+
+Garmin payload surprises have caused most sync fixes, so each quirk gets a
+small fixture here rather than an end-to-end sync to reach it.
+"""
+
+import json
+
+import pytest
+
+from garmin_dashboard.sync import daily
+from tests.garmin_fakes import STATS, max_metrics
+
+
+def test_daily_summary_maps_the_stats_payload():
+    row = daily.parse_daily_summary("2026-07-29", STATS)
+    assert row["date"] == "2026-07-29"
+    assert row["steps"] == 12384
+    assert row["active_minutes"] == 30  # highlyActiveSeconds // 60
+    assert row["body_battery_current"] == 68
+    assert json.loads(row["raw_json"]) == STATS
+
+
+def test_daily_summary_with_no_active_seconds_stores_null_not_zero():
+    row = daily.parse_daily_summary("2026-07-29", {"totalSteps": 10})
+    assert row["active_minutes"] is None
+
+
+@pytest.mark.parametrize("payload", [None, [], "maintenance"])
+def test_daily_summary_of_a_non_dict_is_no_row(payload):
+    assert daily.parse_daily_summary("2026-07-29", payload) is None
+
+
+def test_a_night_without_sleep_is_no_row():
+    """Garmin answers the envelope with sleepTimeSeconds null on a night the
+    watch was off; that is no sleep row, not a row of NULLs."""
+    payload = {"dailySleepDTO": {"sleepTimeSeconds": None}}
+    assert daily.parse_sleep("2026-07-29", payload) is None
+    assert daily.parse_sleep("2026-07-29", {}) is None
+
+
+def test_sleep_takes_the_overall_score_and_resting_hr():
+    payload = {
+        "dailySleepDTO": {
+            "sleepTimeSeconds": 27720,
+            "sleepScores": {"overall": {"value": 84}},
+        },
+        "restingHeartRate": 52,
+    }
+    row = daily.parse_sleep("2026-07-29", payload)
+    assert row["total_seconds"] == 27720
+    assert row["sleep_score"] == 84
+    assert row["resting_hr"] == 52
+    assert row["deep_seconds"] is None
+
+
+def test_performance_day_with_nothing_from_garmin_is_no_row():
+    assert daily.parse_performance_day("2026-07-29", [], {}, [], None) is None
+    assert daily.parse_performance_day("2026-07-29", None, None, None, None) is None
+
+
+def test_performance_day_takes_the_first_readiness_row_and_the_hrv_summary():
+    row = daily.parse_performance_day(
+        "2026-07-29",
+        readiness=[{"score": 75, "level": "HIGH"}, {"score": 1}],
+        hrv={"hrvSummary": {"lastNightAvg": 42, "status": "BALANCED"}},
+        max_metrics=[],
+        stats=None,
+    )
+    assert row["readiness_score"] == 75
+    assert row["readiness_level"] == "HIGH"
+    assert row["hrv_last_night_avg"] == 42
+    assert "vo2_max" not in row
+    assert json.loads(row["raw_json"]).keys() == {"training_readiness", "hrv_summary"}
+
+
+def test_performance_day_stores_the_precise_vo2_max():
+    row = daily.parse_performance_day(
+        "2026-07-29", [], {}, max_metrics("2026-07-29", vo2=44.5), None
+    )
+    assert row["vo2_max"] == pytest.approx(44.5)
+
+
+@pytest.mark.parametrize(
+    ("readiness", "hrv", "metrics"),
+    [
+        ({"score": 75}, ["not", "a", "dict"], {"generic": {"vo2MaxPreciseValue": 1}}),
+        ([None], "hrv", [None]),
+        (["unexpected"], {"hrvSummary": None}, ["unexpected"]),
+    ],
+)
+def test_performance_day_trusts_no_shape(readiness, hrv, metrics):
+    """Unparseable means "no reading", never an exception: an exception here
+    would cost the day its intensity minutes too."""
+    row = daily.parse_performance_day(
+        "2026-07-29", readiness, hrv, metrics, {"moderateIntensityMinutes": 32}
+    )
+    assert row["moderate_intensity_minutes"] == 32
+    assert "readiness_score" not in row
+    assert "hrv_status" not in row
+    assert "vo2_max" not in row

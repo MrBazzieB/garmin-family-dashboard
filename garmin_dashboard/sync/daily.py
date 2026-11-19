@@ -4,7 +4,7 @@ from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import guarded, upsert
-from garmin_dashboard.sync.source import GarminSource
+from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
 
@@ -19,100 +19,109 @@ def sync_day(
     (get_stats_and_body) was fetched — that is the "day completed" signal.
     Sleep and performance data write when available regardless.
     """
-    wrote = False
+    keys = ["user_id", "date"]
 
     stats = guarded(client.get_stats_and_body, day)
-    if stats is not None:
-        upsert(
-            conn,
-            "daily_summary",
-            ["user_id", "date"],
-            {
-                "user_id": user_id,
-                "date": day,
-                "steps": stats.get("totalSteps"),
-                "step_goal": stats.get("dailyStepGoal"),
-                "distance_m": stats.get("totalDistanceMeters"),
-                "calories": stats.get("totalKilocalories"),
-                "active_minutes": (stats.get("highlyActiveSeconds") or 0) // 60 or None,
-                "floors_climbed": stats.get("floorsAscended"),
-                "resting_hr": stats.get("restingHeartRate"),
-                "min_hr": stats.get("minHeartRate"),
-                "max_hr": stats.get("maxHeartRate"),
-                "avg_stress": stats.get("averageStressLevel"),
-                "body_battery_high": stats.get("bodyBatteryHighestValue"),
-                "body_battery_low": stats.get("bodyBatteryLowestValue"),
-                "body_battery_current": stats.get("bodyBatteryMostRecentValue"),
-                "raw_json": json.dumps(stats),
-            },
-        )
-        wrote = True
+    summary = parse_daily_summary(day, stats)
+    if summary is not None:
+        upsert(conn, "daily_summary", keys, {"user_id": user_id} | summary)
 
-    sleep_payload = guarded(client.get_sleep_data, day)
-    if sleep_payload is not None:
-        dto = sleep_payload.get("dailySleepDTO") or {}
-        if dto.get("sleepTimeSeconds") is not None:
-            scores = dto.get("sleepScores") or {}
-            overall = (scores.get("overall") or {}).get("value")
-            upsert(
-                conn,
-                "sleep",
-                ["user_id", "date"],
-                {
-                    "user_id": user_id,
-                    "date": day,
-                    "total_seconds": dto.get("sleepTimeSeconds"),
-                    "deep_seconds": dto.get("deepSleepSeconds"),
-                    "light_seconds": dto.get("lightSleepSeconds"),
-                    "rem_seconds": dto.get("remSleepSeconds"),
-                    "awake_seconds": dto.get("awakeSleepSeconds"),
-                    "sleep_score": overall,
-                    "resting_hr": sleep_payload.get("restingHeartRate"),
-                    "avg_respiration": dto.get("averageRespirationValue"),
-                    "raw_json": json.dumps(sleep_payload),
-                },
-            )
+    sleep = parse_sleep(day, guarded(client.get_sleep_data, day))
+    if sleep is not None:
+        upsert(conn, "sleep", keys, {"user_id": user_id} | sleep)
 
     # get_body_composition is a range endpoint — it lives in sync_ranges now.
 
-    _sync_performance_day(conn, user_id, client, day, stats or {})
+    performance = parse_performance_day(
+        day,
+        readiness=guarded(client.get_training_readiness, day),
+        hrv=guarded(client.get_hrv_data, day),
+        max_metrics=guarded(client.get_max_metrics, day),
+        stats=stats,
+    )
+    if performance is not None:
+        upsert(conn, "performance_daily", keys, {"user_id": user_id} | performance)
+
     # A day counts only when the primary stats payload was fetched. Sleep and
     # performance data write when available regardless, but a day without steps
     # is not a complete sync (most likely the device hadn't uploaded yet).
-    return wrote
+    return summary is not None
 
 
-def _sync_performance_day(
-    conn: ConnectionLike,
-    user_id: int,
-    client: GarminSource,
+def parse_daily_summary(day: str, stats: Payload) -> dict[str, Any] | None:
+    if not isinstance(stats, dict):
+        return None
+    return {
+        "date": day,
+        "steps": stats.get("totalSteps"),
+        "step_goal": stats.get("dailyStepGoal"),
+        "distance_m": stats.get("totalDistanceMeters"),
+        "calories": stats.get("totalKilocalories"),
+        "active_minutes": (stats.get("highlyActiveSeconds") or 0) // 60 or None,
+        "floors_climbed": stats.get("floorsAscended"),
+        "resting_hr": stats.get("restingHeartRate"),
+        "min_hr": stats.get("minHeartRate"),
+        "max_hr": stats.get("maxHeartRate"),
+        "avg_stress": stats.get("averageStressLevel"),
+        "body_battery_high": stats.get("bodyBatteryHighestValue"),
+        "body_battery_low": stats.get("bodyBatteryLowestValue"),
+        "body_battery_current": stats.get("bodyBatteryMostRecentValue"),
+        "raw_json": json.dumps(stats),
+    }
+
+
+def parse_sleep(day: str, payload: Payload) -> dict[str, Any] | None:
+    """None for a night with no recorded sleep — Garmin returns the envelope
+    with sleepTimeSeconds null rather than an error."""
+    if not isinstance(payload, dict):
+        return None
+    dto = payload.get("dailySleepDTO") or {}
+    if dto.get("sleepTimeSeconds") is None:
+        return None
+    scores = dto.get("sleepScores") or {}
+    return {
+        "date": day,
+        "total_seconds": dto.get("sleepTimeSeconds"),
+        "deep_seconds": dto.get("deepSleepSeconds"),
+        "light_seconds": dto.get("lightSleepSeconds"),
+        "rem_seconds": dto.get("remSleepSeconds"),
+        "awake_seconds": dto.get("awakeSleepSeconds"),
+        "sleep_score": (scores.get("overall") or {}).get("value"),
+        "resting_hr": payload.get("restingHeartRate"),
+        "avg_respiration": dto.get("averageRespirationValue"),
+        "raw_json": json.dumps(payload),
+    }
+
+
+def parse_performance_day(
     day: str,
-    stats: dict[str, Any],
-) -> bool:
-    """Write one performance_daily row from the per-day performance endpoints.
+    readiness: Payload,
+    hrv: Payload,
+    max_metrics: Payload,
+    stats: Payload,
+) -> dict[str, Any] | None:
+    """One performance_daily row from the per-day performance endpoints.
 
-    Only writes if at least one endpoint returned something, so a day Garmin
-    knows nothing about does not get a row of all-NULLs.
+    None if no endpoint returned anything, so a day Garmin knows nothing about
+    does not get a row of all-NULLs.
     """
-    values: dict[str, Any] = {"user_id": user_id, "date": day}
+    values: dict[str, Any] = {"date": day}
     raw: dict[str, Any] = {}
 
     # get_training_readiness returns a list; the first element is the day's row.
-    readiness_list = guarded(client.get_training_readiness, day)
-    readiness = (readiness_list or [{}])[0] if readiness_list else {}
-    if readiness:
+    first = readiness[0] if isinstance(readiness, list) and readiness else None
+    if isinstance(first, dict) and first:
         values |= {
-            "readiness_score": readiness.get("score"),
-            "readiness_level": readiness.get("level"),
-            "readiness_feedback": readiness.get("feedbackShort"),
-            "readiness_sleep_score": readiness.get("sleepScore"),
-            "readiness_recovery_time": readiness.get("recoveryTime"),
-            "readiness_acute_load": readiness.get("acuteLoad"),
+            "readiness_score": first.get("score"),
+            "readiness_level": first.get("level"),
+            "readiness_feedback": first.get("feedbackShort"),
+            "readiness_sleep_score": first.get("sleepScore"),
+            "readiness_recovery_time": first.get("recoveryTime"),
+            "readiness_acute_load": first.get("acuteLoad"),
         }
-        raw["training_readiness"] = readiness
+        raw["training_readiness"] = first
 
-    hrv = guarded(client.get_hrv_data, day) or {}
-    summary = hrv.get("hrvSummary") or {}
+    summary = (hrv.get("hrvSummary") or {}) if isinstance(hrv, dict) else {}
     if summary:
         values |= {
             "hrv_last_night_avg": summary.get("lastNightAvg"),
@@ -126,26 +135,23 @@ def _sync_performance_day(
     # outdoor GPS activity with heart rate. An empty list means "no reading
     # today", never "carry yesterday's forward".
     # garminconnect annotates this -> dict but the live payload is a list, so
-    # trust neither: a dict raises KeyError: 0 and a [None] raises
-    # AttributeError, both outside guarded() and both costing the day its whole
-    # performance row via the per-day handler in sync_user.
-    metrics = guarded(client.get_max_metrics, day) or []
-    first = metrics[0] if isinstance(metrics, list) and metrics else None
-    generic = (first.get("generic") or {}) if isinstance(first, dict) else {}
+    # trust neither: a dict would raise KeyError: 0 and a [None]
+    # AttributeError, costing the day its whole performance row.
+    metric = max_metrics[0] if isinstance(max_metrics, list) and max_metrics else None
+    generic = (metric.get("generic") or {}) if isinstance(metric, dict) else {}
     if generic.get("vo2MaxPreciseValue") is not None:
         values["vo2_max"] = generic["vo2MaxPreciseValue"]
         raw["max_metrics"] = generic
 
     # Already in the stats_and_body payload — no extra request.
-    if stats:
+    if isinstance(stats, dict) and stats:
         values |= {
             "moderate_intensity_minutes": stats.get("moderateIntensityMinutes"),
             "vigorous_intensity_minutes": stats.get("vigorousIntensityMinutes"),
             "intensity_minutes_goal": stats.get("intensityMinutesGoal"),
         }
 
-    if len(values) == 2:  # user_id + date only: nothing to store
-        return False
+    if len(values) == 1:  # date only: nothing to store
+        return None
     values["raw_json"] = json.dumps(raw)
-    upsert(conn, "performance_daily", ["user_id", "date"], values)
-    return True
+    return values
