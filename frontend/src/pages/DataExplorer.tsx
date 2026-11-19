@@ -1,17 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { AppHeader } from "@/components/AppHeader"
+import { DEFAULT_LAYOUT } from "@/components/builtinCards"
 import { MetricChart } from "@/components/MetricChart"
 import {
   fetchCatalog,
   fetchDashboard,
   fetchDashboards,
+  fetchLayout,
   fetchSeries,
+  saveLayout,
   updateDashboard,
   type ChartSpec,
   type MetricInfo,
 } from "@/lib/api"
-import { appendLayoutCard } from "@/lib/layout"
 import { METRIC_CATEGORIES } from "@/lib/metricCategories"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
@@ -59,11 +61,13 @@ function MetricRow({ metric }: { metric: MetricInfo }) {
   async function handleAddToMyDashboard() {
     setAddError(null)
     try {
-      await appendLayoutCard({
-        kind: "custom",
-        title: metric.label,
-        spec: { metric: metric.name, range: "30d", chart: "line" },
-      })
+      // A user who never customised the main dashboard has no stored layout,
+      // so the card lands after the default cards.
+      const { cards } = await fetchLayout()
+      await saveLayout([
+        ...(cards ?? DEFAULT_LAYOUT),
+        { kind: "custom", title: metric.label, spec: { metric: metric.name, range: "30d", chart: "line" } },
+      ])
       await queryClient.invalidateQueries({ queryKey: ["layout"] })
       setAdded(true)
     } catch (err) {

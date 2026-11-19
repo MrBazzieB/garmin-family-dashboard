@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { DEFAULT_LAYOUT } from "@/components/builtinCards"
 import { apiPut, fetchSeries, saveLayout } from "@/lib/api"
 import { RedirectOnUnauthorized } from "@/lib/queryState"
 import DataExplorer from "@/pages/DataExplorer"
@@ -91,8 +92,9 @@ describe("DataExplorer", () => {
     )
     await waitFor(() => expect(saveLayout).toHaveBeenCalled())
     const cards = vi.mocked(saveLayout).mock.calls[0][0]
-    const custom = cards.find((c) => c.kind === "custom")
-    expect(custom).toMatchObject({ title: "Steps", spec: { metric: "steps" } })
+    // No stored layout yet, so the card follows the default cards.
+    expect(cards.slice(0, -1)).toEqual(DEFAULT_LAYOUT)
+    expect(cards.at(-1)).toMatchObject({ kind: "custom", title: "Steps", spec: { metric: "steps" } })
   })
 
   it("lists the beyond-metrics data map", async () => {
