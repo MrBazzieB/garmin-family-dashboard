@@ -33,9 +33,9 @@ class TargetSpec(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    metric: str
+    metric: str = Field(description="A metric name from the catalogue.")
     comparison: goals_mod.Comparison
-    target: float
+    target: float = Field(description="Greater than 0.")
 
     @field_validator("metric")
     @classmethod
@@ -58,7 +58,7 @@ class TargetSpec(BaseModel):
 class WeekSpec(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    week: int = Field(ge=1, le=MAX_WEEKS)
+    week: int = Field(ge=1, le=MAX_WEEKS, description="1-based from start_date.")
     targets: list[TargetSpec] = Field(min_length=1, max_length=MAX_TARGETS_PER_WEEK)
 
 
@@ -69,9 +69,15 @@ class PlanSpec(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     name: str = Field(min_length=1, max_length=80)
-    rationale: str | None = Field(default=None, max_length=2000)
-    start_date: str
-    weeks: list[WeekSpec] = Field(min_length=1)
+    rationale: str | None = Field(
+        default=None, max_length=2000, description="One short paragraph of reasoning."
+    )
+    start_date: str = Field(description="YYYY-MM-DD, MUST be a Monday.")
+    weeks: list[WeekSpec] = Field(
+        min_length=1,
+        description=f"Up to {MAX_WEEKS} weeks; each listed week carries 1-"
+        f"{MAX_TARGETS_PER_WEEK} measurable targets. Omit rest weeks entirely.",
+    )
 
     @field_validator("start_date")
     @classmethod

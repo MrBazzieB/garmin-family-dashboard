@@ -1,6 +1,7 @@
-"""coach.py unit tests: settings precedence, snapshot, tools, tool loop."""
+"""Coach unit tests: settings precedence, snapshot, tools, tool loop."""
 
 from garmin_dashboard import coach
+from garmin_dashboard.coach import snapshot, tools
 from garmin_dashboard.user_data import UserData
 
 
@@ -77,7 +78,7 @@ def _day(offset: int) -> str:
 
 def test_snapshot_empty_user_says_no_data(conn, settings):
     uid = _user(conn)
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     assert "no data" in text.lower()
 
 
@@ -103,7 +104,7 @@ def test_snapshot_includes_latest_metrics_and_goals(conn, settings):
         " VALUES (?, 'steps', 70000, 'at_least', 'week')",
         (uid,),
     )
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     assert "12345" in text or "12,345" in text
     assert "Morning Run" in text
     assert "steps" in text
@@ -116,7 +117,7 @@ def test_snapshot_is_scoped_to_the_user(conn, settings):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 99999)",
         (b, _day(0)),
     )
-    assert "99999" not in coach.build_snapshot(UserData(conn, a))
+    assert "99999" not in snapshot.build_snapshot(UserData(conn, a))
 
 
 def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings):
@@ -134,7 +135,7 @@ def test_snapshot_no_daily_summary_still_shows_activity_and_goal(conn, settings)
         " VALUES (?, 'steps', 50000, 'at_least', 'week')",
         (uid,),
     )
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     assert "no data" in text.lower()  # daily_summary absent
     assert "Evening Ride" in text
     assert "steps" in text
@@ -161,7 +162,7 @@ def test_snapshot_proposed_goals_separated_from_active(conn, settings):
         " 'coach', 'proposed')",
         (uid,),
     )
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     # Active section lists the active goal
     assert "steps" in text
     # Pending section lists the proposed goal
@@ -183,7 +184,7 @@ def _call(name, args):
 
 
 def _ctx(conn, uid):
-    return coach.ToolContext(UserData(conn, uid))
+    return tools.ToolContext(UserData(conn, uid))
 
 
 def test_get_metric_series_returns_scoped_points(conn):
@@ -196,7 +197,7 @@ def test_get_metric_series_returns_scoped_points(conn):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 222)",
         (b, _day(1)),
     )
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         _ctx(conn, a), _call("get_metric_series", {"metric": "steps", "range": "7d"})
     )
     assert "111" in out and "222" not in out
@@ -204,7 +205,7 @@ def test_get_metric_series_returns_scoped_points(conn):
 
 def test_unknown_metric_returns_catalogue_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         _ctx(conn, uid), _call("get_metric_series", {"metric": "nope"})
     )
     assert out.startswith("Error:")
@@ -213,7 +214,7 @@ def test_unknown_metric_returns_catalogue_error(conn):
 
 def test_malformed_arguments_return_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         _ctx(conn, uid), llm.ToolCall(id="x", name="get_metric_series", arguments=None)
     )
     assert out.startswith("Error:")
@@ -221,7 +222,7 @@ def test_malformed_arguments_return_error(conn):
 
 def test_unknown_tool_returns_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(_ctx(conn, uid), _call("drop_tables", {}))
+    out = tools.dispatch_tool(_ctx(conn, uid), _call("drop_tables", {}))
     assert out.startswith("Error:")
 
 
@@ -232,7 +233,7 @@ def test_get_summary_stats(conn):
             "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, ?)",
             (uid, _day(i + 1), steps),
         )
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         _ctx(conn, uid), _call("get_summary_stats", {"metric": "steps"})
     )
     import json as j
@@ -251,7 +252,7 @@ def test_list_activities_caps_limit(conn):
     import json as j
 
     out = j.loads(
-        coach.dispatch_tool(_ctx(conn, uid), _call("list_activities", {"limit": 999}))
+        tools.dispatch_tool(_ctx(conn, uid), _call("list_activities", {"limit": 999}))
     )
     assert len(out["activities"]) == 50
 
@@ -259,7 +260,7 @@ def test_list_activities_caps_limit(conn):
 def test_propose_goal_writes_coach_proposed_only(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         ctx,
         _call(
             "propose_goal",
@@ -280,7 +281,7 @@ def test_propose_goal_writes_coach_proposed_only(conn):
 def test_propose_goal_invalid_writes_nothing(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         ctx,
         _call(
             "propose_goal", {"metric": "nope", "target": 1, "comparison": "at_least"}
@@ -303,7 +304,7 @@ def test_list_activities_scoped_to_user(conn):
     )
     import json as j
 
-    out = j.loads(coach.dispatch_tool(_ctx(conn, a), _call("list_activities", {})))
+    out = j.loads(tools.dispatch_tool(_ctx(conn, a), _call("list_activities", {})))
     ids = [r["activity_id"] for r in out["activities"]]
     names = [r["name"] for r in out["activities"]]
     assert "act-a1" in ids and "A Morning Run" in names
@@ -312,7 +313,7 @@ def test_list_activities_scoped_to_user(conn):
 
 def test_get_intraday_day_unknown_series_is_error(conn):
     uid = _user(conn)
-    out = coach.dispatch_tool(
+    out = tools.dispatch_tool(
         _ctx(conn, uid),
         _call("get_intraday_day", {"date": _day(0), "series": ["nope"]}),
     )
@@ -633,7 +634,7 @@ def _plan_args(**over):
 def test_propose_plan_writes_proposed_goal_plan_and_targets(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    result = coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    result = tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
     assert "pending" in result
     plan = conn.execute("SELECT * FROM plans").fetchone()
     assert plan["state"] == "proposed"
@@ -650,7 +651,7 @@ def test_propose_plan_invalid_is_retryable_error_and_writes_nothing(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
     bad = _plan_args(start_date="2026-08-04")  # a Tuesday
-    result = coach.dispatch_tool(ctx, _call("propose_plan", bad))
+    result = tools.dispatch_tool(ctx, _call("propose_plan", bad))
     assert result.startswith("Error:")
     assert "Monday" in result
     assert conn.execute("SELECT COUNT(*) AS n FROM plans").fetchone()["n"] == 0
@@ -667,7 +668,7 @@ def test_propose_plan_unknown_metric_returns_catalogue(conn):
             }
         ]
     )
-    result = coach.dispatch_tool(_ctx(conn, uid), _call("propose_plan", args))
+    result = tools.dispatch_tool(_ctx(conn, uid), _call("propose_plan", args))
     assert result.startswith("Error:")
     assert "Valid metrics:" in result
 
@@ -675,7 +676,7 @@ def test_propose_plan_unknown_metric_returns_catalogue(conn):
 def test_revise_plan_replaces_a_proposed_plan(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
     plan_id = ctx.proposed_plan_id
     easier = _plan_args(
         name="Gentler build-up",
@@ -689,7 +690,7 @@ def test_revise_plan_replaces_a_proposed_plan(conn):
         ],
     )
     easier["plan_id"] = plan_id
-    result = coach.dispatch_tool(ctx, _call("revise_plan", easier))
+    result = tools.dispatch_tool(ctx, _call("revise_plan", easier))
     assert "revised" in result.lower()
     plan = conn.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
     assert plan["name"] == "Gentler build-up"
@@ -703,11 +704,11 @@ def test_revise_plan_replaces_a_proposed_plan(conn):
 def test_revise_plan_refuses_active_plans(conn):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
     conn.execute("UPDATE plans SET state = 'active'")
     args = _plan_args()
     args["plan_id"] = ctx.proposed_plan_id
-    result = coach.dispatch_tool(ctx, _call("revise_plan", args))
+    result = tools.dispatch_tool(ctx, _call("revise_plan", args))
     assert result.startswith("Error:")
     assert "new proposal" in result  # instructs the model to explain amendments
 
@@ -716,13 +717,13 @@ def test_revise_plan_rejects_foreign_and_unknown_ids(conn):
     uid = _user(conn)
     other = _user(conn, "u2")
     other_ctx = _ctx(conn, other)
-    coach.dispatch_tool(other_ctx, _call("propose_plan", _plan_args()))
+    tools.dispatch_tool(other_ctx, _call("propose_plan", _plan_args()))
     args = _plan_args()
     args["plan_id"] = other_ctx.proposed_plan_id
-    result = coach.dispatch_tool(_ctx(conn, uid), _call("revise_plan", args))
+    result = tools.dispatch_tool(_ctx(conn, uid), _call("revise_plan", args))
     assert result.startswith("Error:")
     args["plan_id"] = 99999
-    assert coach.dispatch_tool(_ctx(conn, uid), _call("revise_plan", args)).startswith(
+    assert tools.dispatch_tool(_ctx(conn, uid), _call("revise_plan", args)).startswith(
         "Error:"
     )
 
@@ -730,13 +731,13 @@ def test_revise_plan_rejects_foreign_and_unknown_ids(conn):
 def test_snapshot_lists_pending_plan_proposals_and_hides_their_goals(conn, settings):
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
-    snapshot = coach.build_snapshot(UserData(conn, uid))
-    assert "Pending plan proposals (do NOT re-propose)" in snapshot
-    assert "5k build-up" in snapshot
+    tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    snap = snapshot.build_snapshot(UserData(conn, uid))
+    assert "Pending plan proposals (do NOT re-propose)" in snap
+    assert "5k build-up" in snap
     # The plan-linked proposed goal is covered by the plan line, not repeated
     # in the standalone goal-proposals line.
-    assert "Pending coach proposals" not in snapshot
+    assert "Pending coach proposals" not in snap
 
 
 def test_snapshot_active_plan_shows_week_and_targets(conn, settings):
@@ -766,18 +767,18 @@ def test_snapshot_active_plan_shows_week_and_targets(conn, settings):
         "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 12000)",
         (uid, today.isoformat()),
     )
-    snapshot = coach.build_snapshot(UserData(conn, uid))
-    assert "Active plan 'Live plan': week 1 of 2" in snapshot
-    assert "steps at_least 40000" in snapshot
-    assert "12000" in snapshot
+    snap = snapshot.build_snapshot(UserData(conn, uid))
+    assert "Active plan 'Live plan': week 1 of 2" in snap
+    assert "steps at_least 40000" in snap
+    assert "12000" in snap
 
 
 def test_snapshot_is_scoped_for_plans(conn, settings):
     uid = _user(conn)
     other = _user(conn, "u2")
-    coach.dispatch_tool(_ctx(conn, other), _call("propose_plan", _plan_args()))
-    snapshot = coach.build_snapshot(UserData(conn, uid))
-    assert "5k build-up" not in snapshot
+    tools.dispatch_tool(_ctx(conn, other), _call("propose_plan", _plan_args()))
+    snap = snapshot.build_snapshot(UserData(conn, uid))
+    assert "5k build-up" not in snap
 
 
 # ---------------------------------------------------------------------------
@@ -838,7 +839,7 @@ def test_suggest_workouts_refusal_is_honest(conn):
 
     uid = _user(conn)
     ctx = _ctx(conn, uid)
-    coach.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
+    tools.dispatch_tool(ctx, _call("propose_plan", _plan_args()))
     plan = plans.get(conn, uid, ctx.proposed_plan_id)
     result = coach.run_suggest_workouts(
         UserData(conn, uid), ScriptedLLM(text("", stop="refusal")), plan, week=1
@@ -859,7 +860,7 @@ def test_snapshot_lists_upcoming_races(conn, settings):
         " VALUES (?, 1, 'HYROX', '2099-08-15', 'Cape Town', 'other', 8.0, 'kilometer')",
         (uid,),
     )
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     assert "Upcoming races:" in text
     assert "HYROX on 2099-08-15 (in " in text
     assert "Cape Town" in text
@@ -868,7 +869,7 @@ def test_snapshot_lists_upcoming_races(conn, settings):
 
 def test_snapshot_races_degrade_to_none_scheduled(conn, settings):
     uid = _user(conn)
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     assert "Upcoming races: none scheduled" in text
 
 
@@ -881,7 +882,7 @@ def test_snapshot_races_are_scoped_to_the_user(conn, settings):
         " VALUES (?, 1, 'SecretRace', '2099-08-15', NULL, NULL, NULL, NULL)",
         (b,),
     )
-    assert "SecretRace" not in coach.build_snapshot(UserData(conn, a))
+    assert "SecretRace" not in snapshot.build_snapshot(UserData(conn, a))
 
 
 def test_snapshot_races_omit_missing_location_and_target(conn, settings):
@@ -892,7 +893,7 @@ def test_snapshot_races_omit_missing_location_and_target(conn, settings):
         " VALUES (?, 1, 'Bare Race', '2099-08-15', NULL, NULL, NULL, NULL)",
         (uid,),
     )
-    text = coach.build_snapshot(UserData(conn, uid))
+    text = snapshot.build_snapshot(UserData(conn, uid))
     line = next(ln for ln in text.splitlines() if "Bare Race" in ln)
     assert "target" not in line
     assert line.endswith("days)")
@@ -913,9 +914,87 @@ def test_snapshot_races_today_and_tomorrow_grammar(conn, settings):
             " VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL)",
             (uid, 100 + i, f"Race{i}", d),
         )
-    text = coach.build_snapshot(UserData(conn, uid, today))
+    text = snapshot.build_snapshot(UserData(conn, uid, today))
     assert "Race0 on 2026-08-01 (today)" in text
     assert "Race1 on 2026-08-02 (tomorrow)" in text
     assert "Race2" not in text  # yesterday's race has passed
     assert "(in 0 days)" not in text
     assert "(in 1 days)" not in text
+
+
+# ---------------------------------------------------------------------------
+# Tool schemas are derived from the specs
+# ---------------------------------------------------------------------------
+
+
+def _tool(name):
+    return next(t for t in tools.TOOLS + [coach.BUILD_TOOL] if t.name == name)
+
+
+def test_build_tool_offers_every_chart_spec_choice():
+    from typing import get_args
+
+    from garmin_dashboard import chart_spec
+
+    props = _tool("build_chart").parameters["properties"]
+    for field in ("range", "granularity", "chart"):
+        literal = chart_spec.ChartSpec.model_fields[field].annotation
+        assert props[field]["enum"] == list(get_args(literal))
+    assert _tool("build_chart").parameters["required"] == ["title", "metric"]
+
+
+def test_plan_tools_carry_the_plan_limits():
+    from garmin_dashboard import plans
+
+    for name in ("propose_plan", "revise_plan"):
+        weeks = _tool(name).parameters["properties"]["weeks"]
+        assert weeks["items"]["properties"]["week"]["maximum"] == plans.MAX_WEEKS
+        targets = weeks["items"]["properties"]["targets"]
+        assert targets["maxItems"] == plans.MAX_TARGETS_PER_WEEK
+        assert f"Up to {plans.MAX_WEEKS} weeks" in weeks["description"]
+    assert "plan_id" in _tool("revise_plan").parameters["required"]
+
+
+def test_tool_schemas_are_flat():
+    import json as j
+
+    for tool in tools.TOOLS + [coach.BUILD_TOOL]:
+        text = j.dumps(tool.parameters)
+        assert "$ref" not in text and "anyOf" not in text, tool.name
+
+
+def test_summary_stats_reports_the_metrics_own_aggregation(conn):
+    import json as j
+
+    uid = _user(conn)
+    for i, (steps, secs) in enumerate([(1000, 7 * 3600), (3000, 8 * 3600)]):
+        conn.execute(
+            "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, ?)",
+            (uid, _day(i + 1), steps),
+        )
+        conn.execute(
+            "INSERT INTO sleep (user_id, date, total_seconds) VALUES (?, ?, ?)",
+            (uid, _day(i + 1), secs),
+        )
+    steps = j.loads(
+        tools.dispatch_tool(
+            _ctx(conn, uid), _call("get_summary_stats", {"metric": "steps"})
+        )
+    )
+    assert (steps["aggregation"], steps["sum"], steps["avg"]) == ("sum", 4000, 2000)
+    sleep = j.loads(
+        tools.dispatch_tool(
+            _ctx(conn, uid), _call("get_summary_stats", {"metric": "sleep_hours"})
+        )
+    )
+    assert (sleep["aggregation"], sleep["avg"]) == ("avg", 7.5)
+    assert "sum" not in sleep  # a sum of nightly hours means nothing
+
+
+def test_tool_errors_name_the_offending_field(conn):
+    uid = _user(conn)
+    args = _plan_args()
+    args["weeks"][0]["targets"][0]["target"] = -1
+    out = tools.dispatch_tool(_ctx(conn, uid), _call("propose_plan", args))
+    assert out.startswith("Error: weeks.0.targets.0.target:")
+    assert "greater than 0" in out

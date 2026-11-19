@@ -6,7 +6,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from garmin_dashboard import auth, coach
+from garmin_dashboard import auth
+from garmin_dashboard.coach import snapshot
 from garmin_dashboard.user_data import UserData
 
 TODAY = date(2026, 8, 12)
@@ -164,9 +165,9 @@ def test_coach_snapshot_and_summary_agree_on_readiness(client, conn):
         (uid, today.isoformat()),
     )
     summary = client.get("/api/metrics/summary").json()
-    snapshot = coach.build_snapshot(UserData(conn, uid, today))
+    snap = snapshot.build_snapshot(UserData(conn, uid, today))
     assert summary["readiness_score"] == 64
     readiness_line = next(
-        line for line in snapshot.splitlines() if "training readiness" in line
+        line for line in snap.splitlines() if "training readiness" in line
     )
     assert "64 (MODERATE)" in readiness_line
