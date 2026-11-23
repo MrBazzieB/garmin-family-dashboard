@@ -10,3 +10,5 @@ CLAUDE.md
 .claude/
 docs/
 .ui-design/
+# Local API credentials
+deepseek-api.md
