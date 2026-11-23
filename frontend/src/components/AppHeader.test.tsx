@@ -15,7 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       provider: "local",
       api_url: "http://x/v1",
       model: "m",
-      configured: true,
+      configured: true, locked: false,
     })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
@@ -61,7 +61,7 @@ describe("AppHeader", () => {
       provider: null,
       api_url: null,
       model: null,
-      configured: false,
+      configured: false, locked: false,
     })
     renderHeader()
     await userEvent.click(screen.getByRole("button", { name: /menu/i }))

@@ -45,7 +45,7 @@ beforeEach(() => {
     provider: "local",
     api_url: "http://x/v1",
     model: "m",
-    configured: true,
+    configured: true, locked: false,
   })
 })
 
@@ -89,7 +89,7 @@ describe("CoachPopup", () => {
       provider: null,
       api_url: null,
       model: null,
-      configured: false,
+      configured: false, locked: false,
     })
     renderPopup()
     await waitFor(() => expect(fetchCoachSettings).toHaveBeenCalled())

@@ -26,6 +26,7 @@ export default function Settings() {
   const [apiKey, setApiKey] = useState("")
   const [loaded, setLoaded] = useState(false)
   const [testResult, setTestResult] = useState<string | null>(null)
+  const locked = settings.data?.locked ?? false
 
   if (settings.data && !loaded) {
     setLoaded(true)
@@ -79,6 +80,12 @@ export default function Settings() {
           <CardTitle>AI Coach</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
+          {locked && (
+            <p className="text-sm text-[var(--color-ink-secondary)]">
+              The AI Coach is set up by the admin for everyone on this server.
+            </p>
+          )}
+          <fieldset disabled={locked} className="space-y-3">
           <div className="space-y-1">
             <Label htmlFor="provider">Provider</Label>
             <select
@@ -116,6 +123,8 @@ export default function Settings() {
               placeholder={settings.data?.configured ? "(unchanged)" : ""}
             />
           </div>
+          </fieldset>
+          {!locked && (
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -129,6 +138,7 @@ export default function Settings() {
             </Button>
             {save.isSuccess && <span className="text-sm">Saved</span>}
           </div>
+          )}
           {testResult && <p className="text-sm">{testResult}</p>}
         </CardContent>
       </Card>

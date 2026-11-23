@@ -20,6 +20,9 @@ class Settings(BaseModel):
     llm_api_url: str | None = None
     llm_model: str | None = None
     llm_api_key: str | None = None
+    # When true, every user gets the instance LLM above; per-user coach
+    # settings are ignored and can't be changed.
+    coach_settings_locked: bool = False
 
     @property
     def db_path(self) -> Path:

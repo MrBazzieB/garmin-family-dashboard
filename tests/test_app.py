@@ -96,3 +96,27 @@ def test_spa_answers_503_if_index_html_vanishes_after_startup(
     assert client.get("/").status_code == 200
     (dist / "index.html").unlink()
     assert client.get("/").status_code == 503
+
+
+def test_spa_serves_root_static_files_but_not_outside_dist(tmp_path, monkeypatch):
+    """Vite copies public/ (icons, the web app manifest) to the root of dist/;
+    those must be served as files, not swallowed by the SPA fallback."""
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>SPA_MARKER</html>")
+    (dist / "manifest.webmanifest").write_text('{"start_url": "/"}')
+    (tmp_path / "secret.txt").write_text("SECRET")
+    monkeypatch.setattr(garmin_dashboard.app, "FRONTEND_DIST", dist)
+
+    with TestClient(create_app(Settings(data_dir=tmp_path / "data"))) as tc:
+        manifest = tc.get("/manifest.webmanifest")
+        assert manifest.status_code == 200
+        assert manifest.json() == {"start_url": "/"}
+        assert manifest.headers["content-type"] == "application/manifest+json"
+        for probe in (
+            "/..%2Fsecret.txt",
+            "/%2e%2e/secret.txt",
+            "/assets/../../secret.txt",
+        ):
+            assert "SECRET" not in tc.get(probe).text
+        assert "SPA_MARKER" in tc.get("/plans/3").text

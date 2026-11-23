@@ -798,6 +798,8 @@ export interface components {
             api_url: string | null;
             /** Configured */
             configured: boolean;
+            /** Locked */
+            locked: boolean;
             /** Model */
             model: string | null;
             /** Provider */

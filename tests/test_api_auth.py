@@ -47,3 +47,43 @@ def test_session_signed_with_a_different_secret_is_rejected(client, conn):
         auth.SESSION_COOKIE, auth.sign_session("attacker-secret", user_id)
     )
     assert client.get("/api/auth/me").status_code == 401
+
+
+def _session_max_age(response) -> int | None:
+    for header in response.headers.get_list("set-cookie"):
+        if header.startswith(f"{auth.SESSION_COOKIE}="):
+            for part in header.split(";"):
+                name, _, value = part.strip().partition("=")
+                if name.lower() == "max-age":
+                    return int(value)
+    return None
+
+
+def test_login_and_signup_set_a_persistent_thirty_day_cookie(client, conn):
+    """A session cookie (no Max-Age) dies when an installed phone app is
+    closed; the cookie must outlive the app process."""
+    signup = client.post(
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
+    )
+    assert _session_max_age(signup) == auth.SESSION_MAX_AGE == 60 * 60 * 24 * 30
+    login = client.post(
+        "/api/auth/login", json={"username": "alice", "password": "pw123456"}
+    )
+    assert _session_max_age(login) == auth.SESSION_MAX_AGE
+
+
+def test_opening_the_app_renews_the_session(client, conn):
+    """Every app open calls /me; renewing there keeps a regularly used device
+    signed in indefinitely instead of expiring 30 days after sign-in."""
+    auth.create_user(conn, "alice", "pw123456")
+    client.post("/api/auth/login", json={"username": "alice", "password": "pw123456"})
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+    assert _session_max_age(me) == auth.SESSION_MAX_AGE
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_me_without_a_session_sets_no_cookie(client):
+    response = client.get("/api/auth/me")
+    assert response.status_code == 401
+    assert _session_max_age(response) is None

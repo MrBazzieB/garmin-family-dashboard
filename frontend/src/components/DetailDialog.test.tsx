@@ -25,7 +25,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ],
     })),
     fetchCoachSettings: vi.fn(async () => ({
-      configured: false,
+      configured: false, locked: false,
       provider: null,
       api_url: null,
       model: null,
@@ -195,7 +195,7 @@ describe("DetailDialog", () => {
     // configured:false → no button. Coach settings gate keeps the button hidden
     // so users without a coach config don't see a button that would fail.
     vi.mocked(fetchCoachSettings).mockResolvedValue({
-      configured: false,
+      configured: false, locked: false,
       provider: null,
       api_url: null,
       model: null,
@@ -209,7 +209,7 @@ describe("DetailDialog", () => {
   it("explains the current chart on demand", async () => {
     // Click → explainChart called with the dialog's spec; explanation text appears.
     vi.mocked(fetchCoachSettings).mockResolvedValue({
-      configured: true,
+      configured: true, locked: false,
       provider: "anthropic",
       api_url: null,
       model: "claude-3-haiku-20240307",
@@ -229,7 +229,7 @@ describe("DetailDialog", () => {
     // The explanation is rendered via the Markdown component; bold markers must
     // produce <strong> elements, not literal asterisks.
     vi.mocked(fetchCoachSettings).mockResolvedValue({
-      configured: true,
+      configured: true, locked: false,
       provider: "anthropic",
       api_url: null,
       model: "claude-3-haiku-20240307",
@@ -248,7 +248,7 @@ describe("DetailDialog", () => {
     // On rejection the dialog shows "Couldn't explain: <message>" rather than
     // silently hiding the failure — the user must know the explanation isn't available.
     vi.mocked(fetchCoachSettings).mockResolvedValue({
-      configured: true,
+      configured: true, locked: false,
       provider: "anthropic",
       api_url: null,
       model: "claude-3-haiku-20240307",

@@ -33,26 +33,41 @@ class CoachSettingsOut(BaseModel):
     api_url: str | None
     model: str | None
     configured: bool
+    # Managed by the admin for everyone: the settings form is read-only.
+    locked: bool
 
 
-def _settings_out(config: llm.LLMConfig | None) -> CoachSettingsOut:
+def _require_unlocked(request: Request) -> None:
+    if request.app.state.settings.coach_settings_locked:
+        raise HTTPException(
+            status_code=403, detail="Coach settings are managed by the admin"
+        )
+
+
+def _settings_out(
+    config: llm.LLMConfig | None, locked: bool = False
+) -> CoachSettingsOut:
     # The key is write-only over HTTP: this model has no api_key field at all,
     # so no serialization path can ever leak it.
     if config is None:
         return CoachSettingsOut(
-            provider=None, api_url=None, model=None, configured=False
+            provider=None, api_url=None, model=None, configured=False, locked=locked
         )
     return CoachSettingsOut(
         provider=config.provider,
         api_url=config.api_url,
         model=config.model,
         configured=True,
+        locked=locked,
     )
 
 
 @router.get("/settings", response_model=CoachSettingsOut)
 def get_settings(request: Request, data: CurrentUserData) -> CoachSettingsOut:
-    return _settings_out(coach.load_coach_config(data, request.app.state.settings))
+    settings = request.app.state.settings
+    return _settings_out(
+        coach.load_coach_config(data, settings), settings.coach_settings_locked
+    )
 
 
 @router.put("/settings", response_model=CoachSettingsOut)
@@ -61,6 +76,7 @@ def put_settings(
     request: Request,
     data: CurrentUserData,
 ) -> CoachSettingsOut:
+    _require_unlocked(request)
     coach.save_coach_settings(
         data, payload.provider, payload.api_url, payload.model, payload.api_key
     )
@@ -75,9 +91,11 @@ class TestResult(BaseModel):
 @router.post("/settings/test", response_model=TestResult)
 def test_connection(
     payload: CoachSettingsIn,
+    request: Request,
     data: CurrentUserData,
     factory: Annotated[deps.LLMFactory, Depends(deps.llm_factory)],
 ) -> TestResult:
+    _require_unlocked(request)
     api_key = payload.api_key
     if not api_key:
         stored = coach.stored_coach_settings(data)

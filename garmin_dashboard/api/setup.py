@@ -70,13 +70,7 @@ def create_account(
         )
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="That username is already taken")
-    response.set_cookie(
-        auth.SESSION_COOKIE,
-        auth.sign_session(request.app.state.session_secret, user_id),
-        httponly=True,
-        samesite="lax",
-        max_age=60 * 60 * 24 * 30,
-    )
+    auth.set_session_cookie(response, request.app.state.session_secret, user_id)
     return to_user_response(auth.get_user(conn, user_id))
 
 

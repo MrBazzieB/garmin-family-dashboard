@@ -20,12 +20,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
       api_url: null,
       model: null,
       configured: false,
+      locked: false,
     })),
     saveCoachSettings: vi.fn(async () => ({
       provider: null,
       api_url: null,
       model: null,
       configured: false,
+      locked: false,
     })),
     testCoachConnection: vi.fn(async () => ({ ok: true, error: null })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
@@ -52,6 +54,7 @@ beforeEach(() => {
     api_url: null,
     model: null,
     configured: false,
+      locked: false,
   })
 })
 
@@ -84,6 +87,7 @@ describe("Settings", () => {
       api_url: "https://a",
       model: "m",
       configured: true,
+      locked: false,
     })
     renderPage()
     await waitFor(() =>
@@ -100,6 +104,7 @@ describe("Settings", () => {
       api_url: "http://x",
       model: "m",
       configured: true,
+      locked: false,
     })
     renderPage()
     await userEvent.selectOptions(await screen.findByLabelText(/provider/i), "local")
@@ -127,5 +132,22 @@ describe("Settings", () => {
     expect(saveBtn).toBeDisabled()
     await userEvent.type(modelInput, "gpt-4o")
     expect(saveBtn).not.toBeDisabled()
+  })
+
+  it("is read-only when the admin manages the coach", async () => {
+    vi.mocked(fetchCoachSettings).mockResolvedValue({
+      provider: "openai_compatible",
+      api_url: "https://api.deepseek.com",
+      model: "deepseek-flash",
+      configured: true,
+      locked: true,
+    })
+    renderPage()
+    expect(await screen.findByText(/set up by the admin/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/provider/i)).toBeDisabled()
+    expect(screen.getByLabelText(/model/i)).toHaveValue("deepseek-flash")
+    expect(screen.getByLabelText(/api key/i)).toBeDisabled()
+    expect(screen.queryByRole("button", { name: /save/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /test connection/i })).not.toBeInTheDocument()
   })
 })

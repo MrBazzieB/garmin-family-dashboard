@@ -14,7 +14,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       provider: "local",
       api_url: "http://x/v1",
       model: "m",
-      configured: true,
+      configured: true, locked: false,
     })),
   }
 })
@@ -59,7 +59,7 @@ describe("BottomNav", () => {
       provider: null,
       api_url: null,
       model: null,
-      configured: false,
+      configured: false, locked: false,
     })
     renderNav("/")
     // Wait for query to settle: without coach there are exactly 4 nav links

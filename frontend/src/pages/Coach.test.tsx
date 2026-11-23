@@ -21,7 +21,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       provider: "anthropic",
       api_url: "https://api.anthropic.com",
       model: "claude-opus-5",
-      configured: true,
+      configured: true, locked: false,
     })),
     fetchCoachChat: vi.fn(async () => ({
       messages: [
@@ -54,7 +54,7 @@ beforeEach(() => {
     provider: "anthropic",
     api_url: "https://api.anthropic.com",
     model: "claude-opus-5",
-    configured: true,
+    configured: true, locked: false,
   })
   vi.mocked(fetchCoachChat).mockResolvedValue({
     messages: [
@@ -178,7 +178,7 @@ describe("Coach", () => {
       provider: null,
       api_url: null,
       model: null,
-      configured: false,
+      configured: false, locked: false,
     })
     renderPage()
     const link = await screen.findByRole("link", { name: /configure it in settings/i })

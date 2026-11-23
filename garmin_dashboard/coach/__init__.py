@@ -43,7 +43,7 @@ def save_coach_settings(
 
 
 def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | None:
-    stored = stored_coach_settings(data)
+    stored = None if settings.coach_settings_locked else stored_coach_settings(data)
     if (
         stored
         and stored.get("provider")

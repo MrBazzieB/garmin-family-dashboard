@@ -53,6 +53,7 @@ def test_settings_unconfigured(client, conn):
         "api_url": None,
         "model": None,
         "configured": False,
+        "locked": False,
     }
 
 
@@ -482,3 +483,47 @@ def test_chat_runs_the_real_tool_loop_and_returns_proposal_ids(app, client, conn
     assert plan["user_id"] == uid and plan["state"] == "proposed"
     assert fake.calls[1].last["role"] == "tool"
     assert "pending" in fake.calls[1].last["content"]
+
+
+def _lock_to_instance(app):
+    app.state.settings = app.state.settings.model_copy(
+        update={
+            "coach_settings_locked": True,
+            "llm_provider": "openai_compatible",
+            "llm_api_url": "https://api.deepseek.com",
+            "llm_model": "deepseek-flash",
+            "llm_api_key": "sk-instance",
+        }
+    )
+
+
+def test_locked_settings_show_the_instance_config_and_refuse_changes(app, client, conn):
+    _login(client, conn)
+    _configure(client)  # saved before the lock: must stop mattering
+    _lock_to_instance(app)
+
+    body = client.get("/api/coach/settings").json()
+    assert body == {
+        "provider": "openai_compatible",
+        "api_url": "https://api.deepseek.com",
+        "model": "deepseek-flash",
+        "configured": True,
+        "locked": True,
+    }
+    payload = {"provider": "local", "api_url": "http://x/v1", "model": "m"}
+    for response in (
+        client.put("/api/coach/settings", json=payload),
+        client.post("/api/coach/settings/test", json=payload),
+    ):
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Coach settings are managed by the admin"
+
+
+def test_locked_settings_route_every_user_to_the_instance_llm(app, client, conn):
+    _login(client, conn)
+    _configure(client)
+    _lock_to_instance(app)
+    configs = _use_llm(app, ScriptedLLM(text("hi")))
+
+    assert client.post("/api/coach/chat", json={"message": "x"}).status_code == 200
+    assert (configs[0].model, configs[0].api_key) == ("deepseek-flash", "sk-instance")

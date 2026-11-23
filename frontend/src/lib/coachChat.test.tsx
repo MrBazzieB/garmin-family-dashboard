@@ -43,7 +43,7 @@ beforeEach(() => {
     provider: "local",
     api_url: "http://x/v1",
     model: "m",
-    configured: true,
+    configured: true, locked: false,
   })
   vi.mocked(fetchCoachChat).mockResolvedValue({ messages: [msg("user", "q"), msg("assistant", "a")] })
 })

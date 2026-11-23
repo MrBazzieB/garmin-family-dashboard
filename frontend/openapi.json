@@ -746,6 +746,10 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
           "model": {
             "anyOf": [
               {
@@ -773,7 +777,8 @@
           "provider",
           "api_url",
           "model",
-          "configured"
+          "configured",
+          "locked"
         ],
         "title": "CoachSettingsOut",
         "type": "object"

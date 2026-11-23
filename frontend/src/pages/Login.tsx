@@ -1,11 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { Navigate, useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { login } from "@/lib/api"
+import { fetchMe, login } from "@/lib/api"
 
 export default function Login() {
   const navigate = useNavigate()
@@ -14,6 +14,16 @@ export default function Login() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // An installed app can relaunch straight onto /login (its saved start page);
+  // a still-valid session should go to the dashboard, not ask again.
+  // Asked fresh under its own key: a cached ["me"] can outlive a sign-out.
+  const session = useQuery({
+    queryKey: ["session-probe"],
+    queryFn: fetchMe,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -29,6 +39,9 @@ export default function Login() {
       setBusy(false)
     }
   }
+
+  if (session.isLoading) return null
+  if (session.isSuccess && !busy) return <Navigate to="/" replace />
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4 sm:p-6">

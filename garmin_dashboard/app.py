@@ -96,6 +96,17 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
         def spa(full_path: str) -> FileResponse:
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404)
+            # Root files copied from public/ (icons, manifest); resolve() keeps
+            # a crafted path from escaping dist/.
+            root = FRONTEND_DIST.resolve()
+            candidate = (root / full_path).resolve()
+            if full_path and candidate.parent == root and candidate.is_file():
+                media = (
+                    "application/manifest+json"
+                    if candidate.suffix == ".webmanifest"
+                    else None
+                )
+                return FileResponse(candidate, media_type=media)
             if not index.is_file():
                 raise HTTPException(status_code=503, detail="Frontend is rebuilding")
             return FileResponse(index)

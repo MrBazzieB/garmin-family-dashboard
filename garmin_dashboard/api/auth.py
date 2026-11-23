@@ -40,13 +40,7 @@ def login(payload: LoginRequest, request: Request, response: Response) -> UserRe
     user_id = auth.authenticate(conn, payload.username, payload.password)
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid username or password")
-    response.set_cookie(
-        auth.SESSION_COOKIE,
-        auth.sign_session(request.app.state.session_secret, user_id),
-        httponly=True,
-        samesite="lax",
-        max_age=auth.SESSION_MAX_AGE,
-    )
+    auth.set_session_cookie(response, request.app.state.session_secret, user_id)
     return to_user_response(auth.get_user(conn, user_id))
 
 
@@ -57,5 +51,10 @@ def logout(response: Response) -> dict[str, bool]:
 
 
 @router.get("/me", response_model=UserResponse)
-def me(user: Annotated[sqlite3.Row, Depends(auth.current_user)]) -> UserResponse:
+def me(
+    user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    request: Request,
+    response: Response,
+) -> UserResponse:
+    auth.set_session_cookie(response, request.app.state.session_secret, user["id"])
     return to_user_response(user)

@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 
 import bcrypt
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, Response
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from garmin_dashboard.db import ConnectionLike
@@ -73,6 +73,18 @@ def load_or_create_secret(path: Path) -> str:
 
 def sign_session(secret: str, user_id: int) -> str:
     return URLSafeTimedSerializer(secret, salt=_SALT).dumps({"user_id": user_id})
+
+
+def set_session_cookie(response: Response, secret: str, user_id: int) -> None:
+    """Persistent (Max-Age), so the session outlives the browser or installed
+    app process; re-issued on every /me so an active device stays signed in."""
+    response.set_cookie(
+        SESSION_COOKIE,
+        sign_session(secret, user_id),
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_MAX_AGE,
+    )
 
 
 def read_session(secret: str, token: str) -> int | None:
