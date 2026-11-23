@@ -69,6 +69,49 @@ def test_empty_api_key_on_save_preserves_stored_key(conn, settings):
     assert config.api_url == "https://b"
 
 
+def _instance_key_settings(settings):
+    return settings.model_copy(
+        update={
+            "llm_provider": "openai_compatible",
+            "llm_api_url": "https://api.deepseek.com",
+            "llm_model": "deepseek-flash",
+            "llm_api_key": "sk-instance",
+        }
+    )
+
+
+def test_keyless_save_against_the_instance_endpoint_keeps_the_instance_key(
+    conn, settings
+):
+    """Saving the Settings form, prefilled from the instance defaults, stores
+    no key (the browser never sees it). That must not leave the user
+    calling the instance's endpoint unauthenticated."""
+    uid = _user(conn)
+    coach.save_coach_settings(
+        UserData(conn, uid, TODAY),
+        "openai_compatible",
+        "https://api.deepseek.com/",
+        "deepseek-pro",
+        None,
+    )
+    config = coach.load_coach_config(
+        UserData(conn, uid, TODAY), _instance_key_settings(settings)
+    )
+    assert (config.model, config.api_key) == ("deepseek-pro", "sk-instance")
+
+
+def test_instance_key_is_never_sent_to_another_endpoint(conn, settings):
+    uid = _user(conn)
+    coach.save_coach_settings(
+        UserData(conn, uid, TODAY), "local", "http://my-laptop:8081/v1", "gemma", None
+    )
+    config = coach.load_coach_config(
+        UserData(conn, uid, TODAY), _instance_key_settings(settings)
+    )
+    assert config.api_url == "http://my-laptop:8081/v1"
+    assert config.api_key is None
+
+
 def test_settings_are_per_user(conn, settings):
     a, b = _user(conn, "a"), _user(conn, "b")
     coach.save_coach_settings(
