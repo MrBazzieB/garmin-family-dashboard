@@ -50,16 +50,11 @@ def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | Non
         and stored.get("api_url")
         and stored.get("model")
     ):
-        api_key = stored.get("api_key") or None
-        # A key-less save pointing at the instance's own endpoint inherits the
-        # instance key; it is never sent to any other endpoint.
-        if api_key is None and _same_endpoint(stored["api_url"], settings.llm_api_url):
-            api_key = settings.llm_api_key or None
         return llm.LLMConfig(
             provider=stored["provider"],
             api_url=stored["api_url"],
             model=stored["model"],
-            api_key=api_key,
+            api_key=resolve_api_key(stored["api_url"], stored.get("api_key"), settings),
         )
     if settings.llm_provider and settings.llm_api_url and settings.llm_model:
         return llm.LLMConfig(
@@ -68,6 +63,19 @@ def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | Non
             model=settings.llm_model,
             api_key=settings.llm_api_key or None,
         )
+    return None
+
+
+def resolve_api_key(
+    api_url: str, api_key: str | None, settings: Settings
+) -> str | None:
+    """The key a user config calls api_url with. A key-less config pointing
+    at the instance's own endpoint inherits the instance key; it is never
+    sent to any other endpoint."""
+    if api_key:
+        return api_key
+    if _same_endpoint(api_url, settings.llm_api_url):
+        return settings.llm_api_key or None
     return None
 
 
