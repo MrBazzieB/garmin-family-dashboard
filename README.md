@@ -132,7 +132,7 @@ cd frontend && npm test    # frontend
   obtain an OAuth token; only the token files are persisted, under
   `<data_dir>/tokens/<user_id>/` with `0600` permissions.
 - Dashboard account passwords are stored as bcrypt hashes. Sessions are signed
-  cookies.
+  cookies naming a server-side session; signing out revokes it.
 
 ## LAN only — not hardened for the public internet
 

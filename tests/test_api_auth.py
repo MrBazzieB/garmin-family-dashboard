@@ -1,4 +1,11 @@
+from fastapi import Request
+from fastapi.testclient import TestClient
+from itsdangerous import URLSafeTimedSerializer
+
 from garmin_dashboard import auth
+
+DAY = 60 * 60 * 24
+LOGIN = {"username": "alice", "password": "pw123456"}
 
 
 def test_login_sets_session_and_me_returns_user(client, conn):
@@ -43,10 +50,21 @@ def test_forged_session_cookie_is_rejected(client, conn):
 
 def test_session_signed_with_a_different_secret_is_rejected(client, conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
+    session_id = auth.create_session(conn, user_id)
     client.cookies.set(
-        auth.SESSION_COOKIE, auth.sign_session("attacker-secret", user_id)
+        auth.SESSION_COOKIE, auth.sign_session("attacker-secret", session_id)
     )
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_a_cookie_naming_a_user_instead_of_a_session_is_rejected(client, conn, app):
+    """Cookies from before server-side sessions signed {"user_id": ...}; they
+    no longer authenticate (the user signs in once more)."""
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    legacy = URLSafeTimedSerializer(
+        app.state.session_secret, salt="garmin-dashboard-session"
+    ).dumps({"user_id": user_id})
+    assert _me_with(client, legacy).status_code == 401
 
 
 def _session_max_age(response) -> int | None:
@@ -87,3 +105,80 @@ def test_me_without_a_session_sets_no_cookie(client):
     response = client.get("/api/auth/me")
     assert response.status_code == 401
     assert _session_max_age(response) is None
+
+
+def _me_with(client, token):
+    client.cookies.clear()
+    client.cookies.set(auth.SESSION_COOKIE, token)
+    return client.get("/api/auth/me")
+
+
+def test_logout_revokes_every_token_for_the_session(client, conn):
+    """A /me authenticated before a logout but answered after it re-issues
+    the cookie the logout just cleared. Revoking the session server-side
+    makes that cookie, like the original, worthless."""
+    auth.create_user(conn, "alice", "pw123456")
+    original = client.post("/api/auth/login", json=LOGIN).cookies[auth.SESSION_COOKIE]
+    reissued = client.get("/api/auth/me").cookies[auth.SESSION_COOKIE]
+    assert client.post("/api/auth/logout").status_code == 200
+
+    for stale in (original, reissued):
+        response = _me_with(client, stale)
+        assert response.status_code == 401
+        assert _session_max_age(response) is None
+
+
+def test_a_me_racing_a_logout_does_not_reissue_the_cookie(client, conn, app):
+    """The race itself: the session ends after /me authenticated but before
+    it renews."""
+    auth.create_user(conn, "alice", "pw123456")
+    client.post("/api/auth/login", json=LOGIN)
+
+    def authenticated_then_logged_out(request: Request):
+        user = auth.current_user(request)
+        conn.execute("DELETE FROM sessions")
+        return user
+
+    app.dependency_overrides[auth.current_user] = authenticated_then_logged_out
+    response = client.get("/api/auth/me")
+    assert response.status_code == 401
+    assert _session_max_age(response) is None
+
+
+def test_logging_out_one_device_keeps_the_others_signed_in(client, conn, app):
+    auth.create_user(conn, "alice", "pw123456")
+    with TestClient(app) as phone:
+        phone.post("/api/auth/login", json=LOGIN)
+        client.post("/api/auth/login", json=LOGIN)
+        assert client.post("/api/auth/logout").status_code == 200
+        assert client.get("/api/auth/me").status_code == 401
+        assert phone.get("/api/auth/me").status_code == 200
+
+
+def _fake_clock(monkeypatch):
+    clock = {"now": 1_800_000_000}
+    monkeypatch.setattr(auth, "now", lambda: clock["now"])
+    return clock
+
+
+def test_renewal_keeps_a_session_alive_past_the_original_expiry(
+    client, conn, monkeypatch
+):
+    clock = _fake_clock(monkeypatch)
+    auth.create_user(conn, "alice", "pw123456")
+    original = client.post("/api/auth/login", json=LOGIN).cookies[auth.SESSION_COOKIE]
+    clock["now"] += auth.SESSION_MAX_AGE - DAY
+    renewed = client.get("/api/auth/me").cookies[auth.SESSION_COOKIE]
+    assert renewed != original
+
+    clock["now"] += 2 * DAY
+    assert _me_with(client, renewed).status_code == 200
+    assert _me_with(client, original).status_code == 401
+
+
+def test_an_idle_session_expires(client, conn, monkeypatch):
+    clock = _fake_clock(monkeypatch)
+    auth.create_user(conn, "alice", "pw123456")
+    client.post("/api/auth/login", json=LOGIN)
+    clock["now"] += auth.SESSION_MAX_AGE + 1
+    assert client.get("/api/auth/me").status_code == 401
