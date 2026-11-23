@@ -94,11 +94,19 @@ For instance-wide seed defaults, add these optional keys to `config.yaml`:
 - `llm_api_url` — endpoint URL
 - `llm_model` — model name or identifier
 - `llm_api_key` — API key (if applicable)
+- `coach_settings_locked` — `true` gives every user the instance LLM above;
+  per-user coach settings are ignored and the Settings form is read-only
+  (default `false`)
 
-A user's saved settings always override instance defaults. Chart data and chat
-messages are sent to whichever provider you configure. API keys are stored in
-`garmin.db` on your machine. The coach can read your synced data; its only
-writes are goal and training-plan proposals you must explicitly accept.
+Unless `coach_settings_locked` is set, a user's saved settings override the
+instance defaults. A user who saves settings without a key against the
+instance's own `llm_api_url` keeps using the instance key; that key is never
+sent to any other endpoint.
+
+Chart data and chat messages are sent to whichever provider you configure. API
+keys are stored in `garmin.db` on your machine. The coach can read your synced
+data; its only writes are goal and training-plan proposals you must explicitly
+accept.
 
 ## Local development
 

@@ -18,7 +18,8 @@ class Settings(BaseModel):
     # a TLS-terminating proxy), or browsers will send it over plain HTTP too.
     secure_cookies: bool = False
 
-    # Instance-wide LLM seed defaults; a user's saved coach settings win.
+    # Instance-wide LLM seed defaults; a user's saved coach settings win
+    # unless coach_settings_locked is set.
     llm_provider: llm.Provider | None = None
     llm_api_url: str | None = None
     llm_model: str | None = None

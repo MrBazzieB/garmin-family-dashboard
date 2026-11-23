@@ -86,58 +86,58 @@ export default function Settings() {
             </p>
           )}
           <fieldset disabled={locked} className="space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="provider">Provider</Label>
-            <select
-              id="provider"
-              className="w-full rounded-md border bg-transparent px-3 py-2 text-sm"
-              value={provider}
-              onChange={(e) => changeProvider(e.target.value)}
-            >
-              <option value="">Not configured</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="openai_compatible">OpenAI-compatible</option>
-              <option value="local">Local (llama.cpp / Ollama)</option>
-            </select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="api-url">API URL</Label>
-            <Input id="api-url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="model">Model</Label>
-            <Input
-              id="model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="e.g. gemma — required"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="api-key">API key</Label>
-            <Input
-              id="api-key"
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={settings.data?.configured ? "(unchanged)" : ""}
-            />
-          </div>
+            <div className="space-y-1">
+              <Label htmlFor="provider">Provider</Label>
+              <select
+                id="provider"
+                className="w-full rounded-md border bg-transparent px-3 py-2 text-sm"
+                value={provider}
+                onChange={(e) => changeProvider(e.target.value)}
+              >
+                <option value="">Not configured</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="openai_compatible">OpenAI-compatible</option>
+                <option value="local">Local (llama.cpp / Ollama)</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="api-url">API URL</Label>
+              <Input id="api-url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="model">Model</Label>
+              <Input
+                id="model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder="e.g. gemma — required"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="api-key">API key</Label>
+              <Input
+                id="api-key"
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={settings.data?.configured ? "(unchanged)" : ""}
+              />
+            </div>
           </fieldset>
           {!locked && (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              disabled={!provider || !apiUrl.trim() || !model.trim() || test.isPending}
-              onClick={() => test.mutate()}
-            >
-              {test.isPending ? "Testing…" : "Test connection"}
-            </Button>
-            <Button disabled={!provider || !apiUrl.trim() || !model.trim() || save.isPending} onClick={() => save.mutate()}>
-              {save.isPending ? "Saving…" : "Save"}
-            </Button>
-            {save.isSuccess && <span className="text-sm">Saved</span>}
-          </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                disabled={!provider || !apiUrl.trim() || !model.trim() || test.isPending}
+                onClick={() => test.mutate()}
+              >
+                {test.isPending ? "Testing…" : "Test connection"}
+              </Button>
+              <Button disabled={!provider || !apiUrl.trim() || !model.trim() || save.isPending} onClick={() => save.mutate()}>
+                {save.isPending ? "Saving…" : "Save"}
+              </Button>
+              {save.isSuccess && <span className="text-sm">Saved</span>}
+            </div>
           )}
           {testResult && <p className="text-sm">{testResult}</p>}
         </CardContent>
