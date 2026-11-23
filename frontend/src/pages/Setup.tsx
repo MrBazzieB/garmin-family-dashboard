@@ -1,16 +1,20 @@
+import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiPost } from "@/lib/api"
+import { apiPost, fetchMe } from "@/lib/api"
 
 type Step = "account" | "garmin" | "mfa" | "syncing"
 
 export default function Setup() {
   const navigate = useNavigate()
-  const [step, setStep] = useState<Step>("account")
+  // A signed-in user arrives here to reconnect Garmin, not to make an account.
+  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false })
+  const [chosenStep, setStep] = useState<Step | null>(null)
+  const step: Step = chosenStep ?? (me.data ? "garmin" : "account")
   const [form, setForm] = useState({
     username: "",
     password: "",
@@ -73,6 +77,8 @@ export default function Setup() {
   function finish() {
     setTimeout(() => navigate("/"), 1500)
   }
+
+  if (me.isLoading) return null
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4 sm:p-6">
