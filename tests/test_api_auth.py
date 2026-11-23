@@ -1,8 +1,11 @@
+import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 
 from garmin_dashboard import auth
+from garmin_dashboard.app import create_app
+from garmin_dashboard.config import Settings
 
 DAY = 60 * 60 * 24
 LOGIN = {"username": "alice", "password": "pw123456"}
@@ -182,3 +185,29 @@ def test_an_idle_session_expires(client, conn, monkeypatch):
     client.post("/api/auth/login", json=LOGIN)
     clock["now"] += auth.SESSION_MAX_AGE + 1
     assert client.get("/api/auth/me").status_code == 401
+
+
+def _session_cookie_attributes(response) -> list[str] | None:
+    for header in response.headers.get_list("set-cookie"):
+        if header.startswith(f"{auth.SESSION_COOKIE}="):
+            return [part.strip().lower() for part in header.split(";")]
+    return None
+
+
+@pytest.mark.parametrize("secure", [False, True])
+def test_session_cookies_are_secure_only_when_configured(tmp_path, secure):
+    """Behind HTTPS the cookie must never travel over plain HTTP; on a plain
+    HTTP LAN a Secure cookie would never be sent back at all."""
+    app = create_app(Settings(data_dir=tmp_path, secure_cookies=secure))
+    auth.create_user(app.state.conn, "alice", "pw123456")
+    with TestClient(app, base_url="https://testserver") as client:
+        responses = [
+            client.post(
+                "/api/setup/account", json={"username": "bob", "password": "pw123456"}
+            ),
+            client.post("/api/auth/login", json=LOGIN),
+            client.get("/api/auth/me"),
+            client.post("/api/auth/logout"),
+        ]
+    for response in responses:
+        assert ("secure" in _session_cookie_attributes(response)) is secure

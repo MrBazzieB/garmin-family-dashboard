@@ -52,7 +52,7 @@ def logout(request: Request, response: Response) -> dict[str, bool]:
     session_id = token and auth.read_session(request.app.state.session_secret, token)
     if session_id:
         auth.delete_session(request.app.state.conn, session_id)
-    response.delete_cookie(auth.SESSION_COOKIE)
+    auth.clear_session_cookie(request, response)
     return {"ok": True}
 
 
@@ -65,5 +65,5 @@ def me(
     session_id = request.state.session_id
     if not auth.touch_session(request.app.state.conn, session_id):
         raise HTTPException(status_code=401, detail="Session ended")
-    auth.set_session_cookie(response, request.app.state.session_secret, session_id)
+    auth.set_session_cookie(request, response, session_id)
     return to_user_response(user)

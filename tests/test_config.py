@@ -14,6 +14,7 @@ def test_defaults_when_no_config_file(tmp_path, monkeypatch):
     assert settings.sync_hour == 7
     assert settings.backfill_days == 365
     assert settings.allow_registration is True
+    assert settings.secure_cookies is False
 
 
 def test_yaml_values_override_defaults(tmp_path, monkeypatch):

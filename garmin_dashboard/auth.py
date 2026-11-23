@@ -126,21 +126,31 @@ def sign_session(secret: str, session_id: str) -> str:
     return _serializer(secret).dumps({"session_id": session_id})
 
 
-def set_session_cookie(response: Response, secret: str, session_id: str) -> None:
+def set_session_cookie(request: Request, response: Response, session_id: str) -> None:
     """Persistent (Max-Age), so the session outlives the browser or installed
     app process; re-issued on every /me so an active device stays signed in."""
     response.set_cookie(
         SESSION_COOKIE,
-        sign_session(secret, session_id),
+        sign_session(request.app.state.session_secret, session_id),
         httponly=True,
         samesite="lax",
         max_age=SESSION_MAX_AGE,
+        secure=request.app.state.settings.secure_cookies,
+    )
+
+
+def clear_session_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE,
+        httponly=True,
+        samesite="lax",
+        secure=request.app.state.settings.secure_cookies,
     )
 
 
 def start_session(request: Request, response: Response, user_id: int) -> None:
     session_id = create_session(request.app.state.conn, user_id)
-    set_session_cookie(response, request.app.state.session_secret, session_id)
+    set_session_cookie(request, response, session_id)
 
 
 def read_session(secret: str, token: str) -> str | None:
