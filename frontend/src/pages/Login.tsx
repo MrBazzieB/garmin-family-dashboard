@@ -19,7 +19,14 @@ export default function Login() {
   // Asked fresh under its own key: a cached ["me"] can outlive a sign-out.
   const session = useQuery({
     queryKey: ["session-probe"],
-    queryFn: fetchMe,
+    queryFn: async () => {
+      const user = await fetchMe()
+      // Hand Gate the identity before redirecting to it, so a stale failed
+      // (or still in-flight) ["me"] can't bounce the user back here.
+      await queryClient.cancelQueries({ queryKey: ["me"] })
+      queryClient.setQueryData(["me"], user)
+      return user
+    },
     retry: false,
     staleTime: 0,
     gcTime: 0,

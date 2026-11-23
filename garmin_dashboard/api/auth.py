@@ -40,13 +40,19 @@ def login(payload: LoginRequest, request: Request, response: Response) -> UserRe
     user_id = auth.authenticate(conn, payload.username, payload.password)
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid username or password")
-    auth.set_session_cookie(response, request.app.state.session_secret, user_id)
+    auth.start_session(request, response, user_id)
     return to_user_response(auth.get_user(conn, user_id))
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict[str, bool]:
-    response.delete_cookie(auth.SESSION_COOKIE)
+def logout(request: Request, response: Response) -> dict[str, bool]:
+    # Revoke the session itself, so a cookie re-issued by a /me still in
+    # flight is as dead as the one cleared here.
+    token = request.cookies.get(auth.SESSION_COOKIE)
+    session_id = token and auth.read_session(request.app.state.session_secret, token)
+    if session_id:
+        auth.delete_session(request.app.state.conn, session_id)
+    auth.clear_session_cookie(request, response)
     return {"ok": True}
 
 
@@ -56,5 +62,8 @@ def me(
     request: Request,
     response: Response,
 ) -> UserResponse:
-    auth.set_session_cookie(response, request.app.state.session_secret, user["id"])
+    session_id = request.state.session_id
+    if not auth.touch_session(request.app.state.conn, session_id):
+        raise HTTPException(status_code=401, detail="Session ended")
+    auth.set_session_cookie(request, response, session_id)
     return to_user_response(user)

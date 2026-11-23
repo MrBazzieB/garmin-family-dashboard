@@ -120,3 +120,26 @@ def test_spa_serves_root_static_files_but_not_outside_dist(tmp_path, monkeypatch
         ):
             assert "SECRET" not in tc.get(probe).text
         assert "SPA_MARKER" in tc.get("/plans/3").text
+
+
+def test_spa_serves_only_plain_public_root_files(tmp_path, monkeypatch):
+    """Only what Vite copies from public/ belongs at the root: no dotfiles
+    (a stray .env), no directories, and a malformed name falls back to the
+    SPA instead of a 500."""
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>SPA_MARKER</html>")
+    (dist / "manifest.webmanifest").write_text('{"start_url": "/"}')
+    (dist / "icon-192.png").write_bytes(b"PNG_ICON")
+    (dist / ".env").write_text("SECRET=1")
+    (dist / "icons").mkdir()
+    monkeypatch.setattr(garmin_dashboard.app, "FRONTEND_DIST", dist)
+
+    app = create_app(Settings(data_dir=tmp_path / "data"))
+    with TestClient(app, raise_server_exceptions=False) as tc:
+        assert tc.get("/manifest.webmanifest").json() == {"start_url": "/"}
+        assert tc.get("/icon-192.png").content == b"PNG_ICON"
+        for probe in ("/%00", "/a%00b", "/icons", "/icons/", "/.env", "/%2Eenv"):
+            response = tc.get(probe)
+            assert response.status_code == 200, probe
+            assert "SPA_MARKER" in response.text, probe

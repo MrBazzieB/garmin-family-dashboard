@@ -1,10 +1,11 @@
 import secrets
 import sqlite3
+import time
 from pathlib import Path
 
 import bcrypt
 from fastapi import HTTPException, Request, Response
-from itsdangerous import BadSignature, URLSafeTimedSerializer
+from itsdangerous import BadSignature, TimestampSigner, URLSafeTimedSerializer
 
 from garmin_dashboard.db import ConnectionLike
 
@@ -71,41 +72,105 @@ def load_or_create_secret(path: Path) -> str:
     return secret
 
 
-def sign_session(secret: str, user_id: int) -> str:
-    return URLSafeTimedSerializer(secret, salt=_SALT).dumps({"user_id": user_id})
+def now() -> int:
+    """The session clock, in epoch seconds; tests advance it to expire
+    sessions."""
+    return int(time.time())
 
 
-def set_session_cookie(response: Response, secret: str, user_id: int) -> None:
+class _Signer(TimestampSigner):
+    def get_timestamp(self) -> int:
+        return now()
+
+
+def _serializer(secret: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(secret, salt=_SALT, signer=_Signer)
+
+
+def create_session(conn: ConnectionLike, user_id: int) -> str:
+    """A new revocable session; expired ones are pruned on the way."""
+    session_id = secrets.token_urlsafe(32)
+    at = now()
+    conn.execute(
+        "DELETE FROM sessions WHERE last_seen_at <= ?", (at - SESSION_MAX_AGE,)
+    )
+    conn.execute(
+        "INSERT INTO sessions (id, user_id, created_at, last_seen_at)"
+        " VALUES (?, ?, ?, ?)",
+        (session_id, user_id, at, at),
+    )
+    return session_id
+
+
+def session_user(conn: ConnectionLike, session_id: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id"
+        " WHERE sessions.id = ? AND sessions.last_seen_at > ?",
+        (session_id, now() - SESSION_MAX_AGE),
+    ).fetchone()
+
+
+def touch_session(conn: ConnectionLike, session_id: str) -> bool:
+    """Mark the session seen now; False once it has been revoked."""
+    cur = conn.execute(
+        "UPDATE sessions SET last_seen_at = ? WHERE id = ?", (now(), session_id)
+    )
+    return cur.rowcount == 1
+
+
+def delete_session(conn: ConnectionLike, session_id: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+
+
+def sign_session(secret: str, session_id: str) -> str:
+    return _serializer(secret).dumps({"session_id": session_id})
+
+
+def set_session_cookie(request: Request, response: Response, session_id: str) -> None:
     """Persistent (Max-Age), so the session outlives the browser or installed
     app process; re-issued on every /me so an active device stays signed in."""
     response.set_cookie(
         SESSION_COOKIE,
-        sign_session(secret, user_id),
+        sign_session(request.app.state.session_secret, session_id),
         httponly=True,
         samesite="lax",
         max_age=SESSION_MAX_AGE,
+        secure=request.app.state.settings.secure_cookies,
     )
 
 
-def read_session(secret: str, token: str) -> int | None:
+def clear_session_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE,
+        httponly=True,
+        samesite="lax",
+        secure=request.app.state.settings.secure_cookies,
+    )
+
+
+def start_session(request: Request, response: Response, user_id: int) -> None:
+    session_id = create_session(request.app.state.conn, user_id)
+    set_session_cookie(request, response, session_id)
+
+
+def read_session(secret: str, token: str) -> str | None:
     try:
-        data = URLSafeTimedSerializer(secret, salt=_SALT).loads(
-            token, max_age=SESSION_MAX_AGE
-        )
+        data = _serializer(secret).loads(token, max_age=SESSION_MAX_AGE)
     except BadSignature:
         return None
-    user_id = data.get("user_id") if isinstance(data, dict) else None
-    return int(user_id) if isinstance(user_id, int) else None
+    session_id = data.get("session_id") if isinstance(data, dict) else None
+    return session_id if isinstance(session_id, str) else None
 
 
 def current_user(request: Request) -> sqlite3.Row:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    user_id = read_session(request.app.state.session_secret, token)
-    if user_id is None:
+    session_id = read_session(request.app.state.session_secret, token)
+    if session_id is None:
         raise HTTPException(status_code=401, detail="Invalid session")
-    user = get_user(request.app.state.conn, user_id)
+    user = session_user(request.app.state.conn, session_id)
     if user is None:
-        raise HTTPException(status_code=401, detail="Unknown user")
+        raise HTTPException(status_code=401, detail="Session ended")
+    request.state.session_id = session_id
     return user

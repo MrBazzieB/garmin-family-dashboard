@@ -133,6 +133,47 @@ def test_test_connection_uses_stored_key_when_omitted(app, client, conn):
     assert configs[0].api_key == "sk-stored"
 
 
+def _instance_defaults(app):
+    app.state.settings = app.state.settings.model_copy(
+        update={
+            "llm_provider": "openai_compatible",
+            "llm_api_url": "https://api.deepseek.com",
+            "llm_model": "deepseek-flash",
+            "llm_api_key": "sk-instance",
+        }
+    )
+
+
+def test_test_connection_resolves_the_key_exactly_as_chat_does(app, client, conn):
+    """After a key-less save against the instance endpoint, chat inherits the
+    instance key; testing that same config must too, or it fails a config
+    that works."""
+    _login(client, conn)
+    _instance_defaults(app)
+    payload = {
+        "provider": "openai_compatible",
+        "api_url": "https://api.deepseek.com/",
+        "model": "deepseek-pro",
+    }
+    client.put("/api/coach/settings", json=payload)
+    configs = _use_llm(app, ScriptedLLM(text("OK"), text("hi")))
+
+    client.post("/api/coach/settings/test", json=payload)
+    client.post("/api/coach/chat", json={"message": "x"})
+    assert [c.api_key for c in configs] == ["sk-instance", "sk-instance"]
+
+
+def test_test_connection_never_sends_the_instance_key_elsewhere(app, client, conn):
+    _login(client, conn)
+    _instance_defaults(app)
+    configs = _use_llm(app, ScriptedLLM(text("OK")))
+    client.post(
+        "/api/coach/settings/test",
+        json={"provider": "local", "api_url": "http://my-laptop:8081/v1", "model": "m"},
+    )
+    assert configs[0].api_key is None
+
+
 def test_test_connection_does_not_save(app, client, conn):
     uid = _login(client, conn)
     _use_llm(app, ScriptedLLM(text("OK")))

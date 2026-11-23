@@ -40,6 +40,23 @@ def _find_frontend_dist() -> Path:
 FRONTEND_DIST = _find_frontend_dist()
 
 
+def _public_root_file(name: str) -> Path | None:
+    """A plain file at the root of dist/, as Vite copies them from public/
+    (icons, manifest). No subpaths, dotfiles, or directories; resolve() keeps
+    a crafted name (or symlink) from escaping dist/, and a malformed one
+    (an embedded NUL) is just not a file."""
+    if not name or "/" in name or name.startswith("."):
+        return None
+    try:
+        root = FRONTEND_DIST.resolve()
+        candidate = (root / name).resolve()
+        if candidate.parent == root and candidate.is_file():
+            return candidate
+    except ValueError, OSError:
+        pass
+    return None
+
+
 def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     migration_conn = db.connect(settings.db_path)
@@ -96,11 +113,8 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
         def spa(full_path: str) -> FileResponse:
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404)
-            # Root files copied from public/ (icons, manifest); resolve() keeps
-            # a crafted path from escaping dist/.
-            root = FRONTEND_DIST.resolve()
-            candidate = (root / full_path).resolve()
-            if full_path and candidate.parent == root and candidate.is_file():
+            candidate = _public_root_file(full_path)
+            if candidate is not None:
                 media = (
                     "application/manifest+json"
                     if candidate.suffix == ".webmanifest"

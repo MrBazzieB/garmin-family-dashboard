@@ -65,6 +65,7 @@ Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
 | `sync_hour` | `7` | Local hour (0–23) for the automatic daily sync |
 | `backfill_days` | `365` | Days of history pulled when an account is first linked |
 | `allow_registration` | `true` | Whether new accounts can be created |
+| `secure_cookies` | `false` | Mark the session cookie `Secure` so browsers only send it over HTTPS. Set `true` when the dashboard is served over HTTPS (e.g. behind a TLS-terminating proxy or CDN); leave `false` on plain-HTTP LAN installs, where a `Secure` cookie would never be sent back |
 | `intraday_retention_days` | `7` | Days of minute-level intraday detail (heart rate, stress, Body Battery, SpO2, respiration) kept; older days are pruned after each sync — daily aggregates are unaffected |
 
 `GARMIN_DATA_DIR` (default `./data`, `/data` in the container) sets the data
@@ -93,11 +94,19 @@ For instance-wide seed defaults, add these optional keys to `config.yaml`:
 - `llm_api_url` — endpoint URL
 - `llm_model` — model name or identifier
 - `llm_api_key` — API key (if applicable)
+- `coach_settings_locked` — `true` gives every user the instance LLM above;
+  per-user coach settings are ignored and the Settings form is read-only
+  (default `false`)
 
-A user's saved settings always override instance defaults. Chart data and chat
-messages are sent to whichever provider you configure. API keys are stored in
-`garmin.db` on your machine. The coach can read your synced data; its only
-writes are goal and training-plan proposals you must explicitly accept.
+Unless `coach_settings_locked` is set, a user's saved settings override the
+instance defaults. A user who saves settings without a key against the
+instance's own `llm_api_url` keeps using the instance key; that key is never
+sent to any other endpoint.
+
+Chart data and chat messages are sent to whichever provider you configure. API
+keys are stored in `garmin.db` on your machine. The coach can read your synced
+data; its only writes are goal and training-plan proposals you must explicitly
+accept.
 
 ## Local development
 
@@ -132,7 +141,7 @@ cd frontend && npm test    # frontend
   obtain an OAuth token; only the token files are persisted, under
   `<data_dir>/tokens/<user_id>/` with `0600` permissions.
 - Dashboard account passwords are stored as bcrypt hashes. Sessions are signed
-  cookies.
+  cookies naming a server-side session; signing out revokes it.
 
 ## LAN only — not hardened for the public internet
 

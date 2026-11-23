@@ -13,14 +13,21 @@ def test_migrate_creates_expected_tables(tmp_path):
         row["name"]
         for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
-    assert {"users", "daily_summary", "sleep", "activities", "body_comp"} <= names
+    assert {
+        "users",
+        "sessions",
+        "daily_summary",
+        "sleep",
+        "activities",
+        "body_comp",
+    } <= names
 
 
 def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 9
+    assert first == second == 10
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):

@@ -50,10 +50,34 @@ def test_unknown_username_still_hashes_so_timing_does_not_leak_accounts(
 
 
 def test_expired_session_cookie_is_rejected(monkeypatch):
-    token = auth.sign_session("secret", 1)
-    assert auth.read_session("secret", token) == 1
+    token = auth.sign_session("secret", "session-id")
+    assert auth.read_session("secret", token) == "session-id"
     monkeypatch.setattr(auth, "SESSION_MAX_AGE", -1)
     assert auth.read_session("secret", token) is None
+
+
+def test_a_session_unseen_for_the_max_age_is_gone(conn, monkeypatch):
+    """The row, not just the cookie signature, bounds a session's life."""
+    clock = {"now": 1_800_000_000}
+    monkeypatch.setattr(auth, "now", lambda: clock["now"])
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    session_id = auth.create_session(conn, user_id)
+    clock["now"] += auth.SESSION_MAX_AGE - 1
+    assert auth.session_user(conn, session_id)["id"] == user_id
+    clock["now"] += 1
+    assert auth.session_user(conn, session_id) is None
+
+
+def test_creating_a_session_prunes_expired_ones(conn, monkeypatch):
+    clock = {"now": 1_800_000_000}
+    monkeypatch.setattr(auth, "now", lambda: clock["now"])
+    user_id = auth.create_user(conn, "alice", "pw123456")
+    stale = auth.create_session(conn, user_id)
+    clock["now"] += auth.SESSION_MAX_AGE
+    fresh = auth.create_session(conn, user_id)
+    ids = {row["id"] for row in conn.execute("SELECT id FROM sessions")}
+    assert ids == {fresh}
+    assert stale not in ids
 
 
 def test_secret_is_generated_once_and_reused(tmp_path):

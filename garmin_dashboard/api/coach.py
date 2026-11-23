@@ -104,7 +104,9 @@ def test_connection(
         provider=payload.provider,
         api_url=payload.api_url,
         model=payload.model,
-        api_key=api_key or None,
+        api_key=coach.resolve_api_key(
+            payload.api_url, api_key, request.app.state.settings
+        ),
     )
     try:
         factory(config).chat(
