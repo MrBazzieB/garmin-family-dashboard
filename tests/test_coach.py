@@ -133,8 +133,9 @@ def test_thinking_flag_round_trips_and_resets_to_none(conn, settings):
     assert coach.load_coach_config(data, settings).thinking is None
 
 
-def test_yaml_seed_never_sets_thinking(conn, settings):
-    # The YAML-seed path has no thinking field at all — it must always be None.
+def test_yaml_seed_sends_no_thinking_flag_unless_configured(conn, settings):
+    # Byte-identical requests by default: the seed sends no thinking flag
+    # unless the instance opts in with llm_thinking.
     uid = _user(conn)
     seeded = settings.model_copy(
         update={
@@ -145,6 +146,31 @@ def test_yaml_seed_never_sets_thinking(conn, settings):
     )
     config = coach.load_coach_config(UserData(conn, uid, TODAY), seeded)
     assert config.thinking is None
+
+
+def test_instance_thinking_reaches_every_user_when_settings_are_locked(conn, settings):
+    """With coach settings locked, the per-user toggle can't be saved, so
+    the only way to switch DeepSeek's thinking off (which truncated profile
+    generation) is the instance setting — and it must win over anything a
+    user stored before the lock."""
+    uid = _user(conn)
+    data = UserData(conn, uid, TODAY)
+    coach.save_coach_settings(data, "local", "http://mine/v1", "m", None)
+    locked = _instance_key_settings(settings).model_copy(
+        update={"coach_settings_locked": True, "llm_thinking": "disabled"}
+    )
+    config = coach.load_coach_config(data, locked)
+    assert (config.api_url, config.thinking) == ("https://api.deepseek.com", "disabled")
+
+
+def test_a_users_own_settings_keep_their_own_thinking_choice(conn, settings):
+    uid = _user(conn)
+    data = UserData(conn, uid, TODAY)
+    coach.save_coach_settings(data, "local", "http://mine/v1", "m", None)
+    instance = _instance_key_settings(settings).model_copy(
+        update={"llm_thinking": "disabled"}
+    )
+    assert coach.load_coach_config(data, instance).thinking is None
 
 
 from datetime import timedelta

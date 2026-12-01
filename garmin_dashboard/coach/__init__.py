@@ -68,7 +68,7 @@ def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | Non
             api_url=settings.llm_api_url,
             model=settings.llm_model,
             api_key=settings.llm_api_key or None,
-            thinking=None,
+            thinking=settings.llm_thinking,
         )
     return None
 

@@ -60,6 +60,18 @@ def test_llm_seed_fields_load_from_yaml(tmp_path):
     assert s.llm_api_url == "http://localhost:8081/v1"
 
 
+def test_llm_thinking_defaults_off_and_rejects_unknown_values(tmp_path):
+    """Only "disabled" exists; a typo must fail at startup rather than be
+    sent to the provider as an unknown request field."""
+    assert Settings().llm_thinking is None
+    p = tmp_path / "config.yaml"
+    p.write_text("llm_thinking: disabled\n")
+    assert load_settings(p).llm_thinking == "disabled"
+    p.write_text("llm_thinking: off\n")
+    with pytest.raises(ValidationError, match="llm_thinking"):
+        load_settings(p)
+
+
 def test_unknown_llm_provider_fails_at_load(tmp_path):
     p = tmp_path / "config.yaml"
     p.write_text("llm_provider: bogus\n")

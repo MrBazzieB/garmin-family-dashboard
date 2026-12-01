@@ -96,6 +96,10 @@ For instance-wide seed defaults, add these optional keys to `config.yaml`:
 - `llm_api_url` — endpoint URL
 - `llm_model` — model name or identifier
 - `llm_api_key` — API key (if applicable)
+- `llm_thinking` — `disabled` turns off DeepSeek-style model thinking for the
+  instance LLM (OpenAI-compatible and local endpoints only). Reasoning models
+  count thinking against the output budget, which can cut a profile short.
+  Users with their own settings set this per user in Settings instead.
 - `coach_settings_locked` — `true` gives every user the instance LLM above;
   per-user coach settings are ignored and the Settings form is read-only
   (default `false`)

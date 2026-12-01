@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -24,6 +25,9 @@ class Settings(BaseModel):
     llm_api_url: str | None = None
     llm_model: str | None = None
     llm_api_key: str | None = None
+    # "disabled" adds DeepSeek's {"thinking": {"type": "disabled"}} to every
+    # instance-LLM request; only openai_compatible/local endpoints read it.
+    llm_thinking: Literal["disabled"] | None = None
     # When true, every user gets the instance LLM above; per-user coach
     # settings are ignored and can't be changed.
     coach_settings_locked: bool = False
