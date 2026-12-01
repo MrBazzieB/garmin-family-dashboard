@@ -7,6 +7,7 @@ import pytest
 
 from garmin_dashboard import llm, profile
 from garmin_dashboard.api import deps
+from garmin_dashboard.api import profile as profile_api
 from tests.clock import TODAY
 from tests.llm_fakes import ScriptedLLM, text
 
@@ -60,6 +61,8 @@ def test_get_profile_default_shape(client, conn):
         "user_notes": None,
         "memories": [],
         "has_data": False,
+        "generating": False,
+        "generate_error": None,
     }
 
 
@@ -109,51 +112,117 @@ def test_generate_503_when_unconfigured(client, conn):
 def test_generate_409_without_data(app, client, conn):
     _login(client, conn)
     _configure(client)
-    _use_llm(app, ScriptedLLM(text("never")))
+    fake = ScriptedLLM(text("never"))
+    _use_llm(app, fake)
     response = client.post("/api/coach/profile/generate")
     assert response.status_code == 409
     assert "no synced data" in response.json()["detail"]
+    assert fake.calls == []
 
 
-def test_generate_502_when_provider_down(app, client, conn):
-    uid = _login(client, conn)
-    _configure(client)
-    _seed_activity(conn, uid)
-    _use_llm(app, ScriptedLLM(llm.LLMError("connection failed", retryable=True)))
-    response = client.post("/api/coach/profile/generate")
-    assert response.status_code == 502
-    assert "connection failed" in response.json()["detail"]
-    assert client.get("/api/coach/profile").json()["ai_text"] is None
-
-
-def test_generate_success_returns_profile(app, client, conn):
+def test_generate_runs_in_the_background_and_the_profile_reports_it(app, client, conn):
+    """Generation can outlast CloudFront's 60 s origin timeout (and a slow
+    local model's 120 s), so the request only starts it: 202 with
+    generating=true, and the result lands on the profile for the page to
+    poll."""
     uid = _login(client, conn)
     _configure(client)
     _seed_activity(conn, uid)
     _use_llm(app, ScriptedLLM(text("## Training pattern\nRuns.")))
-    body = client.post("/api/coach/profile/generate").json()
-    assert body["ok"] is True
-    assert body["profile"]["ai_text"] == "## Training pattern\nRuns."
-    assert body["profile"]["ai_model"] == "local/m"
-    assert body["profile"]["ai_generated_at"] is not None
-    assert body["profile"]["has_data"] is True
+    response = client.post("/api/coach/profile/generate")
+    assert response.status_code == 202
+    assert response.json()["generating"] is True
+    body = client.get("/api/coach/profile").json()
+    assert body["generating"] is False
+    assert body["generate_error"] is None
+    assert body["ai_text"] == "## Training pattern\nRuns."
+    assert body["ai_model"] == "local/m"
+    assert body["ai_generated_at"] is not None
 
 
-def test_generate_refusal_is_200_ok_false(app, client, conn):
-    """A refusal is an expected outcome, not a transport error: the previous
-    profile must survive untouched so the UI can show the model's own words."""
+def test_a_running_generation_is_not_started_twice(app, client, conn):
+    """Two tabs (or a double click) must not pay for two model calls whose
+    results race to overwrite each other."""
+    uid = _login(client, conn)
+    _configure(client)
+    _seed_activity(conn, uid)
+    fake = ScriptedLLM(text("never"))
+    _use_llm(app, fake)
+    app.state.profile_jobs[uid] = profile_api.Job(running=True)
+    response = client.post("/api/coach/profile/generate")
+    assert response.status_code == 202
+    assert response.json()["generating"] is True
+    assert fake.calls == []
+
+
+def test_generate_failure_is_reported_on_the_profile(app, client, conn):
+    """The provider being down used to be a 502 on the request; with the
+    request gone, the message must reach the page through the profile, and
+    nothing may be stored."""
+    uid = _login(client, conn)
+    _configure(client)
+    _seed_activity(conn, uid)
+    _use_llm(app, ScriptedLLM(llm.LLMError("connection failed", retryable=True)))
+    assert client.post("/api/coach/profile/generate").status_code == 202
+    body = client.get("/api/coach/profile").json()
+    assert body["generating"] is False
+    assert "connection failed" in body["generate_error"]
+    assert body["ai_text"] is None
+
+
+def test_generate_refusal_keeps_the_previous_profile(app, client, conn):
+    """A refusal is an expected outcome: the previous profile survives
+    untouched and the model's own words are shown."""
     uid = _login(client, conn)
     _configure(client)
     _seed_activity(conn, uid)
     profile.save_profile(conn, uid, ai_text="previous")
     _use_llm(app, ScriptedLLM(text("", "refusal")))
-    response = client.post("/api/coach/profile/generate")
-    assert response.status_code == 200
-    body = response.json()
-    assert body["ok"] is False
-    assert "declined" in body["message"]
-    assert body["profile"] is None
-    assert client.get("/api/coach/profile").json()["ai_text"] == "previous"
+    client.post("/api/coach/profile/generate")
+    body = client.get("/api/coach/profile").json()
+    assert "declined" in body["generate_error"]
+    assert body["ai_text"] == "previous"
+
+
+def test_a_new_generation_clears_the_last_error(app, client, conn):
+    uid = _login(client, conn)
+    _configure(client)
+    _seed_activity(conn, uid)
+    _use_llm(app, ScriptedLLM(text("", "refusal"), text("## Training pattern")))
+    client.post("/api/coach/profile/generate")
+    assert client.get("/api/coach/profile").json()["generate_error"] is not None
+    client.post("/api/coach/profile/generate")
+    body = client.get("/api/coach/profile").json()
+    assert body["generate_error"] is None
+    assert body["ai_text"] == "## Training pattern"
+
+
+def test_an_unexpected_failure_does_not_leave_generation_stuck(app, client, conn):
+    """A bug in generation must not leave generating=true forever: the page
+    would poll and disable the button until the server restarts."""
+    uid = _login(client, conn)
+    _configure(client)
+    _seed_activity(conn, uid)
+    _use_llm(app, ScriptedLLM(RuntimeError("bug")))
+    client.post("/api/coach/profile/generate")
+    body = client.get("/api/coach/profile").json()
+    assert body["generating"] is False
+    assert (
+        body["generate_error"] == "Building the profile failed unexpectedly. Try again."
+    )
+
+
+def test_generation_state_is_per_user(app, client, conn):
+    uid = _login(client, conn)
+    _configure(client)
+    _seed_activity(conn, uid)
+    _use_llm(app, ScriptedLLM(llm.LLMError("A-SECRET-ERROR")))
+    client.post("/api/coach/profile/generate")
+    client.post("/api/auth/logout")
+    _login(client, conn, "other")
+    body = client.get("/api/coach/profile").json()
+    assert body["generating"] is False
+    assert body["generate_error"] is None
 
 
 def test_memories_listed_and_deleted(client, conn):

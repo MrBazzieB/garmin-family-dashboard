@@ -1,18 +1,43 @@
 """Athlete profile + coach memories routes (M16). Reading and editing the
 profile is the user's own data and needs no LLM; only generate requires a
 configured coach. 404 bodies for foreign and never-existed memory ids are
-byte-identical so existence is not leaked."""
+byte-identical so existence is not leaked.
 
+Generation runs in the background: one model call can outlast CloudFront's
+60 s origin timeout, so the request only starts it and the profile reports
+`generating` and the last `generate_error` until the page sees the result.
+Job state is in memory (app.state.profile_jobs): a restart ends the job and
+forgets it, so nothing is ever stuck."""
+
+import logging
 import sqlite3
-from typing import Annotated
+import threading
+from dataclasses import dataclass
+from datetime import date
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from garmin_dashboard import auth, llm, profile
 from garmin_dashboard.api.deps import CoachConfig, CoachLLM, CurrentUserData
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/coach/profile", tags=["profile"])
+
+UNEXPECTED_FAILURE = "Building the profile failed unexpectedly. Try again."
+
+
+@dataclass
+class Job:
+    running: bool = False
+    error: str | None = None
+
+
+# Guards check-and-start across request threads; one lock is plenty for a
+# household's worth of users.
+_JOBS_LOCK = threading.Lock()
 
 
 class MemoryOut(BaseModel):
@@ -28,6 +53,10 @@ class ProfileOut(BaseModel):
     user_notes: str | None
     memories: list[MemoryOut]
     has_data: bool
+    # A background build is in progress; the page polls until it is false.
+    generating: bool
+    # Why the last build stored nothing (refusal, truncation, provider down).
+    generate_error: str | None
 
 
 class ProfileIn(BaseModel):
@@ -43,14 +72,10 @@ class ProfileIn(BaseModel):
         return self
 
 
-class GenerateOut(BaseModel):
-    ok: bool
-    profile: ProfileOut | None = None
-    message: str | None = None
-
-
-def _profile_out(conn, user_id: int) -> ProfileOut:
+def _profile_out(app: Any, user_id: int) -> ProfileOut:
+    conn = app.state.conn
     row = profile.get_profile(conn, user_id)
+    job = app.state.profile_jobs.get(user_id) or Job()
     return ProfileOut(
         ai_text=row["ai_text"] if row else None,
         ai_generated_at=row["ai_generated_at"] if row else None,
@@ -58,6 +83,8 @@ def _profile_out(conn, user_id: int) -> ProfileOut:
         user_notes=row["user_notes"] if row else None,
         memories=[MemoryOut(**dict(m)) for m in profile.list_memories(conn, user_id)],
         has_data=profile.has_data(conn, user_id),
+        generating=job.running,
+        generate_error=job.error,
     )
 
 
@@ -65,7 +92,7 @@ def _profile_out(conn, user_id: int) -> ProfileOut:
 def read_profile(
     request: Request, user: Annotated[sqlite3.Row, Depends(auth.current_user)]
 ) -> ProfileOut:
-    return _profile_out(request.app.state.conn, int(user["id"]))
+    return _profile_out(request.app, int(user["id"]))
 
 
 @router.put("", response_model=ProfileOut)
@@ -74,32 +101,63 @@ def put_profile(
     request: Request,
     user: Annotated[sqlite3.Row, Depends(auth.current_user)],
 ) -> ProfileOut:
-    conn = request.app.state.conn
     user_id = int(user["id"])
     profile.save_profile(
-        conn, user_id, ai_text=payload.ai_text, user_notes=payload.user_notes
+        request.app.state.conn,
+        user_id,
+        ai_text=payload.ai_text,
+        user_notes=payload.user_notes,
     )
-    return _profile_out(conn, user_id)
+    return _profile_out(request.app, user_id)
 
 
-@router.post("/generate", response_model=GenerateOut)
+@router.post("/generate", response_model=ProfileOut, status_code=202)
 def generate_profile(
-    data: CurrentUserData, config: CoachConfig, client: CoachLLM
-) -> GenerateOut:
-    conn, user_id = data.conn, data.user_id
-    try:
-        result = profile.generate(
-            conn, user_id, client, f"{config.provider}/{config.model}", data.today
+    request: Request,
+    background: BackgroundTasks,
+    data: CurrentUserData,
+    config: CoachConfig,
+    client: CoachLLM,
+) -> ProfileOut:
+    """Start a build; 503 unconfigured and 409 without data are still
+    answered here, before anything runs."""
+    if not profile.has_data(data.conn, data.user_id):
+        raise HTTPException(status_code=409, detail="no synced data yet")
+    jobs = request.app.state.profile_jobs
+    with _JOBS_LOCK:
+        job = jobs.get(data.user_id)
+        start = not (job and job.running)
+        if start:
+            jobs[data.user_id] = Job(running=True)
+    if start:
+        background.add_task(
+            _run_generation,
+            request.app,
+            data.user_id,
+            client,
+            f"{config.provider}/{config.model}",
+            data.today,
         )
+    return _profile_out(request.app, data.user_id)
+
+
+def _run_generation(
+    app: Any, user_id: int, client: llm.LLM, ai_model: str, today: date
+) -> None:
+    error: str | None = None
+    try:
+        result = profile.generate(app.state.conn, user_id, client, ai_model, today)
+        if not result.ok:
+            error = result.message
     except profile.NoDataError:
-        raise HTTPException(status_code=409, detail="no synced data yet") from None
+        error = "no synced data yet"
     except llm.LLMError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from None
-    if not result.ok:
-        # An honest "couldn't write it" is an expected outcome, not a
-        # transport error: 200 with ok=false, the previous profile stays.
-        return GenerateOut(ok=False, message=result.message)
-    return GenerateOut(ok=True, profile=_profile_out(conn, user_id))
+        error = str(exc)
+    except Exception:
+        logger.exception("profile generation failed for user %s", user_id)
+        error = UNEXPECTED_FAILURE
+    with _JOBS_LOCK:
+        app.state.profile_jobs[user_id] = Job(running=False, error=error)
 
 
 @router.delete("/memories/{memory_id}")

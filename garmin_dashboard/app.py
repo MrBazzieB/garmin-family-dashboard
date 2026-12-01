@@ -78,6 +78,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app = FastAPI(title="Garmin Family Dashboard", lifespan=lifespan)
     app.state.settings = settings
     app.state.conn = conn
+    app.state.profile_jobs = {}
     app.state.session_secret = auth.load_or_create_secret(settings.session_secret_path)
     api_errors.install(app)
 

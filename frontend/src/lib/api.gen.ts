@@ -152,7 +152,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate Profile */
+        /**
+         * Generate Profile
+         * @description Start a build; 503 unconfigured and 409 without data are still
+         *     answered here, before anything runs.
+         */
         post: operations["generate_profile_api_coach_profile_generate_post"];
         delete?: never;
         options?: never;
@@ -1016,14 +1020,6 @@ export interface components {
             /** Gear */
             gear: components["schemas"]["GearItem"][];
         };
-        /** GenerateOut */
-        GenerateOut: {
-            /** Message */
-            message?: string | null;
-            /** Ok */
-            ok: boolean;
-            profile?: components["schemas"]["ProfileOut"] | null;
-        };
         /** GoalOut */
         GoalOut: {
             /** Achieved */
@@ -1331,6 +1327,10 @@ export interface components {
             ai_model: string | null;
             /** Ai Text */
             ai_text: string | null;
+            /** Generate Error */
+            generate_error: string | null;
+            /** Generating */
+            generating: boolean;
             /** Has Data */
             has_data: boolean;
             /** Memories */
@@ -1885,12 +1885,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GenerateOut"];
+                    "application/json": components["schemas"]["ProfileOut"];
                 };
             };
         };

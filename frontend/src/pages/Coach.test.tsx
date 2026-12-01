@@ -38,7 +38,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ai_model: "local/m",
       user_notes: null,
       memories: [],
-      has_data: true,
+      has_data: true,      generating: false,      generate_error: null,
     })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
@@ -79,7 +79,7 @@ beforeEach(() => {
     ai_model: "local/m",
     user_notes: null,
     memories: [],
-    has_data: true,
+    has_data: true,    generating: false,    generate_error: null,
   })
 })
 
@@ -243,7 +243,7 @@ describe("Coach", () => {
       ai_model: null,
       user_notes: null,
       memories: [],
-      has_data: true,
+      has_data: true,      generating: false,      generate_error: null,
     })
     renderPage()
     const link = await screen.findByRole("link", { name: /build it/i })

@@ -12,7 +12,7 @@ import {
   type Profile as ProfileData,
 } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
-import Profile from "@/pages/Profile"
+import Profile, { PROFILE_POLL_MS } from "@/pages/Profile"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -39,7 +39,7 @@ const EMPTY: ProfileData = {
   ai_model: null,
   user_notes: null,
   memories: [],
-  has_data: true,
+  has_data: true,  generating: false,  generate_error: null,
 }
 
 const FILLED: ProfileData = {
@@ -50,7 +50,7 @@ const FILLED: ProfileData = {
   memories: [
     { id: 4, content: "Left knee sore since Sunday.", created_at: "2026-09-02 07:00:00" },
   ],
-  has_data: true,
+  has_data: true,  generating: false,  generate_error: null,
 }
 
 function renderPage() {
@@ -77,22 +77,45 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks())
 
 describe("Profile", () => {
-  it("offers to build the profile when none exists and data is synced", async () => {
-    vi.mocked(generateProfile).mockResolvedValue({ ok: true, profile: FILLED, message: null })
-    vi.mocked(fetchProfile).mockResolvedValueOnce(EMPTY).mockResolvedValueOnce(FILLED)
-    renderPage()
-    const button = await screen.findByRole("button", { name: /build my profile/i })
-    expect(button).toBeEnabled()
-    await userEvent.click(button)
-    await waitFor(() => expect(generateProfile).toHaveBeenCalledTimes(1))
-    // the refetched profile renders as Markdown (bold → <strong>)
-    expect(await screen.findByText("three", { selector: "strong" })).toBeInTheDocument()
+  it("builds in the background and shows the profile once the poll sees it", async () => {
+    // A build can outlast the CDN's request timeout, so the request only starts
+    // it; the page polls the profile until generating clears.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(generateProfile).mockResolvedValue({ ...EMPTY, generating: true })
+      vi.mocked(fetchProfile).mockResolvedValueOnce(EMPTY).mockResolvedValue(FILLED)
+      renderPage()
+      const button = await screen.findByRole("button", { name: /build my profile/i })
+      expect(button).toBeEnabled()
+      await userEvent.click(button)
+      await waitFor(() => expect(generateProfile).toHaveBeenCalledTimes(1))
+      expect(
+        await screen.findByText(/building your profile… this can take a minute/i),
+      ).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: /building your profile/i })).toBeDisabled()
+      await vi.advanceTimersByTimeAsync(PROFILE_POLL_MS)
+      // the polled profile renders as Markdown (bold → <strong>)
+      expect(await screen.findByText("three", { selector: "strong" })).toBeInTheDocument()
+      expect(screen.queryByText(/this can take a minute/i)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it("shows the pending copy while building the first profile", async () => {
+  it("shows a build still running when the page is opened mid-build", async () => {
+    // the user may leave and come back; the server, not the page, knows
+    vi.mocked(fetchProfile).mockResolvedValue({ ...EMPTY, generating: true })
+    renderPage()
+    expect(
+      await screen.findByText(/building your profile… this can take a minute/i),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /building your profile/i })).toBeDisabled()
+  })
+
+  it("shows the pending copy while the build request is in flight", async () => {
     // regression: the pending copy used to require an existing ai_text, so it
     // never appeared during the very first build
-    let resolveGenerate!: (value: { ok: true; profile: ProfileData; message: null }) => void
+    let resolveGenerate!: (value: ProfileData) => void
     vi.mocked(generateProfile).mockReturnValueOnce(
       new Promise((resolve) => {
         resolveGenerate = resolve
@@ -103,7 +126,7 @@ describe("Profile", () => {
     expect(
       await screen.findByText(/building your profile… this can take a minute/i),
     ).toBeInTheDocument()
-    resolveGenerate({ ok: true, profile: FILLED, message: null })
+    resolveGenerate({ ...EMPTY, generating: true })
   })
 
   it("disables the build button until data is synced", async () => {
@@ -126,7 +149,7 @@ describe("Profile", () => {
 
   it("regenerate asks for confirmation and says notes and memories are kept", async () => {
     vi.mocked(fetchProfile).mockResolvedValue(FILLED)
-    vi.mocked(generateProfile).mockResolvedValue({ ok: true, profile: FILLED, message: null })
+    vi.mocked(generateProfile).mockResolvedValue({ ...FILLED, generating: true })
     renderPage()
     await userEvent.click(await screen.findByRole("button", { name: /regenerate/i }))
     expect(generateProfile).not.toHaveBeenCalled()
@@ -135,16 +158,27 @@ describe("Profile", () => {
     await waitFor(() => expect(generateProfile).toHaveBeenCalledTimes(1))
   })
 
-  it("shows the model's honest message when generation returns ok:false", async () => {
-    // structured-output failure must surface an honest message, never a silently wrong profile
-    vi.mocked(generateProfile).mockResolvedValue({
-      ok: false,
-      profile: null,
-      message: "The model declined to write a profile.",
+  it("shows why the last build stored nothing", async () => {
+    // a refusal or truncation must surface an honest message, never a silently
+    // wrong profile; the server reports it on the profile once the build ends
+    vi.mocked(fetchProfile).mockResolvedValue({
+      ...EMPTY,
+      generate_error: "The model declined to write a profile.",
     })
     renderPage()
-    await userEvent.click(await screen.findByRole("button", { name: /build my profile/i }))
     expect(await screen.findByText(/the model declined to write a profile/i)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /build my profile/i })).toBeEnabled()
+  })
+
+  it("hides the last error while a new build runs", async () => {
+    vi.mocked(fetchProfile).mockResolvedValue({
+      ...EMPTY,
+      generating: true,
+      generate_error: "The model declined to write a profile.",
+    })
+    renderPage()
+    expect(await screen.findByText(/this can take a minute/i)).toBeInTheDocument()
+    expect(screen.queryByText(/the model declined/i)).toBeNull()
   })
 
   it("links to Settings when generation answers 503", async () => {
@@ -156,11 +190,11 @@ describe("Profile", () => {
     expect(link).toHaveAttribute("href", "/settings")
   })
 
-  it("renders other generation errors inline", async () => {
-    vi.mocked(generateProfile).mockRejectedValue(new ApiError(502, "connection failed"))
+  it("renders other errors starting a build inline", async () => {
+    vi.mocked(generateProfile).mockRejectedValue(new ApiError(409, "no synced data yet"))
     renderPage()
     await userEvent.click(await screen.findByRole("button", { name: /build my profile/i }))
-    expect(await screen.findByText(/connection failed/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no synced data yet/i)).toBeInTheDocument()
   })
 
   it("edits the AI text and saves only ai_text", async () => {

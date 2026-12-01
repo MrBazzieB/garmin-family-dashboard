@@ -1361,40 +1361,6 @@
         "title": "GearResponse",
         "type": "object"
       },
-      "GenerateOut": {
-        "properties": {
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "profile": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProfileOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "GenerateOut",
-        "type": "object"
-      },
       "GoalOut": {
         "properties": {
           "achieved": {
@@ -2281,6 +2247,21 @@
             ],
             "title": "Ai Text"
           },
+          "generate_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generate Error"
+          },
+          "generating": {
+            "title": "Generating",
+            "type": "boolean"
+          },
           "has_data": {
             "title": "Has Data",
             "type": "boolean"
@@ -2310,7 +2291,9 @@
           "ai_model",
           "user_notes",
           "memories",
-          "has_data"
+          "has_data",
+          "generating",
+          "generate_error"
         ],
         "title": "ProfileOut",
         "type": "object"
@@ -3578,13 +3561,14 @@
     },
     "/api/coach/profile/generate": {
       "post": {
+        "description": "Start a build; 503 unconfigured and 409 without data are still\nanswered here, before anything runs.",
         "operationId": "generate_profile_api_coach_profile_generate_post",
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GenerateOut"
+                  "$ref": "#/components/schemas/ProfileOut"
                 }
               }
             },

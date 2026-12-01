@@ -37,7 +37,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ai_model: null,
       user_notes: null,
       memories: [],
-      has_data: true,
+      has_data: true,      generating: false,      generate_error: null,
     })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
@@ -240,7 +240,7 @@ describe("Settings", () => {
       ai_model: "local/m",
       user_notes: null,
       memories: [],
-      has_data: true,
+      has_data: true,      generating: false,      generate_error: null,
     })
     vi.mocked(saveCoachSettings).mockResolvedValue({
       provider: "local",

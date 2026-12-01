@@ -189,8 +189,8 @@ export const explainChart = (spec: ChartSpec) =>
 export type Memory = Schema["MemoryOut"]
 export type Profile = Schema["ProfileOut"]
 export const fetchProfile = () => apiGet<Profile>("/api/coach/profile")
-export const generateProfile = () =>
-  apiPost<Schema["GenerateOut"]>("/api/coach/profile/generate")
+// Starts a background build: answers 202 with the profile, generating: true.
+export const generateProfile = () => apiPost<Profile>("/api/coach/profile/generate")
 export const saveProfile = (body: Schema["ProfileIn"]) =>
   apiPut<Profile>("/api/coach/profile", body)
 export const deleteMemory = (id: number) =>

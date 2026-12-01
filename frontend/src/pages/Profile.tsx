@@ -17,11 +17,19 @@ import {
 const textareaClass =
   "w-full min-h-40 rounded-md border bg-transparent px-3 py-2 text-sm font-mono"
 
+// A build runs in the background on the server; while it does, the profile
+// says generating and the page re-reads it at this interval.
+export const PROFILE_POLL_MS = 2000
+
 // The coach's durable "who is this user" layer: an AI-written section the
 // user may edit, the user's own notes, and memories the coach saved in chat.
 export default function Profile() {
   const queryClient = useQueryClient()
-  const profile = useQuery({ queryKey: ["profile"], queryFn: fetchProfile })
+  const profile = useQuery({
+    queryKey: ["profile"],
+    queryFn: fetchProfile,
+    refetchInterval: (query) => (query.state.data?.generating ? PROFILE_POLL_MS : false),
+  })
   const [confirming, setConfirming] = useState(false)
   const [generateError, setGenerateError] = useState<{ status: number; message: string } | null>(null)
   const [editing, setEditing] = useState(false)
@@ -34,16 +42,14 @@ export default function Profile() {
     setNotes(profile.data.user_notes ?? "")
   }
 
+  // Starting a build answers with the profile (generating: true); polling
+  // takes it from there. 503 and 409 are still answered by the request.
   const generate = useMutation({
     mutationFn: generateProfile,
     onMutate: () => setGenerateError(null),
     onSuccess: (r) => {
       setConfirming(false)
-      if (r.ok) {
-        queryClient.invalidateQueries({ queryKey: ["profile"] })
-      } else {
-        setGenerateError({ status: 200, message: r.message ?? "The model did not produce a profile." })
-      }
+      queryClient.setQueryData(["profile"], r)
     },
     onError: (e) => {
       setConfirming(false)
@@ -85,6 +91,12 @@ export default function Profile() {
 
   const data = profile.data
   const hasText = Boolean(data?.ai_text)
+  const building = generate.isPending || Boolean(data?.generating)
+  // The request's own error wins; otherwise why the last background build
+  // stored nothing.
+  const buildError = generateError ?? (!building && data?.generate_error
+    ? { status: 200, message: data.generate_error }
+    : null)
 
   return (
     <div className="min-h-screen">
@@ -105,8 +117,8 @@ export default function Profile() {
                 {!data.has_data && (
                   <p className="text-sm opacity-70">Sync some Garmin data first.</p>
                 )}
-                <Button disabled={!data.has_data || generate.isPending} onClick={() => generate.mutate()}>
-                  {generate.isPending ? "Building your profile…" : "Build my profile"}
+                <Button disabled={!data.has_data || building} onClick={() => generate.mutate()}>
+                  {building ? "Building your profile…" : "Build my profile"}
                 </Button>
               </>
             ) : editing ? (
@@ -147,31 +159,33 @@ export default function Profile() {
                     Edit
                   </Button>
                   {!confirming ? (
-                    <Button variant="outline" disabled={generate.isPending} onClick={() => setConfirming(true)}>
-                      {generate.isPending ? "Building your profile…" : "Regenerate"}
+                    <Button variant="outline" disabled={building} onClick={() => setConfirming(true)}>
+                      {building ? "Building your profile…" : "Regenerate"}
                     </Button>
                   ) : (
                     <span className="flex flex-wrap items-center gap-2 text-sm">
                       Replaces the AI-written section. Your notes and memories are kept.
-                      <Button size="sm" disabled={generate.isPending} onClick={() => generate.mutate()}>Confirm</Button>
+                      <Button size="sm" disabled={building} onClick={() => generate.mutate()}>Confirm</Button>
                       <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
                     </span>
                   )}
                 </div>
               </>
             )}
-            {generate.isPending && (
-              <p className="animate-pulse text-sm opacity-70">Building your profile… this can take a minute.</p>
+            {building && (
+              <p className="animate-pulse text-sm opacity-70">
+                Building your profile… this can take a minute. You can leave this page.
+              </p>
             )}
-            {generateError && (
+            {buildError && (
               <p className="text-sm text-[var(--color-danger)]">
-                {generateError.status === 503 ? (
+                {buildError.status === 503 ? (
                   <>
                     Coach not configured —{" "}
                     <Link to="/settings" className="underline underline-offset-4">open Settings</Link>.
                   </>
                 ) : (
-                  generateError.message
+                  buildError.message
                 )}
               </p>
             )}
