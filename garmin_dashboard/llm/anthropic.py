@@ -57,6 +57,7 @@ class AnthropicLLM:
         messages: list[dict],
         tools: list[llm.ToolSpec] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> llm.LLMReply:
         payload: dict = {
             "model": self.config.model,
@@ -78,7 +79,7 @@ class AnthropicLLM:
             "anthropic-version": "2023-06-01",
         }
         url = self.config.api_url.rstrip("/") + "/v1/messages"
-        data = llm.post_json(url, headers, payload)
+        data = llm.post_json(url, headers, payload, timeout=timeout)
         text_parts: list[str] = []
         tool_calls: list[llm.ToolCall] = []
         for block in data.get("content", []):

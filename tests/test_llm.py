@@ -203,6 +203,65 @@ def test_openai_5xx_retries_once_then_raises_retryable(monkeypatch):
     assert exc.value.retryable
 
 
+def test_openai_compat_sends_thinking_disabled_only_when_set(monkeypatch):
+    # DeepSeek reasons at "high" effort by default and burns tokens/cost on
+    # every call; the flag must be opt-in and absent unless requested, or
+    # every other openai_compatible/local endpoint gets a body it never asked
+    # for (some, like plain OpenAI, 400 on unknown fields).
+    import json
+
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]},
+        )
+
+    _mock(monkeypatch, handler)
+    llm.from_config(_oai_config()).chat("s", [{"role": "user", "content": "x"}])
+    assert "thinking" not in captured["body"]
+
+    config = llm.LLMConfig(
+        provider="local",
+        api_url="http://llm.test/v1",
+        model="gemma",
+        thinking="disabled",
+    )
+    llm.from_config(config).chat("s", [{"role": "user", "content": "x"}])
+    assert captured["body"]["thinking"] == {"type": "disabled"}
+
+
+def test_anthropic_ignores_thinking_flag(monkeypatch):
+    # Claude's extended thinking must stay off unless requested elsewhere;
+    # this flag is DeepSeek/openai_compatible-shaped and must never leak in.
+    import json
+
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "ok"}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    _mock(monkeypatch, handler)
+    config = llm.LLMConfig(
+        provider="anthropic",
+        api_url="https://api.test",
+        model="claude-opus-5",
+        api_key="sk-test",
+        thinking="disabled",
+    )
+    llm.from_config(config).chat("s", [{"role": "user", "content": "x"}])
+    assert "thinking" not in captured["body"]
+
+
 def test_openai_length_stop(monkeypatch):
     _mock(
         monkeypatch,
@@ -477,3 +536,113 @@ def test_tool_parameters_flattens_a_pydantic_schema():
     subset = llm.tool_parameters(Outer, only=["note"])
     assert list(subset["properties"]) == ["note"]
     assert "required" not in subset
+
+
+def test_post_json_uses_client_default_timeout_when_none_given(monkeypatch):
+    """Chat/explain/suggest keep the 120 s client default; only callers that
+    ask for more get more."""
+    seen = {}
+
+    def handler(request):
+        seen["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(
+        llm,
+        "_client",
+        lambda: httpx.Client(timeout=120, transport=httpx.MockTransport(handler)),
+    )
+    llm.post_json("http://x/v1/chat/completions", {}, {})
+    assert seen["timeout"]["read"] == 120
+
+
+def test_post_json_per_call_timeout_overrides_client_default(monkeypatch):
+    """Profile generation is a one-off long-form call: a slow local model
+    writing 500 words needs more than the 120 s chat default, and the
+    override must reach the wire, not just the Python signature."""
+    seen = {}
+
+    def handler(request):
+        seen["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(
+        llm,
+        "_client",
+        lambda: httpx.Client(timeout=120, transport=httpx.MockTransport(handler)),
+    )
+    llm.post_json("http://x/v1/chat/completions", {}, {}, timeout=300)
+    assert seen["timeout"]["read"] == 300
+
+
+def test_post_json_does_not_retry_after_timeout(monkeypatch):
+    """A read timeout means the server is still generating the first request,
+    not that it failed transiently — retrying queues the second attempt
+    behind the first and times out again too (the live 502-after-4:00 bug)."""
+    n = {"count": 0}
+
+    def handler(request):
+        n["count"] += 1
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    _mock(monkeypatch, handler)
+    with pytest.raises(llm.LLMError):
+        llm.post_json("http://x/v1/chat/completions", {}, {})
+    assert n["count"] == 1
+
+
+def test_post_json_retries_connect_error_once(monkeypatch):
+    """Connect errors and 5xx are transient in a way read timeouts are not —
+    they must keep the existing one-retry behaviour."""
+    n = {"count": 0}
+
+    def handler(request):
+        n["count"] += 1
+        if n["count"] == 1:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    _mock(monkeypatch, handler)
+    result = llm.post_json("http://x/v1/chat/completions", {}, {})
+    assert result == {"ok": True}
+    assert n["count"] == 2
+
+
+def test_chat_forwards_timeout_to_both_adapters(monkeypatch):
+    """Both adapters must pass timeout through, or the override is silently
+    lost for one provider."""
+    seen = {}
+
+    def handler(request):
+        seen[str(request.url)] = request.extensions["timeout"]["read"]
+        if "anthropic" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "content": [{"type": "text", "text": "hi"}],
+                    "stop_reason": "end_turn",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}]},
+        )
+
+    monkeypatch.setattr(
+        llm,
+        "_client",
+        lambda: httpx.Client(timeout=120, transport=httpx.MockTransport(handler)),
+    )
+    llm.from_config(
+        llm.LLMConfig("anthropic", "https://api.anthropic.com", "m", "k")
+    ).chat(
+        "s",
+        [{"role": "user", "content": "u"}],
+        timeout=300,
+    )
+    llm.from_config(llm.LLMConfig("local", "http://local/v1", "m")).chat(
+        "s",
+        [{"role": "user", "content": "u"}],
+        timeout=300,
+    )
+    assert set(seen.values()) == {300}

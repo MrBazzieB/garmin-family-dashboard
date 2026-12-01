@@ -186,6 +186,16 @@ export const clearCoachChat = () => apiDelete<{ ok: boolean }>("/api/coach/chat"
 export const explainChart = (spec: ChartSpec) =>
   apiPost<Schema["ExplainOut"]>("/api/coach/explain", spec)
 
+export type Memory = Schema["MemoryOut"]
+export type Profile = Schema["ProfileOut"]
+export const fetchProfile = () => apiGet<Profile>("/api/coach/profile")
+export const generateProfile = () =>
+  apiPost<Schema["GenerateOut"]>("/api/coach/profile/generate")
+export const saveProfile = (body: Schema["ProfileIn"]) =>
+  apiPut<Profile>("/api/coach/profile", body)
+export const deleteMemory = (id: number) =>
+  apiDelete<{ ok: boolean }>(`/api/coach/profile/memories/${id}`)
+
 export type DashboardChart = Schema["DashboardChart"]
 export type DashboardListItem = Schema["DashboardListItem"]
 export type Dashboard = Schema["DashboardOut"]

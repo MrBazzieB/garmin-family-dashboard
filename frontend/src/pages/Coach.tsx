@@ -1,13 +1,20 @@
+import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Markdown } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { fetchProfile } from "@/lib/api"
 import { useCoachChat } from "@/lib/coachChat"
 
 export default function Coach() {
   const chat = useCoachChat()
+  const profile = useQuery({
+    queryKey: ["profile"],
+    queryFn: fetchProfile,
+    enabled: chat.configured === true,
+  })
   const [draft, setDraft] = useState("")
 
   if (chat.configured === false) {
@@ -32,6 +39,13 @@ export default function Coach() {
       <AppHeader title="AI Coach" actions={clearAction} />
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col p-4 sm:p-6">
         <div className="flex-1 space-y-3">
+          {profile.data && !profile.data.ai_text && (
+            <p className="rounded-xl border border-[var(--color-hairline)] p-3 text-sm">
+              The coach doesn't have your athlete profile yet —{" "}
+              <Link to="/profile" className="underline underline-offset-4">build it</Link>{" "}
+              so advice fits you.
+            </p>
+          )}
           {chat.bubbles.map((b, i) => (
             <div
               key={i}
@@ -61,6 +75,12 @@ export default function Coach() {
             <p className="text-sm">
               The coach proposed a goal —{" "}
               <Link to="/" className="underline underline-offset-4">review it on your dashboard</Link>.
+            </p>
+          )}
+          {chat.remembered > 0 && (
+            <p className="text-sm">
+              Saved {chat.remembered} {chat.remembered === 1 ? "memory" : "memories"} —{" "}
+              <Link to="/profile" className="underline underline-offset-4">see your profile</Link>.
             </p>
           )}
         </div>

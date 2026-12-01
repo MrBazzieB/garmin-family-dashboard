@@ -125,6 +125,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/coach/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Profile */
+        get: operations["read_profile_api_coach_profile_get"];
+        /** Put Profile */
+        put: operations["put_profile_api_coach_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/coach/profile/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Profile */
+        post: operations["generate_profile_api_coach_profile_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/coach/profile/memories/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Memory */
+        delete: operations["delete_memory_api_coach_profile_memories__memory_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/coach/settings": {
         parameters: {
             query?: never;
@@ -775,6 +827,11 @@ export interface components {
             proposed_goal_id: number | null;
             /** Proposed Plan Id */
             proposed_plan_id: number | null;
+            /**
+             * Remembered
+             * @default 0
+             */
+            remembered?: number;
             /** Reply */
             reply: string;
         };
@@ -791,6 +848,8 @@ export interface components {
              * @enum {string}
              */
             provider: "anthropic" | "openai_compatible" | "local";
+            /** Thinking */
+            thinking?: "disabled" | null;
         };
         /** CoachSettingsOut */
         CoachSettingsOut: {
@@ -804,6 +863,8 @@ export interface components {
             model: string | null;
             /** Provider */
             provider: string | null;
+            /** Thinking */
+            thinking?: string | null;
         };
         /** CustomCard */
         CustomCard: {
@@ -954,6 +1015,14 @@ export interface components {
         GearResponse: {
             /** Gear */
             gear: components["schemas"]["GearItem"][];
+        };
+        /** GenerateOut */
+        GenerateOut: {
+            /** Message */
+            message?: string | null;
+            /** Ok */
+            ok: boolean;
+            profile?: components["schemas"]["ProfileOut"] | null;
         };
         /** GoalOut */
         GoalOut: {
@@ -1163,6 +1232,15 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MemoryOut */
+        MemoryOut: {
+            /** Content */
+            content: string;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+        };
         /** MetricInfo */
         MetricInfo: {
             /** Category */
@@ -1237,6 +1315,28 @@ export interface components {
         PlansResponse: {
             /** Plans */
             plans: components["schemas"]["PlanListItem"][];
+        };
+        /** ProfileIn */
+        ProfileIn: {
+            /** Ai Text */
+            ai_text?: string | null;
+            /** User Notes */
+            user_notes?: string | null;
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Ai Generated At */
+            ai_generated_at: string | null;
+            /** Ai Model */
+            ai_model: string | null;
+            /** Ai Text */
+            ai_text: string | null;
+            /** Has Data */
+            has_data: boolean;
+            /** Memories */
+            memories: components["schemas"]["MemoryOut"][];
+            /** User Notes */
+            user_notes: string | null;
         };
         /** RaceEvent */
         RaceEvent: {
@@ -1709,6 +1809,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExplainOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_profile_api_coach_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+        };
+    };
+    put_profile_api_coach_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_profile_api_coach_profile_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateOut"];
+                };
+            };
+        };
+    };
+    delete_memory_api_coach_profile_memories__memory_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memory_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */

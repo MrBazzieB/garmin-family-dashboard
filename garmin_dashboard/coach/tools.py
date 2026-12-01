@@ -1,6 +1,7 @@
 """Coach tools: parameter schemas derived from the specs, the handlers, and
 dispatch. Handlers are scoped by the session-derived ToolContext, never by a
-user id the model supplies; their only writes are goals/plans proposals."""
+user id the model supplies; their only writes are goals/plans proposals and
+memories."""
 
 import json
 from dataclasses import asdict, dataclass
@@ -10,6 +11,7 @@ from pydantic import Field, ValidationError
 from garmin_dashboard import chart_spec, intraday, llm
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard import plans as plans_mod
+from garmin_dashboard import profile as profile_mod
 from garmin_dashboard.user_data import UserData
 
 INVALID_JSON = "Error: tool arguments were not valid JSON. Retry with valid JSON."
@@ -32,6 +34,7 @@ class ToolContext:
     data: UserData
     proposed_goal_id: int | None = None
     proposed_plan_id: int | None = None
+    remembered: int = 0
 
 
 class _PlanProposal(plans_mod.PlanSpec):
@@ -104,6 +107,24 @@ TOOLS: list[llm.ToolSpec] = [
         " as propose_plan plus plan_id. Use when the user asks for changes to"
         " a pending proposal. Active plans cannot be revised.",
         llm.tool_parameters(_PlanRevision),
+    ),
+    llm.ToolSpec(
+        "remember",
+        "Save ONE durable fact the user just told you about themselves that the"
+        " data cannot know — an injury, a constraint, a preference, a life event,"
+        " a goal. One short factual sentence. Do not save things already in the"
+        " athlete profile, notes, memories, or the data snapshot.",
+        {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string",
+                    "description": "One short factual sentence, at most"
+                    f" {profile_mod.MEMORY_MAX_LEN} characters.",
+                }
+            },
+            "required": ["content"],
+        },
     ),
 ]
 
@@ -237,6 +258,15 @@ def _tool_revise_plan(ctx: ToolContext, args: dict) -> str:
     return "Plan revised. It is still pending user acceptance on the dashboard."
 
 
+def _tool_remember(ctx: ToolContext, args: dict) -> str:
+    result = profile_mod.add_memory(
+        ctx.data.conn, ctx.data.user_id, args.get("content")
+    )
+    if result == "Remembered.":
+        ctx.remembered += 1
+    return result
+
+
 _TOOL_FUNCS = {
     "get_metric_series": _tool_get_metric_series,
     "get_summary_stats": _tool_get_summary_stats,
@@ -245,6 +275,7 @@ _TOOL_FUNCS = {
     "propose_goal": _tool_propose_goal,
     "propose_plan": _tool_propose_plan,
     "revise_plan": _tool_revise_plan,
+    "remember": _tool_remember,
 }
 
 

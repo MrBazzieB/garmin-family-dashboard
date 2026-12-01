@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Settings,
   Sun,
+  UserRound,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -69,13 +70,22 @@ export function AppHeader({ title, actions }: { title: string; actions?: ReactNo
               Dashboard
             </DropdownMenuItem>
             {coachSettings.data?.configured && (
-              <DropdownMenuItem
-                className={cn("gap-2", activeClass("/coach"))}
-                onSelect={() => navigate("/coach")}
-              >
-                <BrainCircuit className="h-4 w-4" aria-hidden="true" />
-                Coach
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem
+                  className={cn("gap-2", activeClass("/coach"))}
+                  onSelect={() => navigate("/coach")}
+                >
+                  <BrainCircuit className="h-4 w-4" aria-hidden="true" />
+                  Coach
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className={cn("gap-2", activeClass("/profile"))}
+                  onSelect={() => navigate("/profile")}
+                >
+                  <UserRound className="h-4 w-4" aria-hidden="true" />
+                  Athlete profile
+                </DropdownMenuItem>
+              </>
             )}
             <DropdownMenuItem
               className={cn("gap-2", activeClass("/dashboards"))}

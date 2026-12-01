@@ -8,6 +8,7 @@ import {
   clearCoachChat,
   fetchCoachChat,
   fetchCoachSettings,
+  fetchProfile,
   sendCoachChat,
 } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
@@ -29,8 +30,16 @@ vi.mock("@/lib/api", async (importOriginal) => {
         { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
       ],
     })),
-    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })),
+    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })),
     clearCoachChat: vi.fn(async () => ({ ok: true })),
+    fetchProfile: vi.fn(async () => ({
+      ai_text: "## T",
+      ai_generated_at: "2026-09-03 08:00:00",
+      ai_model: "local/m",
+      user_notes: null,
+      memories: [],
+      has_data: true,
+    })),
     runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
     logout: vi.fn(async () => ({ ok: true })),
   }
@@ -62,8 +71,16 @@ beforeEach(() => {
       { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
     ],
   })
-  vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+  vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
   vi.mocked(clearCoachChat).mockResolvedValue({ ok: true })
+  vi.mocked(fetchProfile).mockResolvedValue({
+    ai_text: "## T",
+    ai_generated_at: "2026-09-03 08:00:00",
+    ai_model: "local/m",
+    user_notes: null,
+    memories: [],
+    has_data: true,
+  })
 })
 
 afterEach(() => vi.clearAllMocks())
@@ -81,7 +98,7 @@ describe("Coach", () => {
   })
 
   it("sends a message and renders the reply", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
     // After the send succeeds the query is invalidated; simulate the refetch returning
     // the full updated history so the reply comes from the server, not extra state.
     vi.mocked(fetchCoachChat)
@@ -108,7 +125,7 @@ describe("Coach", () => {
   })
 
   it("does not duplicate bubbles after history refetch", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
     // The refetched history contains the same messages that were briefly in extra;
     // each message must appear exactly once — no duplicates.
     vi.mocked(fetchCoachChat)
@@ -139,7 +156,7 @@ describe("Coach", () => {
   })
 
   it("shows proposal notice when a goal was proposed", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 7, proposed_plan_id: null })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 7, proposed_plan_id: null, remembered: 0 })
     renderPage()
     await screen.findByText("q")
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "suggest something")
@@ -150,7 +167,7 @@ describe("Coach", () => {
   })
 
   it("shows plan proposal notice when a plan was proposed", async () => {
-    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 99, proposed_plan_id: 3 })
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "done", proposed_goal_id: 99, proposed_plan_id: 3, remembered: 0 })
     renderPage()
     await screen.findByText("q")
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "build me a plan")
@@ -217,5 +234,65 @@ describe("Coach", () => {
     // The literal asterisks must appear in the DOM, not a <strong> element
     await screen.findByText("What about **intervals**?")
     expect(screen.queryByRole("strong")).not.toBeInTheDocument()
+  })
+
+  it("nudges to build a profile when none exists", async () => {
+    vi.mocked(fetchProfile).mockResolvedValue({
+      ai_text: null,
+      ai_generated_at: null,
+      ai_model: null,
+      user_notes: null,
+      memories: [],
+      has_data: true,
+    })
+    renderPage()
+    const link = await screen.findByRole("link", { name: /build it/i })
+    expect(link).toHaveAttribute("href", "/profile")
+  })
+
+  it("does not nudge when a profile exists", async () => {
+    renderPage()
+    await screen.findByText("q")
+    expect(screen.queryByRole("link", { name: /build it/i })).toBeNull()
+  })
+
+  it("shows a memory notice when the coach remembered something", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({
+      reply: "noted",
+      proposed_goal_id: null,
+      proposed_plan_id: null,
+      remembered: 2,
+    })
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "knee sore")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    expect(await screen.findByText(/saved 2 memories/i)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /see your profile/i })).toHaveAttribute("href", "/profile")
+  })
+
+  it("uses the singular for one memory and hides the notice when none", async () => {
+    // Copy is user-visible: "1 memory" not "1 memories"; the notice must also
+    // clear on the next send so it doesn't linger after later replies.
+    vi.mocked(sendCoachChat).mockResolvedValueOnce({
+      reply: "noted",
+      proposed_goal_id: null,
+      proposed_plan_id: null,
+      remembered: 1,
+    })
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "knee sore")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    expect(await screen.findByText(/saved 1 memory\b/i)).toBeInTheDocument()
+    vi.mocked(sendCoachChat).mockResolvedValueOnce({
+      reply: "ok",
+      proposed_goal_id: null,
+      proposed_plan_id: null,
+      remembered: 0,
+    })
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "thanks")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(screen.queryByText(/saved 1 memory/i)).toBeNull())
   })
 })

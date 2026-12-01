@@ -27,7 +27,15 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 10
+    assert first == second == 11
+
+
+def test_migration_numbers_are_unique():
+    """migrate() records only the number, so a second file with a number
+    already applied is skipped silently — two lines of work that each added
+    an 010 would leave every database missing one of them."""
+    numbers = [int(p.name.split("_", 1)[0]) for p in db.MIGRATIONS_DIR.glob("*.sql")]
+    assert len(numbers) == len(set(numbers))
 
 
 def test_connection_uses_wal_and_row_factory(tmp_path):
@@ -397,3 +405,25 @@ def test_deleting_a_goal_cascades_its_plan(tmp_path):
     conn.execute("DELETE FROM goals WHERE id = 1")
     assert conn.execute("SELECT COUNT(*) AS n FROM plans").fetchone()["n"] == 0
     assert conn.execute("SELECT COUNT(*) AS n FROM plan_targets").fetchone()["n"] == 0
+
+
+def test_migration_011_creates_profile_tables(tmp_path):
+    """The athlete profile has three independently-owned parts: the AI text
+    (generation or the user editing), the user's notes (user only), and
+    memories (the remember tool or the user deleting). Memories are rows so
+    they can be deleted one at a time."""
+    conn = db.connect(tmp_path / "t.db")
+    db.migrate(conn)
+    profile_cols = {
+        r["name"] for r in conn.execute("PRAGMA table_info(athlete_profile)")
+    }
+    assert profile_cols == {
+        "user_id",
+        "ai_text",
+        "ai_generated_at",
+        "ai_model",
+        "user_notes",
+        "updated_at",
+    }
+    memory_cols = {r["name"] for r in conn.execute("PRAGMA table_info(coach_memories)")}
+    assert memory_cols == {"id", "user_id", "content", "created_at"}

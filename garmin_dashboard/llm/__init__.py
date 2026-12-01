@@ -23,6 +23,7 @@ class LLMConfig:
     api_url: str
     model: str
     api_key: str | None = None
+    thinking: str | None = None  # "disabled": DeepSeek-style; opt-in only
 
 
 @dataclass(frozen=True)
@@ -104,13 +105,27 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=120)
 
 
-def post_json(url: str, headers: dict, payload: dict) -> dict:
+def post_json(
+    url: str, headers: dict, payload: dict, timeout: float | None = None
+) -> dict:
+    """timeout=None keeps the client default (120 s). Long-form one-off calls
+    (profile generation) pass a larger value; the retry keeps its semantics."""
     last_error: Exception | None = None
     for attempt in range(2):
         try:
             with _client() as client:
-                response = client.post(url, headers=headers, json=payload)
+                response = client.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else timeout,
+                )
         except httpx.HTTPError as exc:
+            if isinstance(exc, httpx.TimeoutException):
+                # A read timeout means the server is still generating, not that
+                # the request failed transiently — retrying queues behind the
+                # still-running first attempt and times out again too.
+                raise LLMError(f"connection failed: {exc}", retryable=True) from exc
             last_error = exc
             continue
         if response.status_code >= 500:
@@ -128,7 +143,8 @@ def post_json(url: str, headers: dict, payload: dict) -> dict:
 
 class LLM(Protocol):
     """The seam the Coach talks through. Adapters: anthropic.AnthropicLLM,
-    openai_compat.OpenAICompatLLM; tests use a scripted fake."""
+    openai_compat.OpenAICompatLLM; tests use a scripted fake. timeout=None
+    keeps the HTTP client default; only long one-off calls pass one."""
 
     def chat(
         self,
@@ -136,6 +152,7 @@ class LLM(Protocol):
         messages: list[dict],
         tools: list[ToolSpec] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> LLMReply: ...
 
 

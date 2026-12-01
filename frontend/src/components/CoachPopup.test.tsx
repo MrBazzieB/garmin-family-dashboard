@@ -18,7 +18,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         { role: "assistant", content: "hello", created_at: "2026-07-31T10:00:01Z" },
       ],
     })),
-    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null })),
+    sendCoachChat: vi.fn(async () => ({ reply: "pong", proposed_goal_id: null, remembered: 0 })),
   }
 })
 
@@ -107,6 +107,7 @@ describe("CoachPopup", () => {
       reply: "plan ready",
       proposed_goal_id: null,
       proposed_plan_id: 5,
+      remembered: 0,
     })
     const { qc } = renderPopup()
     const invalidate = vi.spyOn(qc, "invalidateQueries")
@@ -123,5 +124,22 @@ describe("CoachPopup", () => {
       expect(keys).toContainEqual(["plans"])
       expect(keys).toContainEqual(["plan"])
     })
+  })
+
+  it("invalidates the profile query when the coach remembered something", async () => {
+    // The popup is compact — it only invalidates so /profile refetches fresh
+    // on next visit, it doesn't show a memory notice like the full Coach page.
+    vi.mocked(sendCoachChat).mockResolvedValue({
+      reply: "noted",
+      proposed_goal_id: null,
+      proposed_plan_id: null,
+      remembered: 1,
+    })
+    const { qc } = renderPopup("/activity/123")
+    const spy = vi.spyOn(qc, "invalidateQueries")
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.type(await screen.findByPlaceholderText(/ask about this page/i), "knee sore")
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["profile"] }))
   })
 })

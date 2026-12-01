@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { Link } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -7,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   fetchCoachSettings,
+  fetchProfile,
   saveCoachSettings,
   testCoachConnection,
 } from "@/lib/api"
@@ -20,10 +22,12 @@ const PREFILL: Record<string, [string, string]> = {
 export default function Settings() {
   const queryClient = useQueryClient()
   const settings = useQuery({ queryKey: ["coachSettings"], queryFn: fetchCoachSettings })
+  const profile = useQuery({ queryKey: ["profile"], queryFn: fetchProfile })
   const [provider, setProvider] = useState("")
   const [apiUrl, setApiUrl] = useState("")
   const [model, setModel] = useState("")
   const [apiKey, setApiKey] = useState("")
+  const [thinkingDisabled, setThinkingDisabled] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [testResult, setTestResult] = useState<string | null>(null)
   const locked = settings.data?.locked ?? false
@@ -33,7 +37,13 @@ export default function Settings() {
     setProvider(settings.data.provider ?? "")
     setApiUrl(settings.data.api_url ?? "")
     setModel(settings.data.model ?? "")
+    setThinkingDisabled(settings.data.thinking === "disabled")
   }
+
+  // DeepSeek-style request field; only openai_compatible/local endpoints
+  // understand it, so anthropic never sees the option or sends it.
+  const showThinking = provider === "openai_compatible" || provider === "local"
+  const thinkingBody = showThinking && thinkingDisabled ? { thinking: "disabled" as const } : {}
 
   function changeProvider(next: string) {
     setProvider(next)
@@ -51,6 +61,7 @@ export default function Settings() {
         api_url: apiUrl,
         model,
         ...(apiKey ? { api_key: apiKey } : {}),
+        ...thinkingBody,
       }),
     onMutate: () => setTestResult(null),
     onSuccess: (r) => setTestResult(r.ok ? "✓ Connected" : r.error ?? "failed"),
@@ -64,6 +75,7 @@ export default function Settings() {
         api_url: apiUrl,
         model,
         ...(apiKey ? { api_key: apiKey } : {}),
+        ...thinkingBody,
       }),
     onSuccess: () => {
       setApiKey("")
@@ -123,6 +135,17 @@ export default function Settings() {
                 placeholder={settings.data?.configured ? "(unchanged)" : ""}
               />
             </div>
+            {showThinking && (
+              <div className="flex items-center gap-2">
+                <input
+                  id="thinking"
+                  type="checkbox"
+                  checked={thinkingDisabled}
+                  onChange={(e) => setThinkingDisabled(e.target.checked)}
+                />
+                <Label htmlFor="thinking">Disable model thinking (DeepSeek)</Label>
+              </div>
+            )}
           </fieldset>
           {!locked && (
             <div className="flex items-center gap-2">
@@ -138,6 +161,17 @@ export default function Settings() {
               </Button>
               {save.isSuccess && <span className="text-sm">Saved</span>}
             </div>
+          )}
+          {/* Uses the mutation's returned settings, not the settings query, so this
+              can't flicker into view while ["coachSettings"] refetches after save. */}
+          {save.isSuccess && save.data?.configured && profile.data && !profile.data.ai_text && (
+            <p className="text-sm">
+              Next:{" "}
+              <Link to="/profile" className="underline underline-offset-4">
+                build your athlete profile
+              </Link>{" "}
+              so the coach knows who it's advising.
+            </p>
           )}
           {testResult && <p className="text-sm">{testResult}</p>}
         </CardContent>

@@ -77,6 +77,7 @@ class OpenAICompatLLM:
         messages: list[dict],
         tools: list[llm.ToolSpec] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> llm.LLMReply:
         payload: dict = {
             "model": self.config.model,
@@ -95,11 +96,13 @@ class OpenAICompatLLM:
                 }
                 for t in tools
             ]
+        if self.config.thinking == "disabled":
+            payload["thinking"] = {"type": "disabled"}
         headers = {}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
         url = self.config.api_url.rstrip("/") + "/chat/completions"
-        data = llm.post_json(url, headers, payload)
+        data = llm.post_json(url, headers, payload, timeout=timeout)
         message = data["choices"][0]["message"]
         finish = data["choices"][0].get("finish_reason", "stop")
         if message.get("refusal") or finish == "content_filter":

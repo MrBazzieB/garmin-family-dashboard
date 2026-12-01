@@ -120,6 +120,33 @@ def test_settings_are_per_user(conn, settings):
     assert coach.load_coach_config(UserData(conn, b, TODAY), settings) is None
 
 
+def test_thinking_flag_round_trips_and_resets_to_none(conn, settings):
+    # The DeepSeek thinking toggle must persist per user, and re-saving
+    # without it must clear it back to the default (no flag sent).
+    uid = _user(conn)
+    data = UserData(conn, uid, TODAY)
+    coach.save_coach_settings(
+        data, "openai_compatible", "https://x", "m", "sk-1", thinking="disabled"
+    )
+    assert coach.load_coach_config(data, settings).thinking == "disabled"
+    coach.save_coach_settings(data, "openai_compatible", "https://x", "m", None)
+    assert coach.load_coach_config(data, settings).thinking is None
+
+
+def test_yaml_seed_never_sets_thinking(conn, settings):
+    # The YAML-seed path has no thinking field at all — it must always be None.
+    uid = _user(conn)
+    seeded = settings.model_copy(
+        update={
+            "llm_provider": "local",
+            "llm_api_url": "http://seed:8081/v1",
+            "llm_model": "gemma",
+        }
+    )
+    config = coach.load_coach_config(UserData(conn, uid, TODAY), seeded)
+    assert config.thinking is None
+
+
 from datetime import timedelta
 
 
@@ -449,9 +476,11 @@ def test_coach_modules_cannot_reach_garmin():
     import garmin_dashboard.api.coach
     import garmin_dashboard.api.dashboards
     import garmin_dashboard.api.plans
+    import garmin_dashboard.api.profile
     import garmin_dashboard.coach
     import garmin_dashboard.llm.anthropic
-    import garmin_dashboard.llm.openai_compat  # noqa: F401
+    import garmin_dashboard.llm.openai_compat
+    import garmin_dashboard.profile  # noqa: F401
 
     banned = {"garmin_dashboard.garmin_client", "garmin_dashboard.sync"}
     roots = {
@@ -460,6 +489,8 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
         "garmin_dashboard.api.plans",
+        "garmin_dashboard.api.profile",
+        "garmin_dashboard.profile",
     }
 
     def imports_of(module_name):
@@ -516,8 +547,10 @@ def test_coach_modules_cannot_reach_garmin():
         "garmin_dashboard.api.coach",
         "garmin_dashboard.api.dashboards",
         "garmin_dashboard.api.plans",
+        "garmin_dashboard.api.profile",
         "garmin_dashboard.llm.anthropic",
         "garmin_dashboard.llm.openai_compat",
+        "garmin_dashboard.profile",
     }
     for mod in concrete_roots:
         assert mod in seen, f"traversal never visited {mod}"
@@ -1043,3 +1076,159 @@ def test_tool_errors_name_the_offending_field(conn):
     out = tools.dispatch_tool(_ctx(conn, uid), _call("propose_plan", args))
     assert out.startswith("Error: weeks.0.targets.0.target:")
     assert "greater than 0" in out
+
+
+# ---------------------------------------------------------------------------
+# M16: athlete profile + memories
+# ---------------------------------------------------------------------------
+
+from garmin_dashboard import profile as profile_mod
+
+
+def test_chat_system_prompt_carries_profile_notes_and_memories(conn):
+    """The profile, notes, and memories must reach the model — that's the
+    whole point of M16: the coach should know who this person is, not just
+    what today's numbers say."""
+    uid = _user(conn)
+    profile_mod.save_profile(conn, uid, ai_text="## Training pattern\nRuns 3x/week.")
+    profile_mod.save_profile(conn, uid, user_notes="Marathon in April.")
+    profile_mod.add_memory(conn, uid, "Left knee sore since Sunday.")
+    fake = ScriptedLLM(text("ok"))
+    coach.run_chat(UserData(conn, uid, TODAY), fake, [], "hi")
+    system = fake.calls[0].system
+    assert "## Athlete profile" in system
+    assert "Runs 3x/week." in system
+    assert "Marathon in April." in system
+    assert "Left knee sore since Sunday." in system
+    # the profile block sits above the data snapshot
+    assert system.index("## Athlete profile") < system.index("## User data snapshot")
+    # the remember rule is stated
+    assert "remember" in system
+
+
+def test_chat_system_prompt_without_profile_says_so(conn):
+    """A user with no profile yet must not see a blank or missing section —
+    the model needs an explicit "no profile" signal so it doesn't invent one."""
+    uid = _user(conn)
+    fake = ScriptedLLM(text("ok"))
+    coach.run_chat(UserData(conn, uid, TODAY), fake, [], "hi")
+    assert "No profile yet" in fake.calls[0].system
+
+
+def test_remember_tool_writes_one_scoped_row_and_counts(conn):
+    """user_id must always come from the session-derived ToolContext, never
+    from model arguments — the project's critical privacy invariant."""
+    a, b = _user(conn, "a"), _user(conn, "b")
+    ctx = _ctx(conn, a)
+    result = tools.dispatch_tool(
+        ctx, _call("remember", {"content": "Prefers morning runs."})
+    )
+    assert result == "Remembered."
+    assert ctx.remembered == 1
+    rows = conn.execute("SELECT user_id, content FROM coach_memories").fetchall()
+    assert [(r["user_id"], r["content"]) for r in rows] == [
+        (a, "Prefers morning runs.")
+    ]
+    assert profile_mod.list_memories(conn, b) == []
+
+
+def test_remember_tool_bad_args_return_error_strings(conn):
+    """Bad tool arguments must return a string the model can read and retry
+    against, never raise — and must never touch the counter or the table."""
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    assert tools.dispatch_tool(ctx, _call("remember", {})).startswith("Error:")
+    assert tools.dispatch_tool(ctx, _call("remember", {"content": "   "})).startswith(
+        "Error:"
+    )
+    assert tools.dispatch_tool(ctx, _call("remember", None)).startswith("Error:")
+    assert ctx.remembered == 0
+    assert conn.execute("SELECT COUNT(*) AS n FROM coach_memories").fetchone()["n"] == 0
+
+
+def test_remember_tool_rejects_non_string_content(conn):
+    """The tool schema declares a string; the type check is only real if the
+    tool passes model-supplied content through unchanged instead of coercing
+    it with str() first."""
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    result = tools.dispatch_tool(ctx, _call("remember", {"content": ["a", "b"]}))
+    assert result.startswith("Error:")
+    assert ctx.remembered == 0
+    assert conn.execute("SELECT COUNT(*) AS n FROM coach_memories").fetchone()["n"] == 0
+
+
+def test_remember_duplicate_does_not_count(conn):
+    """A duplicate memory is reported as already-known and must not double
+    count — the UI's "Saved N memories" figure must reflect rows actually
+    written, not tool calls made."""
+    uid = _user(conn)
+    ctx = _ctx(conn, uid)
+    tools.dispatch_tool(ctx, _call("remember", {"content": "Fact."}))
+    assert (
+        tools.dispatch_tool(ctx, _call("remember", {"content": "fact."}))
+        == "Already remembered."
+    )
+    assert ctx.remembered == 1
+
+
+def test_run_chat_reports_remembered_count(conn):
+    """The UI shows "Saved N memories" and invalidates the profile query from
+    this number, so run_chat must surface the counter end to end through a
+    real tool-call round trip, not just from dispatch_tool directly."""
+    uid = _user(conn)
+    fake = ScriptedLLM(
+        tool_call("remember", {"content": "Knee sore since Sunday."}),
+        text("Noted — I'll go easy on the knee."),
+    )
+    result = coach.run_chat(
+        UserData(conn, uid, TODAY), fake, [], "my knee has been sore since Sunday"
+    )
+    assert fake.calls[1].last == {
+        "role": "tool",
+        "tool_call_id": "t1",
+        "content": "Remembered.",
+    }
+    assert result.remembered == 1
+    assert result.proposed_goal_id is None
+    assert [m["content"] for m in profile_mod.list_memories(conn, uid)] == [
+        "Knee sore since Sunday."
+    ]
+
+
+def test_remember_tool_is_advertised():
+    """The tool spec must expose exactly one field, content — never a user
+    field, so the model has no way to target another account's memories."""
+    spec = _tool("remember")
+    assert spec.parameters["required"] == ["content"]
+    assert set(spec.parameters["properties"]) == {"content"}  # no user field, ever
+
+
+def test_suggest_workouts_prompt_carries_profile(conn):
+    """Weekly workout suggestions must also respect the athlete profile and
+    memories, not just the plan's numeric targets — a user who "hates
+    treadmills" should never get one suggested."""
+    from garmin_dashboard import plans as plans_mod
+
+    uid = _user(conn)
+    profile_mod.save_profile(conn, uid, user_notes="Only trains Tue/Thu/Sat.")
+    profile_mod.add_memory(conn, uid, "Hates treadmills.")
+    monday = TODAY - timedelta(days=TODAY.weekday())
+    goal_id = conn.execute(
+        "INSERT INTO goals (user_id, metric, target, comparison, period, source,"
+        " state) VALUES (?, 'steps', 70000, 'at_least', 'week', 'coach', 'active')"
+        " RETURNING id",
+        (uid,),
+    ).fetchone()["id"]
+    plan_id = conn.execute(
+        "INSERT INTO plans (user_id, goal_id, name, rationale, start_date,"
+        " end_date, state) VALUES (?, ?, 'P', 'why', ?, ?, 'active') RETURNING id",
+        (uid, goal_id, monday.isoformat(), (monday + timedelta(days=6)).isoformat()),
+    ).fetchone()["id"]
+    plan = plans_mod.get(conn, uid, plan_id)
+    fake = ScriptedLLM(text("- Tue: easy run"))
+    coach.run_suggest_workouts(UserData(conn, uid, TODAY), fake, plan, week=1)
+    user_message = fake.calls[0].messages[0]["content"]
+    assert "Only trains Tue/Thu/Sat." in user_message
+    assert "Hates treadmills." in user_message
+    assert "athlete profile" in fake.calls[0].system.lower()
