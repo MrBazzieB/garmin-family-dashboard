@@ -2,13 +2,14 @@
 build chart). The snapshot lives in coach.snapshot, the tools in coach.tools.
 
 The coach never imports garmin_client or garmin_dashboard.sync — it reads
-SQLite only, and its only writes are proposals. Enforced by test.
+SQLite only, and its only writes are proposals and memories. Enforced by test.
 """
 
 from dataclasses import dataclass
 
 from garmin_dashboard import chart_spec, llm
 from garmin_dashboard import plans as plans_mod
+from garmin_dashboard import profile as profile_mod
 from garmin_dashboard.coach import snapshot, tools
 from garmin_dashboard.coach.snapshot import activity_lines, fmt
 from garmin_dashboard.config import Settings
@@ -26,9 +27,12 @@ def save_coach_settings(
     api_url: str,
     model: str,
     api_key: str | None,
+    thinking: str | None = None,
 ) -> None:
     """Empty/omitted api_key keeps the stored one: the key is write-only
-    over HTTP, so the browser round-trips settings without ever seeing it."""
+    over HTTP, so the browser round-trips settings without ever seeing it.
+    Omitted/None thinking means default (no flag sent) — re-saving without
+    it clears any previously stored value."""
 
     def merge(existing) -> dict:
         stored_key = existing.get("api_key") if isinstance(existing, dict) else None
@@ -37,6 +41,7 @@ def save_coach_settings(
             "api_url": api_url,
             "model": model,
             "api_key": api_key or stored_key,
+            "thinking": thinking,
         }
 
     data.update_setting("coach", merge)
@@ -55,6 +60,7 @@ def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | Non
             api_url=stored["api_url"],
             model=stored["model"],
             api_key=resolve_api_key(stored["api_url"], stored.get("api_key"), settings),
+            thinking=stored.get("thinking") or None,
         )
     if settings.llm_provider and settings.llm_api_url and settings.llm_model:
         return llm.LLMConfig(
@@ -62,6 +68,7 @@ def load_coach_config(data: UserData, settings: Settings) -> llm.LLMConfig | Non
             api_url=settings.llm_api_url,
             model=settings.llm_model,
             api_key=settings.llm_api_key or None,
+            thinking=settings.llm_thinking,
         )
     return None
 
@@ -91,6 +98,12 @@ and concisely. You are not a doctor; keep advice to general training guidance
 and suggest a professional for medical concerns.
 
 Rules:
+- The athlete profile, the user's notes, and memories below describe who this
+  user is. Tailor advice to them.
+- When the user tells you something durable about themselves that the data
+  cannot know — an injury, a constraint, a preference, a life event, a goal —
+  call remember ONCE with one short factual sentence. Do not remember things
+  already in the profile, notes, memories, or the data snapshot.
 - Use the data snapshot below first. Use tools for anything beyond it.
 - If data is missing or not synced, say so plainly. Never invent numbers.
 - When the user wants a target to work toward, you may call propose_goal ONCE
@@ -101,6 +114,8 @@ Rules:
   If they ask for changes to a pending plan, call revise_plan with its id.
   Never re-propose a plan listed as pending; active plans change only via a
   new proposal.
+
+{profile}
 
 {snapshot}"""
 
@@ -115,6 +130,7 @@ class ChatResult:
     reply: str
     proposed_goal_id: int | None
     proposed_plan_id: int | None = None
+    remembered: int = 0
 
 
 def run_chat(
@@ -124,7 +140,10 @@ def run_chat(
     message: str,
     page_context: str | None = None,
 ) -> ChatResult:
-    system = _CHAT_SYSTEM.format(snapshot=snapshot.build_snapshot(data))
+    system = _CHAT_SYSTEM.format(
+        profile=profile_mod.prompt_block(data.conn, data.user_id),
+        snapshot=snapshot.build_snapshot(data),
+    )
     if page_context:
         system += f"\n\nThe user is currently looking at: {page_context}"
     ctx = tools.ToolContext(data)
@@ -142,8 +161,11 @@ def run_chat(
             "The model declined to answer this request.",
             ctx.proposed_goal_id,
             ctx.proposed_plan_id,
+            ctx.remembered,
         )
-    return ChatResult(reply.text, ctx.proposed_goal_id, ctx.proposed_plan_id)
+    return ChatResult(
+        reply.text, ctx.proposed_goal_id, ctx.proposed_plan_id, ctx.remembered
+    )
 
 
 def _tool_loop(
@@ -195,9 +217,11 @@ def run_explain(
 _SUGGEST_SYSTEM = """You suggest training sessions for one week of a user's
 training plan on a personal Garmin fitness dashboard. Based on the week's
 targets, progress so far, and recent activities, suggest 2-4 concrete
-sessions in Markdown (a short list, each with a one-line why). Only use the
-data provided — never invent numbers. You are not a doctor; keep advice to
-general training guidance and suggest a professional for medical concerns."""
+sessions in Markdown (a short list, each with a one-line why). Respect the
+athlete profile, notes, and memories.
+Only use the data provided — never invent numbers. You are not a doctor;
+keep advice to general training guidance and suggest a professional for
+medical concerns."""
 
 
 def run_suggest_workouts(
@@ -213,6 +237,7 @@ def run_suggest_workouts(
     lines = [
         f"Training plan: {plan.name} — week {week} ({status.start} to {status.end})."
     ]
+    lines.append(profile_mod.prompt_block(data.conn, data.user_id))
     if plan.rationale:
         lines.append(f"Plan rationale: {plan.rationale}")
     if status.targets:

@@ -20,6 +20,8 @@ charts.
 - **Optional AI Coach** (bring your own key — or a local model): chat with
   your data, "Explain this chart", build charts from a prompt, propose goals,
   and negotiate multi-week training plans with weekly target tracking.
+  It builds an **athlete profile** from your last six months of data — a briefing
+  you can read and edit — and remembers what you tell it in chat.
 
 FastAPI + SQLite backend, React SPA frontend, one Docker container.
 
@@ -94,6 +96,10 @@ For instance-wide seed defaults, add these optional keys to `config.yaml`:
 - `llm_api_url` — endpoint URL
 - `llm_model` — model name or identifier
 - `llm_api_key` — API key (if applicable)
+- `llm_thinking` — `disabled` turns off DeepSeek-style model thinking for the
+  instance LLM (OpenAI-compatible and local endpoints only). Reasoning models
+  count thinking against the output budget, which can cut a profile short.
+  Users with their own settings set this per user in Settings instead.
 - `coach_settings_locked` — `true` gives every user the instance LLM above;
   per-user coach settings are ignored and the Settings form is read-only
   (default `false`)

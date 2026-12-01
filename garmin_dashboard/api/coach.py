@@ -1,5 +1,5 @@
 import sqlite3
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -18,6 +18,7 @@ class CoachSettingsIn(BaseModel):
     api_url: str = Field(min_length=1)
     model: str = Field(min_length=1)
     api_key: str | None = None  # omitted/empty keeps the stored key
+    thinking: Literal["disabled"] | None = None
 
     @field_validator("api_url", "model")
     @classmethod
@@ -35,6 +36,7 @@ class CoachSettingsOut(BaseModel):
     configured: bool
     # Managed by the admin for everyone: the settings form is read-only.
     locked: bool
+    thinking: str | None = None
 
 
 def _require_unlocked(request: Request) -> None:
@@ -51,7 +53,12 @@ def _settings_out(
     # so no serialization path can ever leak it.
     if config is None:
         return CoachSettingsOut(
-            provider=None, api_url=None, model=None, configured=False, locked=locked
+            provider=None,
+            api_url=None,
+            model=None,
+            configured=False,
+            locked=locked,
+            thinking=None,
         )
     return CoachSettingsOut(
         provider=config.provider,
@@ -59,6 +66,7 @@ def _settings_out(
         model=config.model,
         configured=True,
         locked=locked,
+        thinking=config.thinking,
     )
 
 
@@ -78,7 +86,12 @@ def put_settings(
 ) -> CoachSettingsOut:
     _require_unlocked(request)
     coach.save_coach_settings(
-        data, payload.provider, payload.api_url, payload.model, payload.api_key
+        data,
+        payload.provider,
+        payload.api_url,
+        payload.model,
+        payload.api_key,
+        thinking=payload.thinking,
     )
     return _settings_out(coach.load_coach_config(data, request.app.state.settings))
 
@@ -107,6 +120,7 @@ def test_connection(
         api_key=coach.resolve_api_key(
             payload.api_url, api_key, request.app.state.settings
         ),
+        thinking=payload.thinking,
     )
     try:
         factory(config).chat(
@@ -130,6 +144,7 @@ class ChatOut(BaseModel):
     reply: str
     proposed_goal_id: int | None
     proposed_plan_id: int | None
+    remembered: int = 0
 
 
 class ChatHistoryItem(BaseModel):
@@ -181,6 +196,7 @@ def chat(
         reply=result.reply,
         proposed_goal_id=result.proposed_goal_id,
         proposed_plan_id=result.proposed_plan_id,
+        remembered=result.remembered,
     )
 
 

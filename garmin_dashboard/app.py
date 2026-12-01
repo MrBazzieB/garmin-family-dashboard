@@ -17,6 +17,7 @@ from garmin_dashboard.api import intraday as intraday_api
 from garmin_dashboard.api import layout as layout_api
 from garmin_dashboard.api import metrics as metrics_api
 from garmin_dashboard.api import plans as plans_api
+from garmin_dashboard.api import profile as profile_api
 from garmin_dashboard.api import races as races_api
 from garmin_dashboard.api import setup as setup_api
 from garmin_dashboard.api import sync as sync_api
@@ -77,6 +78,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app = FastAPI(title="Garmin Family Dashboard", lifespan=lifespan)
     app.state.settings = settings
     app.state.conn = conn
+    app.state.profile_jobs = {}
     app.state.session_secret = auth.load_or_create_secret(settings.session_secret_path)
     api_errors.install(app)
 
@@ -97,6 +99,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app.include_router(activities_api.router)
     app.include_router(intraday_api.router)
     app.include_router(layout_api.router)
+    app.include_router(profile_api.router)
 
     # Check what is actually served, not just dist/: a concurrent `vite build`
     # empties dist/ before writing assets/ and index.html, and StaticFiles

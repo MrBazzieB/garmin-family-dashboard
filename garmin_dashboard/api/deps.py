@@ -39,16 +39,23 @@ def llm_factory() -> LLMFactory:
     return llm.from_config
 
 
+def coach_config(request: Request, data: CurrentUserData) -> llm.LLMConfig:
+    """The session user's Coach settings; 503 until one is set."""
+    config = coach.load_coach_config(data, request.app.state.settings)
+    if config is None:
+        raise HTTPException(status_code=503, detail="coach not configured")
+    return config
+
+
+CoachConfig = Annotated[llm.LLMConfig, Depends(coach_config)]
+
+
 def coach_llm(
-    request: Request,
-    data: CurrentUserData,
+    config: CoachConfig,
     factory: Annotated[LLMFactory, Depends(llm_factory)],
 ) -> llm.LLM:
     """The session user's configured Coach model; 503 until one is set, or
     while the stored settings name a provider no adapter serves."""
-    config = coach.load_coach_config(data, request.app.state.settings)
-    if config is None:
-        raise HTTPException(status_code=503, detail="coach not configured")
     try:
         return factory(config)
     except llm.LLMError as exc:

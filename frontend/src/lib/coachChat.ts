@@ -34,11 +34,14 @@ export function useCoachChat({
   // exchanges with their error.
   const [extra, setExtra] = useState<Bubble[]>([])
   const [proposed, setProposed] = useState<"goal" | "plan" | null>(null)
+  // Memories the last reply saved; cleared on the next send.
+  const [remembered, setRemembered] = useState(0)
 
   const send = useMutation({
     mutationFn: (message: string) => sendCoachChat(message, pageContext ?? undefined),
     onMutate: (message) => {
       setExtra((prev) => [...prev, { role: "user", content: message }])
+      setRemembered(0)
     },
     onSuccess: async (r, message) => {
       if (r.proposed_goal_id != null) queryClient.invalidateQueries({ queryKey: ["goals"] })
@@ -49,6 +52,10 @@ export function useCoachChat({
       // A plan proposal carries its own goal, so the plan is the news.
       if (r.proposed_plan_id != null) setProposed("plan")
       else if (r.proposed_goal_id != null) setProposed("goal")
+      if (r.remembered) {
+        setRemembered(r.remembered)
+        queryClient.invalidateQueries({ queryKey: ["profile"] })
+      }
       // A refetch started before the exchange was stored would overwrite it.
       await queryClient.cancelQueries({ queryKey: ["coachChat"] })
       const createdAt = new Date().toISOString()
@@ -76,6 +83,7 @@ export function useCoachChat({
       queryClient.setQueryData<{ messages: ChatMessage[] }>(["coachChat"], { messages: [] })
       setExtra([])
       setProposed(null)
+      setRemembered(0)
     },
   })
 
@@ -88,6 +96,7 @@ export function useCoachChat({
     configured,
     bubbles,
     proposed,
+    remembered,
     pending: send.isPending,
     // Returns false when nothing was sent (blank, or a reply is pending).
     send: (message: string): boolean => {

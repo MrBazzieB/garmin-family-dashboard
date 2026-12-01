@@ -17,6 +17,7 @@ class Call:
     messages: list[dict]
     tools: list[llm.ToolSpec] | None
     max_tokens: int
+    timeout: float | None = None
 
     @property
     def last(self) -> dict:
@@ -40,9 +41,10 @@ class ScriptedLLM:
         messages: list[dict],
         tools: list[llm.ToolSpec] | None = None,
         max_tokens: int = 4096,
+        timeout: float | None = None,
     ) -> llm.LLMReply:
         # Snapshot the messages: the tool loop keeps appending to its list.
-        call = Call(system, [dict(m) for m in messages], tools, max_tokens)
+        call = Call(system, [dict(m) for m in messages], tools, max_tokens, timeout)
         self.calls.append(call)
         if not self._steps:
             raise AssertionError(

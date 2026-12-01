@@ -54,7 +54,66 @@ def test_settings_unconfigured(client, conn):
         "model": None,
         "configured": False,
         "locked": False,
+        "thinking": None,
     }
+
+
+def test_put_settings_thinking_round_trips_and_resets(client, conn):
+    # PUT with thinking:disabled must show up on GET; PUT again without it
+    # must clear it back to null — the byte-identical-by-default guarantee.
+    _login(client, conn)
+    response = client.put(
+        "/api/coach/settings",
+        json={
+            "provider": "openai_compatible",
+            "api_url": "https://x",
+            "model": "m",
+            "thinking": "disabled",
+        },
+    )
+    assert response.json()["thinking"] == "disabled"
+    body = client.get("/api/coach/settings").json()
+    assert body["thinking"] == "disabled"
+
+    client.put(
+        "/api/coach/settings",
+        json={"provider": "openai_compatible", "api_url": "https://x", "model": "m"},
+    )
+    body = client.get("/api/coach/settings").json()
+    assert body["thinking"] is None
+
+
+def test_put_settings_rejects_invalid_thinking_value(client, conn):
+    # Only "disabled" is a valid value; anything else must 422, not silently
+    # forward an unknown request-body field to the model provider.
+    _login(client, conn)
+    response = client.put(
+        "/api/coach/settings",
+        json={
+            "provider": "openai_compatible",
+            "api_url": "https://x",
+            "model": "m",
+            "thinking": "sometimes",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_connection_forwards_thinking_flag(app, client, conn):
+    # Test connection must exercise the real request shape (including the
+    # thinking flag) so a rejecting endpoint's error surfaces before saving.
+    _login(client, conn)
+    configs = _use_llm(app, ScriptedLLM(text("OK")))
+    client.post(
+        "/api/coach/settings/test",
+        json={
+            "provider": "openai_compatible",
+            "api_url": "https://x",
+            "model": "m",
+            "thinking": "disabled",
+        },
+    )
+    assert configs[0].thinking == "disabled"
 
 
 def test_put_settings_never_echoes_key(client, conn):
@@ -242,6 +301,7 @@ def test_chat_persists_history_and_returns_reply(app, client, conn):
         "reply": "hi there",
         "proposed_goal_id": None,
         "proposed_plan_id": None,
+        "remembered": 0,
     }
     assert configs[0].api_url == "http://x/v1"  # the user's saved settings
     history = client.get("/api/coach/chat").json()["messages"]
@@ -520,6 +580,7 @@ def test_chat_runs_the_real_tool_loop_and_returns_proposal_ids(app, client, conn
         "reply": "done",
         "proposed_goal_id": plan["goal_id"],
         "proposed_plan_id": plan["id"],
+        "remembered": 0,
     }
     assert plan["user_id"] == uid and plan["state"] == "proposed"
     assert fake.calls[1].last["role"] == "tool"
@@ -550,6 +611,7 @@ def test_locked_settings_show_the_instance_config_and_refuse_changes(app, client
         "model": "deepseek-flash",
         "configured": True,
         "locked": True,
+        "thinking": None,
     }
     payload = {"provider": "local", "api_url": "http://x/v1", "model": "m"}
     for response in (
@@ -568,3 +630,22 @@ def test_locked_settings_route_every_user_to_the_instance_llm(app, client, conn)
 
     assert client.post("/api/coach/chat", json={"message": "x"}).status_code == 200
     assert (configs[0].model, configs[0].api_key) == ("deepseek-flash", "sk-instance")
+
+
+def test_chat_returns_remembered_count(app, client, conn):
+    """The remember-tool count drives a UI notice ("Saved 1 memory"); it must
+    flow from the tool through ChatResult to the response body, and the
+    memory must be stored for the session user."""
+    uid = _login(client, conn)
+    _configure(client)
+    _use_llm(
+        app,
+        ScriptedLLM(
+            tool_call("remember", {"content": "Left knee sore since Sunday."}),
+            text("noted"),
+        ),
+    )
+    body = client.post("/api/coach/chat", json={"message": "knee sore"}).json()
+    assert body["remembered"] == 1
+    rows = conn.execute("SELECT user_id, content FROM coach_memories").fetchall()
+    assert [tuple(r) for r in rows] == [(uid, "Left knee sore since Sunday.")]
