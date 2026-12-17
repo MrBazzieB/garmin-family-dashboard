@@ -8,7 +8,7 @@ import pytest
 from garmin_dashboard import coach, llm
 from garmin_dashboard.api import deps
 from garmin_dashboard.user_data import UserData
-from tests.clock import TODAY
+from tests.clock import NOW, TODAY
 from tests.llm_fakes import ScriptedLLM, text, tool_call
 
 pytestmark = pytest.mark.usefixtures("pinned_today")
@@ -149,7 +149,7 @@ def test_put_without_key_keeps_stored_key(client, conn):
         "/api/coach/settings",
         json={"provider": "anthropic", "api_url": "https://b", "model": "m"},
     )
-    stored = coach.stored_coach_settings(UserData(conn, uid, TODAY))
+    stored = coach.stored_coach_settings(UserData(conn, uid, NOW))
     assert stored["api_key"] == "sk-1"
     assert stored["api_url"] == "https://b"
 
@@ -245,7 +245,7 @@ def test_test_connection_does_not_save(app, client, conn):
             "api_key": "sk-test",
         },
     )
-    assert coach.stored_coach_settings(UserData(conn, uid, TODAY)) is None
+    assert coach.stored_coach_settings(UserData(conn, uid, NOW)) is None
 
 
 def test_chat_routes_require_session(client):
@@ -268,7 +268,7 @@ def test_stored_settings_with_unknown_provider_answer_503(client, conn):
     """Settings saved before the provider list changed, or edited by hand,
     reach the real provider switch: a deliberate 503, never a crash."""
     uid = _login(client, conn)
-    UserData(conn, uid, TODAY).update_setting(
+    UserData(conn, uid, NOW).update_setting(
         "coach", lambda _: {"provider": "bogus", "api_url": "http://x", "model": "m"}
     )
     for path, body in (

@@ -1,9 +1,9 @@
 """Date windows, in one place.
 
 "Today" is the local calendar date, because Garmin keys every daily row by
-the wearer's local day. Only today() reads the clock, once per unit of work
-(a request reads it in api/deps.today), and everything else takes `today` as
-a required argument; SQL receives window bounds as parameters rather than
+the wearer's local day. Only now() reads the clock, once per unit of work (a
+request reads it in api/deps.now), and everything else takes `today` as a
+required argument; SQL receives window bounds as parameters rather than
 computing dates itself (SQLite's date('now') is UTC). All windows are
 inclusive (start, end) ISO-date pairs; weeks run Monday to Sunday, the same
 weeks chart_spec buckets by their Monday.
@@ -15,8 +15,12 @@ from datetime import date, datetime, timedelta
 Window = tuple[str, str]
 
 
+def now() -> datetime:
+    return datetime.now().astimezone()
+
+
 def today() -> date:
-    return datetime.now().astimezone().date()
+    return now().date()
 
 
 def rolling(days: int, today: date, offset: int = 0) -> Window:

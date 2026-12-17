@@ -2,7 +2,7 @@
 is enforced here, so this is where it is tested — once, for every concept."""
 
 import json
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -10,8 +10,7 @@ from garmin_dashboard import auth
 from garmin_dashboard.api import deps
 from garmin_dashboard.coach import snapshot
 from garmin_dashboard.user_data import UserData
-
-TODAY = date(2026, 8, 12)
+from tests.clock import NOW, TODAY
 
 
 def _day(offset: int) -> str:
@@ -52,7 +51,7 @@ def _seed_everything(conn, user_id, n):
         "INSERT INTO race_events (user_id, event_id, name, date) VALUES (?, ?, ?, ?)",
         (user_id, n, f"race{n}", _day(-3)),
     )
-    UserData(conn, user_id, TODAY).update_setting("coach", lambda _: {"n": n})
+    UserData(conn, user_id, NOW).update_setting("coach", lambda _: {"n": n})
 
 
 def test_every_read_is_scoped_to_its_user(conn):
@@ -60,7 +59,7 @@ def test_every_read_is_scoped_to_its_user(conn):
     b = auth.create_user(conn, "b", "pw123456")
     _seed_everything(conn, a, 1)
     _seed_everything(conn, b, 2)
-    data = UserData(conn, a, TODAY)
+    data = UserData(conn, a, NOW)
     assert data.latest_daily().steps == 1
     assert data.latest("sleep_hours").value == 1
     assert data.latest_readiness().score == 1
@@ -85,7 +84,7 @@ def test_latest_readiness_skips_rows_without_a_score(conn):
         " VALUES (?, ?, 'BALANCED')",
         (uid, _day(0)),
     )
-    data = UserData(conn, uid, TODAY)
+    data = UserData(conn, uid, NOW)
     assert (data.latest_readiness().score, data.latest_readiness().date) == (
         71,
         _day(1),
@@ -100,7 +99,7 @@ def test_rolling_avg_covers_exactly_n_local_days(conn):
             "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, ?)",
             (uid, _day(offset), steps),
         )
-    data = UserData(conn, uid, TODAY)
+    data = UserData(conn, uid, NOW)
     assert data.rolling_avg("steps", 7) == 2000
     assert data.rolling_avg("steps", 7, offset=7) == 99999
     assert data.rolling_avg("sleep_hours", 7) is None
@@ -114,13 +113,13 @@ def test_upcoming_races_start_today(conn):
             " VALUES (?, ?, 'r', ?)",
             (uid, event_id, _day(offset)),
         )
-    races = UserData(conn, uid, TODAY).upcoming_races()
+    races = UserData(conn, uid, NOW).upcoming_races()
     assert [r.date for r in races] == [_day(0), _day(-1)]
 
 
 def test_update_setting_keeps_other_keys_and_rolls_back_on_error(conn):
     uid = auth.create_user(conn, "a", "pw123456")
-    data = UserData(conn, uid, TODAY)
+    data = UserData(conn, uid, NOW)
     data.update_setting("coach", lambda _: {"model": "m"})
     data.update_setting("dashboard_layout", lambda _: {"cards": []})
     assert data.setting("coach") == {"model": "m"}
@@ -139,7 +138,7 @@ def test_unreadable_settings_blob_reads_as_empty(conn):
     conn.execute(
         "INSERT INTO user_settings (user_id, raw_json) VALUES (?, 'not json')", (uid,)
     )
-    data = UserData(conn, uid, TODAY)
+    data = UserData(conn, uid, NOW)
     assert data.setting("coach") is None
     data.update_setting("coach", lambda _: {"model": "m"})
     assert data.setting("coach") == {"model": "m"}
@@ -150,7 +149,7 @@ def test_coach_snapshot_and_summary_agree_on_readiness(app, client, conn):
     readiness_score; yesterday's has one. The dashboard tile and the Coach
     must report the same readiness — not a value on one and 'no data' on
     the other."""
-    app.dependency_overrides[deps.today] = lambda: TODAY
+    app.dependency_overrides[deps.now] = lambda: NOW
     client.post("/api/setup/account", json={"username": "me", "password": "pw123456"})
     uid = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
     today = TODAY
@@ -165,7 +164,7 @@ def test_coach_snapshot_and_summary_agree_on_readiness(app, client, conn):
         (uid, today.isoformat()),
     )
     summary = client.get("/api/metrics/summary").json()
-    snap = snapshot.build_snapshot(UserData(conn, uid, today))
+    snap = snapshot.build_snapshot(UserData(conn, uid, NOW))
     assert summary["readiness_score"] == 64
     readiness_line = next(
         line for line in snap.splitlines() if "training readiness" in line
