@@ -2,7 +2,7 @@
 read, accept, mutate, or discard user B's plans, and B's synced data must
 never move A's actuals."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -275,12 +275,12 @@ def test_suggest_workouts_404_house_pattern(app, client, conn):
 
 
 def test_routes_read_today_from_the_one_clock_dependency(app, client, conn):
-    """Overriding deps.today moves every window the routes compute."""
+    """Overriding deps.now moves every window the routes compute."""
     from garmin_dashboard.api import deps
 
     mine = _login(client, conn)
     plan_id, _ = _seed_plan(conn, mine, state="active", start="2026-08-03")
-    app.dependency_overrides[deps.today] = lambda: date(2026, 8, 12)
+    app.dependency_overrides[deps.now] = lambda: datetime(2026, 8, 12, 12, tzinfo=UTC)
     try:
         body = client.get(f"/api/plans/{plan_id}").json()
     finally:

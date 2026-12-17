@@ -243,7 +243,7 @@ def build_chart(
     client: CoachLLM,
 ) -> BuildChartOut:
     try:
-        result = coach.run_build_chart(client, payload.prompt)
+        result = coach.run_build_chart(client, payload.prompt, data.now)
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     if not result.ok:

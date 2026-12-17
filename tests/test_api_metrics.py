@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -199,7 +199,7 @@ def test_catalog_carries_description_and_category(client, conn):
 def test_a_zero_step_week_is_a_100_pct_drop_not_missing(app, client, conn):
     """A synced week of 0 steps is data: -100%, not a hidden delta. A zero
     last week has no baseline to divide by, so it stays null."""
-    app.dependency_overrides[deps.today] = lambda: date(2026, 7, 15)
+    app.dependency_overrides[deps.now] = lambda: datetime(2026, 7, 15, 12, tzinfo=UTC)
     _login(client, conn)
     uid = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
 

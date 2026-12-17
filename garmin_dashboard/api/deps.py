@@ -2,7 +2,7 @@
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
@@ -11,9 +11,16 @@ from garmin_dashboard import auth, coach, llm, windows
 from garmin_dashboard.user_data import UserData
 
 
-def today() -> date:
-    """The one clock read per request; tests override it for a fixed date."""
-    return windows.today()
+def now() -> datetime:
+    """The one clock read per request; tests override it for a fixed instant."""
+    return windows.now()
+
+
+Now = Annotated[datetime, Depends(now)]
+
+
+def today(now: Now) -> date:
+    return now.date()
 
 
 Today = Annotated[date, Depends(today)]
@@ -22,9 +29,9 @@ Today = Annotated[date, Depends(today)]
 def user_data(
     request: Request,
     user: Annotated[sqlite3.Row, Depends(auth.current_user)],
-    today: Today,
+    now: Now,
 ) -> UserData:
-    return UserData(request.app.state.conn, int(user["id"]), today)
+    return UserData(request.app.state.conn, int(user["id"]), now)
 
 
 CurrentUserData = Annotated[UserData, Depends(user_data)]
