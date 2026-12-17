@@ -311,6 +311,18 @@ def test_chat_persists_history_and_returns_reply(app, client, conn):
     ]
 
 
+def test_chat_prompt_carries_the_request_clock(app, client, conn):
+    _login(client, conn)
+    _configure(client)
+    fake = ScriptedLLM(text("hi"))
+    _use_llm(app, fake)
+    client.post("/api/coach/chat", json={"message": "hello"})
+    assert (
+        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)."
+        in fake.calls[0].system
+    )
+
+
 def test_chat_sends_history_then_the_new_message(app, client, conn):
     _login(client, conn)
     _configure(client)

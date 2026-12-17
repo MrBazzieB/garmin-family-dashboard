@@ -1,10 +1,15 @@
 """The standing data snapshot injected into the Coach's system prompt."""
 
 from datetime import date as date_type
+from datetime import datetime
 
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard import plans as plans_mod
 from garmin_dashboard.user_data import UserData
+
+
+def now_line(now: datetime) -> str:
+    return f"Current local date and time: {now:%A %Y-%m-%d %H:%M} (UTC{now:%:z})."
 
 
 def fmt(value, unit: str = "") -> str:

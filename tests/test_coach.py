@@ -438,6 +438,16 @@ def test_run_chat_plain_answer(conn):
     assert fake.calls[0].last == {"role": "user", "content": "how am I doing?"}
 
 
+def test_run_chat_system_prompt_states_the_current_local_date_and_time(conn):
+    uid = _user(conn)
+    fake = ScriptedLLM(text("ok"))
+    coach.run_chat(UserData(conn, uid, NOW), fake, [], "what day is it?")
+    assert (
+        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)."
+        in fake.calls[0].system
+    )
+
+
 def test_run_chat_tool_roundtrip_and_proposed_goal(conn):
     uid = _user(conn)
     fake = ScriptedLLM(
@@ -590,6 +600,15 @@ def _build(arguments):
     return tool_call("build_chart", arguments, call_id="c1")
 
 
+def test_build_chart_system_prompt_states_the_current_local_date_and_time():
+    fake = ScriptedLLM(_build({"metric": "steps"}))
+    coach.run_build_chart(fake, "steps", NOW)
+    assert (
+        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)."
+        in fake.calls[0].system
+    )
+
+
 def test_build_chart_success_first_try():
     fake = ScriptedLLM(
         _build(
@@ -602,7 +621,7 @@ def test_build_chart_success_first_try():
             }
         )
     )
-    result = coach.run_build_chart(fake, "steps over 3 months")
+    result = coach.run_build_chart(fake, "steps over 3 months", NOW)
     assert result.ok is True
     assert result.title == "Steps trend"
     assert result.spec.metric == "steps"
@@ -616,7 +635,7 @@ def test_build_chart_retries_with_validation_feedback():
         _build({"title": "t", "metric": "nope"}),
         _build({"title": "t", "metric": "steps"}),
     )
-    result = coach.run_build_chart(fake, "chart my nope")
+    result = coach.run_build_chart(fake, "chart my nope", NOW)
     assert result.ok is True
     assert result.spec.metric == "steps"
     # The validation error was fed back as a tool result the model could read.
@@ -626,7 +645,7 @@ def test_build_chart_retries_with_validation_feedback():
 
 def test_build_chart_exhausted_attempts_is_honest():
     fake = ScriptedLLM(_build({"title": "t", "metric": "nope"}), repeat_last=True)
-    result = coach.run_build_chart(fake, "x")
+    result = coach.run_build_chart(fake, "x", NOW)
     assert result.ok is False
     assert result.spec is None
     assert result.message
@@ -635,27 +654,27 @@ def test_build_chart_exhausted_attempts_is_honest():
 
 def test_build_chart_prose_answer_returns_its_text():
     result = coach.run_build_chart(
-        ScriptedLLM(text("I can't chart blood type.")), "chart my blood type"
+        ScriptedLLM(text("I can't chart blood type.")), "chart my blood type", NOW
     )
     assert result.ok is False
     assert result.message == "I can't chart blood type."
 
 
 def test_build_chart_refusal_is_honest():
-    result = coach.run_build_chart(ScriptedLLM(text("", stop="refusal")), "x")
+    result = coach.run_build_chart(ScriptedLLM(text("", stop="refusal")), "x", NOW)
     assert result.ok is False
     assert "declined" in result.message
 
 
 def test_build_chart_malformed_json_retries():
     fake = ScriptedLLM(_build(None), _build({"title": "t", "metric": "steps"}))
-    assert coach.run_build_chart(fake, "steps").ok is True
+    assert coach.run_build_chart(fake, "steps", NOW).ok is True
     assert "not valid JSON" in fake.calls[1].last["content"]
 
 
 def test_build_chart_title_falls_back_to_metric_label():
     result = coach.run_build_chart(
-        ScriptedLLM(_build({"metric": "resting_hr"})), "resting hr"
+        ScriptedLLM(_build({"metric": "resting_hr"})), "resting hr", NOW
     )
     assert result.ok is True
     assert result.title == "Resting heart rate"
@@ -698,6 +717,10 @@ def test_run_explain_sends_series_no_tools(conn):
     assert out == "an explanation"
     assert fake.calls[0].tools is None
     assert "5555" in fake.calls[0].last["content"]
+    assert (
+        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)."
+        in fake.calls[0].last["content"]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -937,6 +960,9 @@ def test_suggest_workouts_sends_targets_actuals_and_activities(conn):
     assert "15000" in sent  # this week's actual so far
     assert "Easy run" in sent
     assert "never invent numbers" in fake.calls[0].system.lower()
+    assert (
+        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)." in sent
+    )
 
 
 def test_suggest_workouts_refusal_is_honest(conn):

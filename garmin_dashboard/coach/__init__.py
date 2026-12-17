@@ -6,12 +6,13 @@ SQLite only, and its only writes are proposals and memories. Enforced by test.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from garmin_dashboard import chart_spec, llm
 from garmin_dashboard import plans as plans_mod
 from garmin_dashboard import profile as profile_mod
 from garmin_dashboard.coach import snapshot, tools
-from garmin_dashboard.coach.snapshot import activity_lines, fmt
+from garmin_dashboard.coach.snapshot import activity_lines, fmt, now_line
 from garmin_dashboard.config import Settings
 from garmin_dashboard.user_data import UserData
 
@@ -105,6 +106,9 @@ Rules:
   call remember ONCE with one short factual sentence. Do not remember things
   already in the profile, notes, memories, or the data snapshot.
 - Use the data snapshot below first. Use tools for anything beyond it.
+- The current local date and time are given below. Use them for "today",
+  "this week" and other relative dates; today's daily totals are still
+  accumulating.
 - If data is missing or not synced, say so plainly. Never invent numbers.
 - When the user wants a target to work toward, you may call propose_goal ONCE
   with a sensible, achievable goal, then tell them to accept it on the
@@ -117,7 +121,9 @@ Rules:
 
 {profile}
 
-{snapshot}"""
+{snapshot}
+
+{now}"""
 
 _EXPLAIN_SYSTEM = """You explain one chart from a personal Garmin fitness
 dashboard. Describe the trend, notable highs/lows, and what it means in plain
@@ -143,6 +149,7 @@ def run_chat(
     system = _CHAT_SYSTEM.format(
         profile=profile_mod.prompt_block(data.conn, data.user_id),
         snapshot=snapshot.build_snapshot(data),
+        now=now_line(data.now),
     )
     if page_context:
         system += f"\n\nThe user is currently looking at: {page_context}"
@@ -198,7 +205,10 @@ def run_explain(
     spec: chart_spec.ChartSpec,
 ) -> str:
     series_list = chart_spec.execute(data.conn, data.user_id, spec, data.today)
-    lines = [f"Chart: {spec.metric}, range {spec.range}, {spec.granularity} buckets."]
+    lines = [
+        f"Chart: {spec.metric}, range {spec.range}, {spec.granularity} buckets.",
+        now_line(data.now),
+    ]
     for series in series_list:
         points = ", ".join(
             f"{p.date}={round(p.value, 2)}"
@@ -235,7 +245,8 @@ def run_suggest_workouts(
     not a prescribed calendar)."""
     status = plans_mod.week_status(data.conn, data.user_id, plan, week, data.today)
     lines = [
-        f"Training plan: {plan.name} — week {week} ({status.start} to {status.end})."
+        f"Training plan: {plan.name} — week {week} ({status.start} to {status.end}).",
+        now_line(data.now),
     ]
     lines.append(profile_mod.prompt_block(data.conn, data.user_id))
     if plan.rationale:
@@ -270,14 +281,17 @@ Metrics available (name — label, unit):
 
 Rules:
 - metric (and compare_to) must be metric names from the list above.
-- range: {ranges}, or custom (custom requires start and end, YYYY-MM-DD).
+- range: {ranges}, or custom (custom requires start and end, YYYY-MM-DD,
+  resolved against the current date below).
 - granularity: "week" for ranges of 90 days or more, "day" otherwise, unless
   the user asks for something else.
 - compare_to overlays a second metric on the same chart.
 - title: a short human-readable chart title.
 If the request cannot be satisfied with these metrics, do NOT call the tool;
 reply in one plain sentence saying what you understood and why it can't be
-built."""
+built.
+
+{now}"""
 
 
 def _build_tool() -> llm.ToolSpec:
@@ -306,7 +320,7 @@ class BuildResult:
     message: str | None = None
 
 
-def run_build_chart(client: llm.LLM, prompt: str) -> BuildResult:
+def run_build_chart(client: llm.LLM, prompt: str, now: datetime) -> BuildResult:
     """Bounded build loop: validation errors are fed back as tool results the
     model can retry against (the M12 pattern); a refusal, a prose-only answer,
     or exhausted attempts returns an honest failure — never a guessed chart.
@@ -317,7 +331,9 @@ def run_build_chart(client: llm.LLM, prompt: str) -> BuildResult:
         for name, metric in sorted(chart_spec.METRICS.items())
     )
     system = _BUILD_SYSTEM.format(
-        catalogue=catalogue, ranges=", ".join(chart_spec.RANGE_DAYS)
+        catalogue=catalogue,
+        ranges=", ".join(chart_spec.RANGE_DAYS),
+        now=now_line(now),
     )
     messages: list[dict] = [{"role": "user", "content": prompt}]
     for _ in range(MAX_BUILD_ATTEMPTS):
