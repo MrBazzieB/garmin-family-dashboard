@@ -13,7 +13,7 @@ import {
 } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 import Coach from "@/pages/Coach"
-import { installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
+import { installRecognition, installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -363,5 +363,147 @@ describe("Coach read aloud", () => {
     const cancelsBefore = synthesis.cancels
     await userEvent.click(screen.getByRole("button", { name: /clear chat/i }))
     await waitFor(() => expect(synthesis.cancels).toBeGreaterThan(cancelsBefore))
+  })
+})
+
+describe("Coach dictation", () => {
+  afterEach(uninstallSpeech)
+
+  const input = () => screen.getByPlaceholderText(/ask your coach|listening/i)
+  const status = () => screen.getByRole("status")
+
+  // Renders the page with dictation available and taps the mic.
+  async function startDictating() {
+    const { instances } = installRecognition()
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.click(screen.getByRole("button", { name: "Start dictation" }))
+    return instances[0]
+  }
+
+  it("has no mic without speech recognition", async () => {
+    renderPage()
+    await screen.findByText("q")
+    expect(screen.queryByRole("button", { name: /dictation/i })).toBeNull()
+  })
+
+  it("has no mic outside a secure context", async () => {
+    installRecognition({ secure: false })
+    renderPage()
+    await screen.findByText("q")
+    expect(screen.queryByRole("button", { name: /dictation/i })).toBeNull()
+  })
+
+  it("has a mic with Safari's prefixed recognition", async () => {
+    installRecognition({ prefixed: true })
+    renderPage()
+    expect(await screen.findByRole("button", { name: "Start dictation" })).toBeInTheDocument()
+  })
+
+  it("shows the transcript as it is heard, after what was typed", async () => {
+    const { instances } = installRecognition()
+    renderPage()
+    await screen.findByText("q")
+    await userEvent.type(input(), "my knee")
+    await userEvent.click(screen.getByRole("button", { name: "Start dictation" }))
+    const recognition = instances[0]
+    expect(recognition).toMatchObject({
+      continuous: true,
+      interimResults: true,
+      lang: navigator.language,
+    })
+    expect(screen.getByRole("button", { name: "Stop dictation" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByPlaceholderText("Listening…")).toBeInTheDocument()
+
+    act(() => recognition.say("sore"))
+    expect(input()).toHaveValue("my knee sore")
+    act(() => recognition.say("sore after", " running"))
+    expect(input()).toHaveValue("my knee sore after running")
+    // A result without its own leading space still gets one.
+    act(() => recognition.say("sore after", " running", "and swollen"))
+    expect(input()).toHaveValue("my knee sore after running and swollen")
+  })
+
+  it("keeps the last words when the mic is tapped to stop", async () => {
+    const recognition = await startDictating()
+    act(() => recognition.say("hello"))
+    await userEvent.click(screen.getByRole("button", { name: "Stop dictation" }))
+    expect(recognition.stopped).toBe(true)
+
+    act(() => recognition.say("hello", " there"))
+    expect(input()).toHaveValue("hello there")
+    act(() => recognition.end())
+    expect(screen.getByRole("button", { name: "Start dictation" })).toHaveAttribute("aria-pressed", "false")
+    expect(input()).toHaveValue("hello there")
+  })
+
+  it("drops late results once the message is sent", async () => {
+    const recognition = await startDictating()
+    act(() => recognition.say("hello"))
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    expect(vi.mocked(sendCoachChat).mock.calls[0][0]).toBe("hello")
+    expect(screen.getByRole("button", { name: "Start dictation" })).toBeInTheDocument()
+
+    act(() => recognition.say("hello", " again"))
+    expect(input()).toHaveValue("")
+  })
+
+  it("lets typing take over from the transcript", async () => {
+    const recognition = await startDictating()
+    act(() => recognition.say("hello"))
+    await userEvent.type(input(), " there")
+    act(() => recognition.say("hello", " world"))
+    expect(input()).toHaveValue("hello there")
+    expect(screen.getByRole("button", { name: "Start dictation" })).toBeInTheDocument()
+  })
+
+  it("stops listening when the page closes", async () => {
+    const { instances } = installRecognition()
+    const { unmount } = renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Start dictation" }))
+    unmount()
+    expect(instances[0].aborted).toBe(true)
+  })
+
+  it.each([
+    ["not-allowed", /microphone access is blocked/i],
+    ["service-not-allowed", /microphone access is blocked/i],
+    ["no-speech", /didn't catch that/i],
+    ["audio-capture", /no microphone found/i],
+    ["network", /needs an internet connection/i],
+    ["language-not-supported", /doesn't support your browser's language/i],
+    ["bad-grammar", /dictation stopped unexpectedly/i],
+  ])("explains a %s error", async (code, message) => {
+    const recognition = await startDictating()
+    act(() => recognition.fail(code))
+    expect(status()).toHaveTextContent(message)
+  })
+
+  it("says nothing when dictation was aborted", async () => {
+    const recognition = await startDictating()
+    act(() => recognition.fail("aborted"))
+    expect(status()).toBeEmptyDOMElement()
+  })
+
+  it("clears the error when dictation starts again", async () => {
+    const recognition = await startDictating()
+    act(() => {
+      recognition.fail("no-speech")
+      recognition.end()
+    })
+    expect(status()).toHaveTextContent(/didn't catch that/i)
+    await userEvent.click(screen.getByRole("button", { name: "Start dictation" }))
+    expect(status()).toBeEmptyDOMElement()
+  })
+
+  it("stops speech that is playing when dictation starts", async () => {
+    const synthesis = installSpeechSynthesis()
+    installRecognition()
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+    const cancelsBefore = synthesis.cancels
+    await userEvent.click(screen.getByRole("button", { name: "Start dictation" }))
+    expect(synthesis.cancels).toBeGreaterThan(cancelsBefore)
+    expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument()
   })
 })

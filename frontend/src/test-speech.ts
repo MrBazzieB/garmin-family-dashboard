@@ -40,8 +40,56 @@ export function installSpeechSynthesis() {
   return synthesis
 }
 
+class FakeRecognition {
+  static instances: FakeRecognition[] = []
+  continuous = false
+  interimResults = false
+  lang = ""
+  onresult: ((event: SpeechRecognitionEvent) => void) | null = null
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null = null
+  onend: (() => void) | null = null
+  stopped = false
+  aborted = false
+  constructor() {
+    FakeRecognition.instances.push(this)
+  }
+  start() {}
+  stop() {
+    this.stopped = true
+  }
+  abort() {
+    this.aborted = true
+  }
+  // One recognition result per segment, as Chrome reports them: the later
+  // ones carry their own leading space.
+  say(...segments: string[]) {
+    const results = segments.map((transcript) => [{ transcript }])
+    this.onresult?.({ resultIndex: 0, results } as unknown as SpeechRecognitionEvent)
+  }
+  fail(error: string) {
+    this.onerror?.({ error } as SpeechRecognitionErrorEvent)
+  }
+  end() {
+    this.onend?.()
+  }
+}
+
+// `prefixed` is Safari's webkitSpeechRecognition; `secure: false` is a plain
+// HTTP page.
+export function installRecognition({ secure = true, prefixed = false } = {}) {
+  FakeRecognition.instances = []
+  const w = window as unknown as Record<string, unknown>
+  w[prefixed ? "webkitSpeechRecognition" : "SpeechRecognition"] = FakeRecognition
+  Object.defineProperty(window, "isSecureContext", { value: secure, configurable: true })
+  return FakeRecognition
+}
+
 export function uninstallSpeech() {
   stopSpeaking()
-  delete (window as { speechSynthesis?: unknown }).speechSynthesis
+  const w = window as unknown as Record<string, unknown>
+  delete w.speechSynthesis
+  delete w.SpeechRecognition
+  delete w.webkitSpeechRecognition
+  delete w.isSecureContext
   vi.unstubAllGlobals()
 }

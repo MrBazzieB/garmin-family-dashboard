@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fetchCoachSettings, sendCoachChat } from "@/lib/api"
 import { CoachPopup } from "@/components/CoachPopup"
 import { useDrillDown } from "@/lib/drillDown"
-import { installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
+import { installRecognition, installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -157,5 +157,14 @@ describe("CoachPopup", () => {
     const cancelsBefore = synthesis.cancels
     await userEvent.click(screen.getByRole("button", { name: "✕" }))
     expect(synthesis.cancels).toBeGreaterThan(cancelsBefore)
+  })
+
+  it("dictates into the input", async () => {
+    const { instances } = installRecognition()
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.click(await screen.findByRole("button", { name: "Start dictation" }))
+    act(() => instances[0].say("why so high"))
+    expect(screen.getByPlaceholderText("Listening…")).toHaveValue("why so high")
   })
 })

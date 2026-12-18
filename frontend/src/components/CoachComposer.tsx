@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react"
+import { Mic } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { CoachChat } from "@/lib/coachChat"
+import { useDictation } from "@/lib/dictation"
 import { stopSpeaking } from "@/lib/speech"
 import { cn } from "@/lib/utils"
 
-// The one coach message form, shared by the /coach page and the popup.
-// `compact` is the popup: a small Send button on a bordered, padded bar.
+// The one coach message form, shared by the /coach page and the popup, with a
+// mic for dictation where the browser has speech recognition. `compact` is the
+// popup: small buttons on a bordered, padded bar.
 export function CoachComposer({
   chat,
   placeholder,
@@ -17,32 +20,79 @@ export function CoachComposer({
   compact?: boolean
 }) {
   const [draft, setDraft] = useState("")
+  // What was typed before dictation started; the transcript so far follows it.
+  const base = useRef("")
+  const dictation = useDictation((transcript) => {
+    setDraft([base.current, transcript].filter(Boolean).join(" "))
+  })
 
   // Leaving the page or closing the popup silences the coach.
   useEffect(() => stopSpeaking, [])
 
+  function toggleDictation() {
+    if (dictation.listening) {
+      dictation.stop()
+      return
+    }
+    stopSpeaking()
+    base.current = draft.trim()
+    dictation.start()
+  }
+
   return (
-    <form
-      className={cn(
-        "flex gap-2",
+    <div
+      className={
         compact
           ? "border-t border-[var(--color-hairline)] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-          : "mt-4",
-      )}
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (chat.send(draft)) setDraft("")
-      }}
+          : "mt-4"
+      }
     >
-      <Input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder={placeholder}
-        enterKeyHint="send"
-      />
-      <Button type="submit" size={compact ? "sm" : "default"} disabled={chat.pending || !draft.trim()}>
-        Send
-      </Button>
-    </form>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          dictation.abort()
+          if (chat.send(draft)) setDraft("")
+        }}
+      >
+        <Input
+          value={draft}
+          onChange={(e) => {
+            // Typing takes over from the transcript, which would overwrite it.
+            dictation.abort()
+            setDraft(e.target.value)
+          }}
+          placeholder={dictation.listening ? "Listening…" : placeholder}
+          enterKeyHint="send"
+        />
+        {dictation.supported && (
+          <Button
+            type="button"
+            variant="outline"
+            size={compact ? "icon-sm" : "icon"}
+            aria-label={dictation.listening ? "Stop dictation" : "Start dictation"}
+            aria-pressed={dictation.listening}
+            className={cn(
+              dictation.listening &&
+                "animate-pulse border-transparent bg-[var(--color-danger)] text-white hover:bg-[var(--color-danger)] hover:text-white",
+            )}
+            onClick={toggleDictation}
+          >
+            <Mic />
+          </Button>
+        )}
+        <Button type="submit" size={compact ? "sm" : "default"} disabled={chat.pending || !draft.trim()}>
+          Send
+        </Button>
+      </form>
+      {dictation.supported && (
+        <p
+          role="status"
+          className={cn("text-xs text-[var(--color-danger)]", dictation.error && "mt-1")}
+        >
+          {dictation.error}
+        </p>
+      )}
+    </div>
   )
 }
