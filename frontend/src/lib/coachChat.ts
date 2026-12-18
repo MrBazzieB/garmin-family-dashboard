@@ -106,7 +106,6 @@ export function useCoachChat({
     remembered,
     pending: send.isPending,
     // Returns false when nothing was sent (blank, or a reply is pending).
-    // `readReply` reads the reply aloud when it arrives.
     send: (message: string, { readReply = false } = {}): boolean => {
       const text = message.trim()
       if (!text || send.isPending) return false

@@ -2,7 +2,6 @@ import { Square, Volume2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { canSpeak, speak, stopSpeaking, useSpeaking } from "@/lib/speech"
 
-// Reads one coach reply aloud, or stops it while it plays.
 export function ReadAloudButton({ text }: { text: string }) {
   const reading = useSpeaking() === text
   if (!canSpeak()) return null

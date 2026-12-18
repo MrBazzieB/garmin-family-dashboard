@@ -298,6 +298,10 @@ describe("Coach", () => {
   })
 })
 
+async function flushCancelledUtterances() {
+  await act(async () => {})
+}
+
 describe("Coach read aloud", () => {
   afterEach(uninstallSpeech)
 
@@ -349,9 +353,7 @@ describe("Coach read aloud", () => {
     const [first] = await screen.findAllByRole("button", { name: "Read aloud" })
     await userEvent.click(first)
     await userEvent.click(screen.getAllByRole("button", { name: "Read aloud" })[0])
-    // The browser reports the first reply's cancelled utterance after the
-    // second one has started; that must not end the second.
-    await act(async () => {})
+    await flushCancelledUtterances()
     expect(synthesis.spoken).toEqual(["first", "second"])
     expect(screen.getAllByRole("button", { name: /read aloud|stop reading/i }).map((b) => b.getAttribute("aria-label"))).toEqual(["Read aloud", "Stop reading"])
   })
@@ -372,7 +374,6 @@ describe("Coach dictation", () => {
   const input = () => screen.getByPlaceholderText(/ask your coach|listening/i)
   const status = () => screen.getByRole("status")
 
-  // Renders the page with dictation available and taps the mic.
   async function startDictating() {
     const { instances } = installRecognition()
     renderPage()
@@ -419,7 +420,6 @@ describe("Coach dictation", () => {
     expect(input()).toHaveValue("my knee sore")
     act(() => recognition.say("sore after", " running"))
     expect(input()).toHaveValue("my knee sore after running")
-    // A result without its own leading space still gets one.
     act(() => recognition.say("sore after", " running", "and swollen"))
     expect(input()).toHaveValue("my knee sore after running and swollen")
   })
@@ -470,7 +470,7 @@ describe("Coach dictation", () => {
     ["service-not-allowed", /microphone access is blocked/i],
     ["no-speech", /didn't catch that/i],
     ["audio-capture", /no microphone found/i],
-    ["network", /needs an internet connection/i],
+    ["network", /couldn't reach your browser's speech service/i],
     ["language-not-supported", /doesn't support your browser's language/i],
     ["bad-grammar", /dictation stopped unexpectedly/i],
   ])("explains a %s error", async (code, message) => {
@@ -508,9 +508,7 @@ describe("Coach dictation", () => {
   })
 
   describe("reading replies to dictated messages", () => {
-    // A server that stores each exchange, so the refetch after a send keeps the
-    // reply on screen. `gate` holds the reply back until it resolves.
-    function serve(reply: string, gate: Promise<void> = Promise.resolve()) {
+    function serveStoredChat(reply: string, gate: Promise<void> = Promise.resolve()) {
       const messages = [
         { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
         { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
@@ -527,7 +525,6 @@ describe("Coach dictation", () => {
       })
     }
 
-    // Dictates `words` into the page with speech available.
     async function dictate(words: string) {
       const synthesis = installSpeechSynthesis()
       const { instances } = installRecognition()
@@ -540,10 +537,9 @@ describe("Coach dictation", () => {
 
     it("reads the reply aloud to a dictated message", async () => {
       let release!: () => void
-      serve("**Nice** run.\n\n- Rest tomorrow", new Promise((resolve) => (release = resolve)))
+      serveStoredChat("**Nice** run.\n\n- Rest tomorrow", new Promise((resolve) => (release = resolve)))
       const synthesis = await dictate("how was my run")
       await userEvent.click(screen.getByRole("button", { name: /send/i }))
-      // Speech is unlocked inside the tap, before the reply exists.
       expect(synthesis.spoken).toEqual([""])
 
       await act(async () => release())
@@ -552,7 +548,7 @@ describe("Coach dictation", () => {
     })
 
     it("stays quiet for a typed message", async () => {
-      serve("pong")
+      serveStoredChat("pong")
       const synthesis = installSpeechSynthesis()
       installRecognition()
       renderPage()
@@ -564,7 +560,7 @@ describe("Coach dictation", () => {
     })
 
     it("stays quiet once the dictated text was cleared and retyped", async () => {
-      serve("pong")
+      serveStoredChat("pong")
       const synthesis = await dictate("hello")
       await userEvent.clear(input())
       await userEvent.type(input(), "typed instead")
@@ -574,7 +570,7 @@ describe("Coach dictation", () => {
     })
 
     it("stays quiet for the typed message after a dictated one", async () => {
-      serve("pong")
+      serveStoredChat("pong")
       const synthesis = await dictate("first")
       await userEvent.click(screen.getByRole("button", { name: /send/i }))
       await waitFor(() => expect(synthesis.spoken).toEqual(["", "pong"]))
@@ -587,7 +583,7 @@ describe("Coach dictation", () => {
     })
 
     it("silences the reply being read when a message is sent", async () => {
-      serve("pong")
+      serveStoredChat("pong")
       const synthesis = installSpeechSynthesis()
       renderPage()
       await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))

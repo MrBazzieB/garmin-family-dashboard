@@ -23,34 +23,29 @@ function recognitionConstructor(): (new () => Recognition) | undefined {
 
 const BLOCKED = "Microphone access is blocked. Allow it in your browser's site settings."
 
-// A null message is an error the user caused and needs no line about.
-const ERROR_MESSAGES = new Map<string, string | null>([
-  ["aborted", null],
+const SILENT_ERRORS = new Set(["aborted"])
+const ERROR_MESSAGES = new Map<string, string>([
   ["no-speech", "Didn't catch that. Tap the mic and try again."],
   ["not-allowed", BLOCKED],
   ["service-not-allowed", BLOCKED],
   ["audio-capture", "No microphone found."],
-  ["network", "Dictation needs an internet connection."],
+  ["network", "Couldn't reach your browser's speech service. Check your connection, or try Chrome, Edge, or Safari."],
   ["language-not-supported", "Dictation doesn't support your browser's language."],
 ])
 const UNEXPECTED = "Dictation stopped unexpectedly."
 
-// Speech to text through the browser's recognizer. `onTranscript` receives
-// everything heard this session so far, interim words included, on each update.
-export function useDictation(onTranscript: (text: string) => void) {
+export function useDictation(onTranscriptSoFar: (text: string) => void) {
   const [listening, setListening] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The session in progress. Handlers ignore events once it is no longer
-  // current, so a late result from an aborted session changes nothing.
-  const active = useRef<Recognition | null>(null)
-  const latest = useRef(onTranscript)
+  const currentSession = useRef<Recognition | null>(null)
+  const latest = useRef(onTranscriptSoFar)
   useEffect(() => {
-    latest.current = onTranscript
+    latest.current = onTranscriptSoFar
   })
   useEffect(
     () => () => {
-      const session = active.current
-      active.current = null
+      const session = currentSession.current
+      currentSession.current = null
       session?.abort()
     },
     [],
@@ -61,28 +56,28 @@ export function useDictation(onTranscript: (text: string) => void) {
 
   function start() {
     const Recognizer = recognitionConstructor()
-    if (!Recognizer || active.current) return
+    if (!Recognizer || currentSession.current) return
     const session = new Recognizer()
     session.continuous = true
     session.interimResults = true
     session.lang = navigator.language
     session.onresult = (event) => {
-      if (active.current !== session) return
+      if (currentSession.current !== session) return
       const words = Array.from(event.results, (result) => result[0].transcript).join(" ")
       latest.current(words.replace(/\s+/g, " ").trim())
     }
     session.onerror = (event) => {
-      if (active.current !== session) return
-      const message = ERROR_MESSAGES.get(event.error)
-      setError(message === undefined ? UNEXPECTED : message)
+      if (currentSession.current !== session) return
+      if (SILENT_ERRORS.has(event.error)) return
+      setError(ERROR_MESSAGES.get(event.error) ?? UNEXPECTED)
     }
     session.onend = () => {
-      if (active.current !== session) return
-      active.current = null
+      if (currentSession.current !== session) return
+      currentSession.current = null
       setListening(false)
     }
     setError(null)
-    active.current = session
+    currentSession.current = session
     session.start()
     setListening(true)
   }
@@ -92,13 +87,11 @@ export function useDictation(onTranscript: (text: string) => void) {
     listening,
     error,
     start,
-    // Finishes the session; results still in flight arrive before it ends.
-    stop: () => active.current?.stop(),
-    // Ends the session and drops anything still in flight.
+    stop: () => currentSession.current?.stop(),
     abort: () => {
-      const session = active.current
+      const session = currentSession.current
       if (!session) return
-      active.current = null
+      currentSession.current = null
       session.abort()
       setListening(false)
     },

@@ -1,9 +1,6 @@
 import { vi } from "vitest"
 import { stopSpeaking } from "@/lib/speech"
 
-// Browser speech fakes for tests. jsdom has neither speech synthesis nor
-// recognition, so each test installs what it needs and removes it afterwards.
-
 class FakeUtterance {
   text: string
   lang = ""
@@ -17,7 +14,6 @@ class FakeUtterance {
 export function installSpeechSynthesis() {
   const queue: FakeUtterance[] = []
   const synthesis = {
-    // Every utterance's text, in the order it was queued.
     spoken: [] as string[],
     cancels: 0,
     speak(utterance: FakeUtterance) {
@@ -30,7 +26,6 @@ export function installSpeechSynthesis() {
       const dropped = queue.splice(0)
       queueMicrotask(() => dropped.forEach((u) => u.onerror?.()))
     },
-    // Playback of everything queued runs to its end.
     finish() {
       queue.splice(0).forEach((u) => u.onend?.())
     },
@@ -74,8 +69,6 @@ class FakeRecognition {
   }
 }
 
-// `prefixed` is Safari's webkitSpeechRecognition; `secure: false` is a plain
-// HTTP page.
 export function installRecognition({ secure = true, prefixed = false } = {}) {
   FakeRecognition.instances = []
   const w = window as unknown as Record<string, unknown>

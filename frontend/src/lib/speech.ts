@@ -5,31 +5,28 @@ const HEADING = /^#{1,6}\s+(.*?)(\s+#+)?$/
 const RULE = /^([-*_])(\s*\1){2,}$/
 const TABLE_DELIMITER = /^[|\s:-]+$/
 const LIST_ITEM = /^(?:[-*+]|\d+[.)])\s+(.*)$/
+const UNDERSCORE_EMPHASIS = /(^|\W)_{1,3}(?=\S)([^_]*?\S)_{1,3}(?!\w)/g
 
-// Markdown syntax inside one run of text, so voices don't say "asterisk".
-function stripInline(text: string): string {
+function stripInlineMarkdown(text: string): string {
   return text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/`+([^`]*)`+/g, "$1")
     .replace(/\*{1,3}(?=\S)([^*]*?\S)\*{1,3}/g, "$1")
-    // Underscores only mark emphasis at word edges, so snake_case survives.
-    .replace(/(^|\W)_{1,3}(?=\S)([^_]*?\S)_{1,3}(?!\w)/g, "$1$2")
+    .replace(UNDERSCORE_EMPHASIS, "$1$2")
     .replace(/~~(.+?)~~/g, "$1")
     .replace(/\*{2,}/g, "")
     .replace(/\s+/g, " ")
     .trim()
 }
 
-// A reply's markdown as chunks to speak one utterance each: paragraphs, list
-// items, headings, and table rows, with the markup stripped.
 export function toSpeech(markdown: string): string[] {
   const chunks: string[] = []
   let paragraph: string[] = []
   let fenced = false
 
   const flush = () => {
-    const text = stripInline(paragraph.join(" "))
+    const text = stripInlineMarkdown(paragraph.join(" "))
     if (text) chunks.push(text)
     paragraph = []
   }
@@ -83,9 +80,7 @@ export function toSpeech(markdown: string): string[] {
   return chunks
 }
 
-// Mirrors window.speechSynthesis, which is one queue per page: the markdown of
-// the reply being read, or null.
-let reading: string | null = null
+let readingMarkdown: string | null = null
 // Bumped by every speak() and stopSpeaking(). cancel() makes the browser fire
 // end/error on the previous utterances, and those must not clear what the next
 // speak() just started.
@@ -93,7 +88,7 @@ let session = 0
 const listeners = new Set<() => void>()
 
 function setReading(next: string | null) {
-  reading = next
+  readingMarkdown = next
   listeners.forEach((listener) => listener())
 }
 
@@ -131,7 +126,7 @@ export function speak(markdown: string): void {
 }
 
 export function stopSpeaking(): void {
-  if (reading === null) return
+  if (readingMarkdown === null) return
   session++
   window.speechSynthesis.cancel()
   setReading(null)
@@ -145,5 +140,5 @@ export function unlockSpeech(): void {
 }
 
 export function useSpeaking(): string | null {
-  return useSyncExternalStore(subscribe, () => reading, () => null)
+  return useSyncExternalStore(subscribe, () => readingMarkdown, () => null)
 }

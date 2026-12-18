@@ -7,9 +7,6 @@ import { useDictation } from "@/lib/dictation"
 import { stopSpeaking, unlockSpeech } from "@/lib/speech"
 import { cn } from "@/lib/utils"
 
-// The one coach message form, shared by the /coach page and the popup, with a
-// mic for dictation where the browser has speech recognition. `compact` is the
-// popup: small buttons on a bordered, padded bar.
 export function CoachComposer({
   chat,
   placeholder,
@@ -20,17 +17,20 @@ export function CoachComposer({
   compact?: boolean
 }) {
   const [draft, setDraft] = useState("")
-  // Dictation contributed to the draft, so the reply is read aloud.
-  const [voiced, setVoiced] = useState(false)
-  // What was typed before dictation started; the transcript so far follows it.
-  const base = useRef("")
+  const [dictated, setDictated] = useState(false)
+  const typedBeforeDictation = useRef("")
   const dictation = useDictation((transcript) => {
-    setDraft([base.current, transcript].filter(Boolean).join(" "))
-    if (transcript) setVoiced(true)
+    setDraft([typedBeforeDictation.current, transcript].filter(Boolean).join(" "))
+    if (transcript) setDictated(true)
   })
 
-  // Leaving the page or closing the popup silences the coach.
   useEffect(() => stopSpeaking, [])
+
+  function typeOverDictation(value: string) {
+    dictation.abort()
+    setDraft(value)
+    if (!value.trim()) setDictated(false)
+  }
 
   function toggleDictation() {
     if (dictation.listening) {
@@ -38,7 +38,7 @@ export function CoachComposer({
       return
     }
     stopSpeaking()
-    base.current = draft.trim()
+    typedBeforeDictation.current = draft.trim()
     dictation.start()
   }
 
@@ -55,21 +55,16 @@ export function CoachComposer({
         onSubmit={(e) => {
           e.preventDefault()
           dictation.abort()
-          if (voiced) unlockSpeech()
-          if (chat.send(draft, { readReply: voiced })) {
+          if (dictated) unlockSpeech()
+          if (chat.send(draft, { readReply: dictated })) {
             setDraft("")
-            setVoiced(false)
+            setDictated(false)
           }
         }}
       >
         <Input
           value={draft}
-          onChange={(e) => {
-            // Typing takes over from the transcript, which would overwrite it.
-            dictation.abort()
-            setDraft(e.target.value)
-            if (!e.target.value.trim()) setVoiced(false)
-          }}
+          onChange={(e) => typeOverDictation(e.target.value)}
           placeholder={dictation.listening ? "Listening…" : placeholder}
           enterKeyHint="send"
         />
