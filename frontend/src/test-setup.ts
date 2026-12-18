@@ -26,6 +26,7 @@ class ResizeObserverStub implements ResizeObserver {
 
 globalThis.ResizeObserver = ResizeObserverStub
 Element.prototype.getBoundingClientRect = () => ({ ...RECT, toJSON: () => RECT })
+Element.prototype.scrollIntoView = () => {}
 
 // Node 25+ defines its own localStorage/sessionStorage globals (undefined
 // unless --localstorage-file is given). Vitest won't overwrite a global that
