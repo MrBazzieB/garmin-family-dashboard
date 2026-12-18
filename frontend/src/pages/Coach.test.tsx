@@ -84,9 +84,48 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.restoreAllMocks()
+})
+
+function followsInDocument(later: Node | undefined, earlier: Node) {
+  return !!later && !!(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
 
 describe("Coach", () => {
+  it("opens on the latest message and follows a reply", async () => {
+    const stored = [
+      { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+      { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+    ]
+    vi.mocked(fetchCoachChat).mockImplementation(async () => ({ messages: [...stored] }))
+    vi.mocked(sendCoachChat).mockImplementation(async (message) => {
+      const created_at = "2026-07-31T10:01:00Z"
+      stored.push(
+        { role: "user", content: message, created_at },
+        { role: "assistant", content: "pong", created_at },
+      )
+      return { reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 }
+    })
+    const scrolledTo: Element[] = []
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolledTo.push(this)
+    })
+    renderPage()
+    const last = await screen.findByText("a")
+    expect(scrolledTo).not.toHaveLength(0)
+    expect(followsInDocument(scrolledTo.at(-1), last)).toBe(true)
+    expect(followsInDocument(scrolledTo.at(-1), screen.getByPlaceholderText(/ask your coach/i))).toBe(true)
+
+    const scrollsBefore = scrolledTo.length
+    await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "ping")
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    const reply = await screen.findByText("pong")
+    await waitFor(() => expect(scrolledTo.length).toBeGreaterThan(scrollsBefore))
+    expect(followsInDocument(scrolledTo.at(-1), reply)).toBe(true)
+  })
+
   it("renders history oldest first", async () => {
     renderPage()
     // Both bubbles must be visible with user message before assistant reply.

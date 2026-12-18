@@ -52,10 +52,24 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  vi.restoreAllMocks()
   uninstallSpeech()
 })
 
 describe("CoachPopup", () => {
+  it("opens on the latest message", async () => {
+    const scrolledTo: Element[] = []
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolledTo.push(this)
+    })
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    const last = await screen.findByText("hello")
+    expect(scrolledTo).not.toHaveLength(0)
+    const scrolled = scrolledTo.at(-1)
+    expect(!!scrolled && !!(last.compareDocumentPosition(scrolled) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+  })
+
   it("opens from the floating button and shows shared history", async () => {
     renderPopup()
     await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
