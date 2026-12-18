@@ -7,8 +7,11 @@ import {
   sendCoachChat,
   type ChatMessage,
 } from "@/lib/api"
+import { speak, stopSpeaking } from "@/lib/speech"
 
 export type Bubble = { role: string; content: string }
+
+export type CoachChat = ReturnType<typeof useCoachChat>
 
 // The coach thread shared by the /coach page and the popup: persisted
 // history, the optimistic overlay for an in-flight message, and the cache
@@ -38,12 +41,15 @@ export function useCoachChat({
   const [remembered, setRemembered] = useState(0)
 
   const send = useMutation({
-    mutationFn: (message: string) => sendCoachChat(message, pageContext ?? undefined),
-    onMutate: (message) => {
+    mutationFn: ({ message }: { message: string; readReply: boolean }) =>
+      sendCoachChat(message, pageContext ?? undefined),
+    onMutate: ({ message }) => {
+      stopSpeaking()
       setExtra((prev) => [...prev, { role: "user", content: message }])
       setRemembered(0)
     },
-    onSuccess: async (r, message) => {
+    onSuccess: async (r, { message, readReply }) => {
+      if (readReply) speak(r.reply)
       if (r.proposed_goal_id != null) queryClient.invalidateQueries({ queryKey: ["goals"] })
       if (r.proposed_plan_id != null) {
         queryClient.invalidateQueries({ queryKey: ["plans"] })
@@ -79,6 +85,7 @@ export function useCoachChat({
   const clear = useMutation({
     mutationFn: clearCoachChat,
     onSuccess: async () => {
+      stopSpeaking()
       await queryClient.cancelQueries({ queryKey: ["coachChat"] })
       queryClient.setQueryData<{ messages: ChatMessage[] }>(["coachChat"], { messages: [] })
       setExtra([])
@@ -99,10 +106,10 @@ export function useCoachChat({
     remembered,
     pending: send.isPending,
     // Returns false when nothing was sent (blank, or a reply is pending).
-    send: (message: string): boolean => {
+    send: (message: string, { readReply = false } = {}): boolean => {
       const text = message.trim()
       if (!text || send.isPending) return false
-      send.mutate(text)
+      send.mutate({ message: text, readReply })
       return true
     },
     clear: () => clear.mutate(),

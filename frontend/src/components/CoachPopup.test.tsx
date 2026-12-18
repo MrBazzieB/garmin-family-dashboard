@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fetchCoachSettings, sendCoachChat } from "@/lib/api"
 import { CoachPopup } from "@/components/CoachPopup"
 import { useDrillDown } from "@/lib/drillDown"
+import { installRecognition, installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -49,7 +50,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  uninstallSpeech()
+})
 
 describe("CoachPopup", () => {
   it("opens from the floating button and shows shared history", async () => {
@@ -141,5 +145,38 @@ describe("CoachPopup", () => {
     await userEvent.type(await screen.findByPlaceholderText(/ask about this page/i), "knee sore")
     await userEvent.keyboard("{Enter}")
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["profile"] }))
+  })
+
+  it("reads a reply aloud and stops when the popup closes", async () => {
+    const synthesis = installSpeechSynthesis()
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+    expect(synthesis.spoken).toEqual(["hello"])
+
+    const cancelsBefore = synthesis.cancels
+    await userEvent.click(screen.getByRole("button", { name: "✕" }))
+    expect(synthesis.cancels).toBeGreaterThan(cancelsBefore)
+  })
+
+  it("dictates into the input", async () => {
+    const { instances } = installRecognition()
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.click(await screen.findByRole("button", { name: "Start dictation" }))
+    act(() => instances[0].say("why so high"))
+    expect(screen.getByPlaceholderText("Listening…")).toHaveValue("why so high")
+  })
+
+  it("reads the reply to a dictated message aloud", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
+    const synthesis = installSpeechSynthesis()
+    const { instances } = installRecognition()
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.click(await screen.findByRole("button", { name: "Start dictation" }))
+    act(() => instances[0].say("why so high"))
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(synthesis.spoken).toEqual(["", "pong"]))
   })
 })

@@ -1,8 +1,9 @@
 import { useState } from "react"
 import { useLocation } from "react-router"
+import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
+import { ReadAloudButton } from "@/components/ReadAloudButton"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { useCoachChat } from "@/lib/coachChat"
 import { useOpenDrillDown } from "@/lib/drillDown"
 import { pageContext } from "@/lib/pageContext"
@@ -16,7 +17,6 @@ export function CoachPopup() {
   const location = useLocation()
   const openChart = useOpenDrillDown()
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState("")
   const chat = useCoachChat({
     active: open,
     pageContext: pageContext(location.pathname, location.search, openChart),
@@ -45,28 +45,19 @@ export function CoachPopup() {
                       : "mr-8 rounded-2xl border border-[var(--color-hairline)] p-2 text-sm"
                 }
               >
-                {b.role === "assistant" ? <Markdown>{b.content}</Markdown> : b.content}
+                {b.role === "assistant" ? (
+                  <>
+                    <Markdown>{b.content}</Markdown>
+                    <ReadAloudButton text={b.content} />
+                  </>
+                ) : (
+                  b.content
+                )}
               </div>
             ))}
             {chat.pending && <p className="animate-pulse text-xs opacity-70">Thinking…</p>}
           </div>
-          <form
-            className="flex gap-2 border-t border-[var(--color-hairline)] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (chat.send(draft)) setDraft("")
-            }}
-          >
-            <Input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Ask about this page…"
-              enterKeyHint="send"
-            />
-            <Button type="submit" size="sm" disabled={chat.pending || !draft.trim()}>
-              Send
-            </Button>
-          </form>
+          <CoachComposer chat={chat} placeholder="Ask about this page…" compact />
         </div>
       )}
       {!open && (
