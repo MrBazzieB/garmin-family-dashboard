@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -169,11 +170,19 @@ def chat(
 ) -> ChatOut:
     conn, user_id = data.conn, data.user_id
     rows = conn.execute(
-        "SELECT role, content FROM chat_messages WHERE user_id = ?"
+        "SELECT role, content, created_at FROM chat_messages WHERE user_id = ?"
         " ORDER BY id DESC LIMIT 20",
         (user_id,),
     ).fetchall()
-    history = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+    # created_at is UTC text in SQLite's datetime('now') format.
+    history = [
+        coach.ChatTurn(
+            r["role"],
+            r["content"],
+            datetime.fromisoformat(r["created_at"]).replace(tzinfo=UTC),
+        )
+        for r in reversed(rows)
+    ]
     try:
         result = coach.run_chat(
             data,
@@ -185,8 +194,13 @@ def chat(
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     conn.execute(
-        "INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'user', ?)",
-        (user_id, payload.message),
+        "INSERT INTO chat_messages (user_id, role, content, created_at)"
+        " VALUES (?, 'user', ?, ?)",
+        (
+            user_id,
+            payload.message,
+            data.now.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+        ),
     )
     conn.execute(
         "INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'assistant', ?)",

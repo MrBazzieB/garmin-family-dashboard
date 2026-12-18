@@ -311,16 +311,17 @@ def test_chat_persists_history_and_returns_reply(app, client, conn):
     ]
 
 
-def test_chat_prompt_carries_the_request_clock(app, client, conn):
+def test_chat_stamps_the_new_message_with_the_request_clock(app, client, conn):
     _login(client, conn)
     _configure(client)
     fake = ScriptedLLM(text("hi"))
     _use_llm(app, fake)
     client.post("/api/coach/chat", json={"message": "hello"})
-    assert (
-        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)."
-        in fake.calls[0].system
-    )
+    assert fake.calls[0].last == {
+        "role": "user",
+        "content": "[Wednesday 2026-08-12 09:30] hello",
+    }
+    assert "UTC+02:00" in fake.calls[0].system
 
 
 def test_chat_sends_history_then_the_new_message(app, client, conn):
@@ -331,9 +332,31 @@ def test_chat_sends_history_then_the_new_message(app, client, conn):
     client.post("/api/coach/chat", json={"message": "first"})
     client.post("/api/coach/chat", json={"message": "second"})
     assert fake.calls[1].messages == [
-        {"role": "user", "content": "first"},
+        {"role": "user", "content": "[Wednesday 2026-08-12 09:30] first"},
         {"role": "assistant", "content": "r"},
-        {"role": "user", "content": "second"},
+        {"role": "user", "content": "[Wednesday 2026-08-12 09:30] second"},
+    ]
+    stored = conn.execute(
+        "SELECT content, created_at FROM chat_messages WHERE role = 'user'"
+        " ORDER BY id LIMIT 1"
+    ).fetchone()
+    assert (stored["content"], stored["created_at"]) == ("first", "2026-08-12 07:30:00")
+
+
+def test_chat_stamps_stored_history_with_its_local_send_time(app, client, conn):
+    user_id = _login(client, conn)
+    _configure(client)
+    fake = ScriptedLLM(text("r"))
+    _use_llm(app, fake)
+    conn.execute(
+        "INSERT INTO chat_messages (user_id, role, content, created_at)"
+        " VALUES (?, 'user', 'I am running tomorrow', '2026-08-10 16:00:00')",
+        (user_id,),
+    )
+    client.post("/api/coach/chat", json={"message": "did I?"})
+    assert fake.calls[0].messages == [
+        {"role": "user", "content": "[Monday 2026-08-10 18:00] I am running tomorrow"},
+        {"role": "user", "content": "[Wednesday 2026-08-12 09:30] did I?"},
     ]
 
 
