@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { CoachChat } from "@/lib/coachChat"
 import { useDictation } from "@/lib/dictation"
-import { stopSpeaking } from "@/lib/speech"
+import { stopSpeaking, unlockSpeech } from "@/lib/speech"
 import { cn } from "@/lib/utils"
 
 // The one coach message form, shared by the /coach page and the popup, with a
@@ -20,10 +20,13 @@ export function CoachComposer({
   compact?: boolean
 }) {
   const [draft, setDraft] = useState("")
+  // Dictation contributed to the draft, so the reply is read aloud.
+  const [voiced, setVoiced] = useState(false)
   // What was typed before dictation started; the transcript so far follows it.
   const base = useRef("")
   const dictation = useDictation((transcript) => {
     setDraft([base.current, transcript].filter(Boolean).join(" "))
+    if (transcript) setVoiced(true)
   })
 
   // Leaving the page or closing the popup silences the coach.
@@ -52,7 +55,11 @@ export function CoachComposer({
         onSubmit={(e) => {
           e.preventDefault()
           dictation.abort()
-          if (chat.send(draft)) setDraft("")
+          if (voiced) unlockSpeech()
+          if (chat.send(draft, { readReply: voiced })) {
+            setDraft("")
+            setVoiced(false)
+          }
         }}
       >
         <Input
@@ -61,6 +68,7 @@ export function CoachComposer({
             // Typing takes over from the transcript, which would overwrite it.
             dictation.abort()
             setDraft(e.target.value)
+            if (!e.target.value.trim()) setVoiced(false)
           }}
           placeholder={dictation.listening ? "Listening…" : placeholder}
           enterKeyHint="send"

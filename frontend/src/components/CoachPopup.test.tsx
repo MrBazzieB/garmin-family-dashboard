@@ -167,4 +167,16 @@ describe("CoachPopup", () => {
     act(() => instances[0].say("why so high"))
     expect(screen.getByPlaceholderText("Listening…")).toHaveValue("why so high")
   })
+
+  it("reads the reply to a dictated message aloud", async () => {
+    vi.mocked(sendCoachChat).mockResolvedValue({ reply: "pong", proposed_goal_id: null, proposed_plan_id: null, remembered: 0 })
+    const synthesis = installSpeechSynthesis()
+    const { instances } = installRecognition()
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.click(await screen.findByRole("button", { name: "Start dictation" }))
+    act(() => instances[0].say("why so high"))
+    await userEvent.click(screen.getByRole("button", { name: /send/i }))
+    await waitFor(() => expect(synthesis.spoken).toEqual(["", "pong"]))
+  })
 })

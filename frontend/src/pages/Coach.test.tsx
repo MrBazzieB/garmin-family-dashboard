@@ -506,4 +506,97 @@ describe("Coach dictation", () => {
     expect(synthesis.cancels).toBeGreaterThan(cancelsBefore)
     expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument()
   })
+
+  describe("reading replies to dictated messages", () => {
+    // A server that stores each exchange, so the refetch after a send keeps the
+    // reply on screen. `gate` holds the reply back until it resolves.
+    function serve(reply: string, gate: Promise<void> = Promise.resolve()) {
+      const messages = [
+        { role: "user", content: "q", created_at: "2026-07-31T10:00:00Z" },
+        { role: "assistant", content: "a", created_at: "2026-07-31T10:00:01Z" },
+      ]
+      vi.mocked(fetchCoachChat).mockImplementation(async () => ({ messages: [...messages] }))
+      vi.mocked(sendCoachChat).mockImplementation(async (message) => {
+        await gate
+        const created_at = "2026-07-31T10:01:00Z"
+        messages.push(
+          { role: "user", content: message, created_at },
+          { role: "assistant", content: reply, created_at },
+        )
+        return { reply, proposed_goal_id: null, proposed_plan_id: null, remembered: 0 }
+      })
+    }
+
+    // Dictates `words` into the page with speech available.
+    async function dictate(words: string) {
+      const synthesis = installSpeechSynthesis()
+      const { instances } = installRecognition()
+      renderPage()
+      await screen.findByText("q")
+      await userEvent.click(screen.getByRole("button", { name: "Start dictation" }))
+      act(() => instances[0].say(words))
+      return synthesis
+    }
+
+    it("reads the reply aloud to a dictated message", async () => {
+      let release!: () => void
+      serve("**Nice** run.\n\n- Rest tomorrow", new Promise((resolve) => (release = resolve)))
+      const synthesis = await dictate("how was my run")
+      await userEvent.click(screen.getByRole("button", { name: /send/i }))
+      // Speech is unlocked inside the tap, before the reply exists.
+      expect(synthesis.spoken).toEqual([""])
+
+      await act(async () => release())
+      await waitFor(() => expect(synthesis.spoken).toEqual(["", "Nice run.", "Rest tomorrow"]))
+      expect(await screen.findByRole("button", { name: "Stop reading" })).toBeInTheDocument()
+    })
+
+    it("stays quiet for a typed message", async () => {
+      serve("pong")
+      const synthesis = installSpeechSynthesis()
+      installRecognition()
+      renderPage()
+      await screen.findByText("q")
+      await userEvent.type(input(), "ping")
+      await userEvent.click(screen.getByRole("button", { name: /send/i }))
+      await screen.findByText("pong")
+      expect(synthesis.spoken).toEqual([])
+    })
+
+    it("stays quiet once the dictated text was cleared and retyped", async () => {
+      serve("pong")
+      const synthesis = await dictate("hello")
+      await userEvent.clear(input())
+      await userEvent.type(input(), "typed instead")
+      await userEvent.click(screen.getByRole("button", { name: /send/i }))
+      await screen.findByText("pong")
+      expect(synthesis.spoken).toEqual([])
+    })
+
+    it("stays quiet for the typed message after a dictated one", async () => {
+      serve("pong")
+      const synthesis = await dictate("first")
+      await userEvent.click(screen.getByRole("button", { name: /send/i }))
+      await waitFor(() => expect(synthesis.spoken).toEqual(["", "pong"]))
+      act(() => synthesis.finish())
+
+      await userEvent.type(input(), "second")
+      await userEvent.click(screen.getByRole("button", { name: /send/i }))
+      await waitFor(() => expect(screen.getAllByText("pong")).toHaveLength(2))
+      expect(synthesis.spoken).toEqual(["", "pong"])
+    })
+
+    it("silences the reply being read when a message is sent", async () => {
+      serve("pong")
+      const synthesis = installSpeechSynthesis()
+      renderPage()
+      await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+      expect(screen.getByRole("button", { name: "Stop reading" })).toBeInTheDocument()
+      await userEvent.type(input(), "ping")
+      await userEvent.click(screen.getByRole("button", { name: /send/i }))
+      await screen.findByText("pong")
+      expect(synthesis.spoken).toEqual(["a"])
+      expect(screen.queryByRole("button", { name: "Stop reading" })).toBeNull()
+    })
+  })
 })
