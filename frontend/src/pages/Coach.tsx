@@ -4,6 +4,7 @@ import { AppHeader } from "@/components/AppHeader"
 import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
 import { ReadAloudButton } from "@/components/ReadAloudButton"
+import { ThreadEnd } from "@/components/ThreadEnd"
 import { Button } from "@/components/ui/button"
 import { fetchProfile } from "@/lib/api"
 import { useCoachChat } from "@/lib/coachChat"
@@ -87,6 +88,7 @@ export default function Coach() {
           )}
         </div>
         <CoachComposer chat={chat} placeholder="Ask your coach…" />
+        <ThreadEnd chat={chat} className="scroll-mb-[calc(4rem+env(safe-area-inset-bottom))] md:scroll-mb-0" />
       </div>
     </div>
   )

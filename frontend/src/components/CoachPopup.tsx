@@ -3,6 +3,7 @@ import { useLocation } from "react-router"
 import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
 import { ReadAloudButton } from "@/components/ReadAloudButton"
+import { ThreadEnd } from "@/components/ThreadEnd"
 import { Button } from "@/components/ui/button"
 import { useCoachChat } from "@/lib/coachChat"
 import { useOpenDrillDown } from "@/lib/drillDown"
@@ -56,6 +57,7 @@ export function CoachPopup() {
               </div>
             ))}
             {chat.pending && <p className="animate-pulse text-xs opacity-70">Thinking…</p>}
+            <ThreadEnd chat={chat} />
           </div>
           <CoachComposer chat={chat} placeholder="Ask about this page…" compact />
         </div>
