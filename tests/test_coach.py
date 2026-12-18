@@ -1,6 +1,6 @@
 """Coach unit tests: settings precedence, snapshot, tools, tool loop."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from garmin_dashboard import coach
 from garmin_dashboard.coach import snapshot, tools
@@ -170,9 +170,6 @@ def test_a_users_own_settings_keep_their_own_thinking_choice(conn, settings):
         update={"llm_thinking": "disabled"}
     )
     assert coach.load_coach_config(data, instance).thinking is None
-
-
-from datetime import UTC, timedelta
 
 
 def _day(offset: int) -> str:
@@ -435,17 +432,45 @@ def test_run_chat_plain_answer(conn):
     assert result.reply == "fine"
     assert result.proposed_goal_id is None
     assert "snapshot" in fake.calls[0].system.lower()
-    assert fake.calls[0].last == {"role": "user", "content": "how am I doing?"}
+    assert fake.calls[0].last == {
+        "role": "user",
+        "content": "[Wednesday 2026-08-12 09:30] how am I doing?",
+    }
 
 
-def test_run_chat_system_prompt_states_the_current_local_date_and_time(conn):
+def test_run_chat_system_prompt_states_the_offset_not_the_clock(conn):
     uid = _user(conn)
     fake = ScriptedLLM(text("ok"))
     coach.run_chat(UserData(conn, uid, NOW), fake, [], "what day is it?")
-    assert (
-        "Current local date and time: Wednesday 2026-08-12 09:30 (UTC+02:00)."
-        in fake.calls[0].system
-    )
+    system = fake.calls[0].system
+    assert "UTC+02:00" in system
+    assert "Current local date and time" not in system
+
+
+def test_run_chat_stamps_each_user_message_with_its_local_send_time(conn):
+    uid = _user(conn)
+    fake = ScriptedLLM(text("ok"))
+    history = [
+        coach.ChatTurn(
+            "user", "I'm running tomorrow", datetime(2026, 8, 10, 16, 0, tzinfo=UTC)
+        ),
+        coach.ChatTurn("assistant", "Nice", datetime(2026, 8, 10, 16, 1, tzinfo=UTC)),
+    ]
+    coach.run_chat(UserData(conn, uid, NOW), fake, history, "did I?")
+    assert fake.calls[0].messages == [
+        {"role": "user", "content": "[Monday 2026-08-10 18:00] I'm running tomorrow"},
+        {"role": "assistant", "content": "Nice"},
+        {"role": "user", "content": "[Wednesday 2026-08-12 09:30] did I?"},
+    ]
+
+
+def test_run_chat_system_prompt_is_stable_as_the_clock_advances(conn):
+    uid = _user(conn)
+    fake = ScriptedLLM(text("ok"), text("ok"))
+    coach.run_chat(UserData(conn, uid, NOW), fake, [], "hi")
+    coach.run_chat(UserData(conn, uid, NOW + timedelta(hours=1)), fake, [], "hi")
+    assert fake.calls[0].system == fake.calls[1].system
+    assert fake.calls[1].last["content"] == "[Wednesday 2026-08-12 10:30] hi"
 
 
 def test_run_chat_tool_roundtrip_and_proposed_goal(conn):
@@ -494,6 +519,10 @@ def test_run_chat_degrades_to_snapshot_only(conn):
     result = coach.run_chat(UserData(conn, uid, NOW), fake, [], "hi")
     assert result.reply == "snapshot answer"
     assert fake.calls[0].tools is not None and fake.calls[1].tools is None
+    assert fake.calls[1].last == {
+        "role": "user",
+        "content": "[Wednesday 2026-08-12 09:30] hi",
+    }
 
 
 def test_run_chat_propagates_total_failure(conn):

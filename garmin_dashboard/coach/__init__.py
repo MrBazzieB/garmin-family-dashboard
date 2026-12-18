@@ -7,6 +7,7 @@ SQLite only, and its only writes are proposals and memories. Enforced by test.
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from garmin_dashboard import chart_spec, llm
 from garmin_dashboard import plans as plans_mod
@@ -106,9 +107,10 @@ Rules:
   call remember ONCE with one short factual sentence. Do not remember things
   already in the profile, notes, memories, or the data snapshot.
 - Use the data snapshot below first. Use tools for anything beyond it.
-- The current local date and time are given below. Use them for "today",
-  "this week" and other relative dates; today's daily totals are still
-  accumulating.
+- Each user message starts with its local send time in square brackets
+  (weekday, date, 24-hour time, UTC{offset}). The newest one is the current
+  time: use it for "today", "this week" and other relative dates; today's
+  daily totals are still accumulating. Never put timestamps in your replies.
 - If data is missing or not synced, say so plainly. Never invent numbers.
 - When the user wants a target to work toward, you may call propose_goal ONCE
   with a sensible, achievable goal, then tell them to accept it on the
@@ -121,14 +123,42 @@ Rules:
 
 {profile}
 
-{snapshot}
-
-{now}"""
+{snapshot}"""
 
 _EXPLAIN_SYSTEM = """You explain one chart from a personal Garmin fitness
 dashboard. Describe the trend, notable highs/lows, and what it means in plain
 language, in a short paragraph or two. Only describe what the data shows —
 no speculation, no invented numbers, no medical diagnosis."""
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    """One stored chat message. sent_at is aware."""
+
+    role: Literal["user", "assistant"]
+    content: str
+    sent_at: datetime
+
+
+def _chat_messages(history: list[ChatTurn], message: str, now: datetime) -> list[dict]:
+    """Model messages for a chat turn. Each user message carries its local
+    send time, so the model can tell Monday's "tomorrow" from today's; the
+    newest stamp is the current time. The stamp lives here, not in the system
+    prompt, so the cached prefix stays stable between minutes."""
+    tz = now.tzinfo
+
+    def stamp(sent_at: datetime, content: str) -> str:
+        return f"[{sent_at.astimezone(tz):%A %Y-%m-%d %H:%M}] {content}"
+
+    messages = [
+        {
+            "role": t.role,
+            "content": stamp(t.sent_at, t.content) if t.role == "user" else t.content,
+        }
+        for t in history
+    ]
+    messages.append({"role": "user", "content": stamp(now, message)})
+    return messages
 
 
 @dataclass
@@ -142,27 +172,26 @@ class ChatResult:
 def run_chat(
     data: UserData,
     client: llm.LLM,
-    history: list[dict],
+    history: list[ChatTurn],
     message: str,
     page_context: str | None = None,
 ) -> ChatResult:
     system = _CHAT_SYSTEM.format(
         profile=profile_mod.prompt_block(data.conn, data.user_id),
         snapshot=snapshot.build_snapshot(data),
-        now=now_line(data.now),
+        offset=f"{data.now:%:z}",
     )
     if page_context:
         system += f"\n\nThe user is currently looking at: {page_context}"
     ctx = tools.ToolContext(data)
-    messages = list(history) + [{"role": "user", "content": message}]
     try:
-        reply = _tool_loop(ctx, client, system, messages)
+        reply = _tool_loop(
+            ctx, client, system, _chat_messages(history, message, data.now)
+        )
     except llm.LLMError:
         # Tool-calling failure degrades to snapshot-only — graceful
         # degradation by design rather than by apology.
-        reply = client.chat(
-            system, list(history) + [{"role": "user", "content": message}]
-        )
+        reply = client.chat(system, _chat_messages(history, message, data.now))
     if reply.stop == "refusal":
         return ChatResult(
             "The model declined to answer this request.",
