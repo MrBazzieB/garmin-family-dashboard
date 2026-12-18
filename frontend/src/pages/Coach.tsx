@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
 import { Link } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
+import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { fetchProfile } from "@/lib/api"
 import { useCoachChat } from "@/lib/coachChat"
 
@@ -15,7 +14,6 @@ export default function Coach() {
     queryFn: fetchProfile,
     enabled: chat.configured === true,
   })
-  const [draft, setDraft] = useState("")
 
   if (chat.configured === false) {
     return (
@@ -84,23 +82,7 @@ export default function Coach() {
             </p>
           )}
         </div>
-        <form
-          className="mt-4 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (chat.send(draft)) setDraft("")
-          }}
-        >
-          <Input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask your coach…"
-            enterKeyHint="send"
-          />
-          <Button type="submit" disabled={chat.pending || !draft.trim()}>
-            Send
-          </Button>
-        </form>
+        <CoachComposer chat={chat} placeholder="Ask your coach…" />
       </div>
     </div>
   )

@@ -10,6 +10,8 @@ import {
 
 export type Bubble = { role: string; content: string }
 
+export type CoachChat = ReturnType<typeof useCoachChat>
+
 // The coach thread shared by the /coach page and the popup: persisted
 // history, the optimistic overlay for an in-flight message, and the cache
 // invalidation a reply implies. `active: false` defers loading history (the
