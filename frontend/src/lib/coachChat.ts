@@ -7,6 +7,7 @@ import {
   sendCoachChat,
   type ChatMessage,
 } from "@/lib/api"
+import { stopSpeaking } from "@/lib/speech"
 
 export type Bubble = { role: string; content: string }
 
@@ -42,6 +43,7 @@ export function useCoachChat({
   const send = useMutation({
     mutationFn: (message: string) => sendCoachChat(message, pageContext ?? undefined),
     onMutate: (message) => {
+      stopSpeaking()
       setExtra((prev) => [...prev, { role: "user", content: message }])
       setRemembered(0)
     },
@@ -81,6 +83,7 @@ export function useCoachChat({
   const clear = useMutation({
     mutationFn: clearCoachChat,
     onSuccess: async () => {
+      stopSpeaking()
       await queryClient.cancelQueries({ queryKey: ["coachChat"] })
       queryClient.setQueryData<{ messages: ChatMessage[] }>(["coachChat"], { messages: [] })
       setExtra([])

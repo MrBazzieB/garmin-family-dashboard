@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fetchCoachSettings, sendCoachChat } from "@/lib/api"
 import { CoachPopup } from "@/components/CoachPopup"
 import { useDrillDown } from "@/lib/drillDown"
+import { installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -49,7 +50,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  uninstallSpeech()
+})
 
 describe("CoachPopup", () => {
   it("opens from the floating button and shows shared history", async () => {
@@ -141,5 +145,17 @@ describe("CoachPopup", () => {
     await userEvent.type(await screen.findByPlaceholderText(/ask about this page/i), "knee sore")
     await userEvent.keyboard("{Enter}")
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["profile"] }))
+  })
+
+  it("reads a reply aloud and stops when the popup closes", async () => {
+    const synthesis = installSpeechSynthesis()
+    renderPopup()
+    await userEvent.click(await screen.findByRole("button", { name: /coach/i }))
+    await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+    expect(synthesis.spoken).toEqual(["hello"])
+
+    const cancelsBefore = synthesis.cancels
+    await userEvent.click(screen.getByRole("button", { name: "✕" }))
+    expect(synthesis.cancels).toBeGreaterThan(cancelsBefore)
   })
 })

@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import { AppHeader } from "@/components/AppHeader"
 import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
+import { ReadAloudButton } from "@/components/ReadAloudButton"
 import { Button } from "@/components/ui/button"
 import { fetchProfile } from "@/lib/api"
 import { useCoachChat } from "@/lib/coachChat"
@@ -56,7 +57,10 @@ export default function Coach() {
               }
             >
               {b.role === "assistant" ? (
-                <Markdown>{b.content}</Markdown>
+                <>
+                  <Markdown>{b.content}</Markdown>
+                  <ReadAloudButton text={b.content} />
+                </>
               ) : (
                 b.content
               )}

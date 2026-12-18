@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -13,6 +13,7 @@ import {
 } from "@/lib/api"
 import { ThemeProvider } from "@/lib/theme"
 import Coach from "@/pages/Coach"
+import { installSpeechSynthesis, uninstallSpeech } from "@/test-speech"
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
@@ -294,5 +295,73 @@ describe("Coach", () => {
     await userEvent.type(screen.getByPlaceholderText(/ask your coach/i), "thanks")
     await userEvent.click(screen.getByRole("button", { name: /send/i }))
     await waitFor(() => expect(screen.queryByText(/saved 1 memory/i)).toBeNull())
+  })
+})
+
+describe("Coach read aloud", () => {
+  afterEach(uninstallSpeech)
+
+  it("offers no read aloud without speech synthesis", async () => {
+    renderPage()
+    await screen.findByText("a")
+    expect(screen.queryByRole("button", { name: /read aloud/i })).toBeNull()
+  })
+
+  it("reads a reply aloud as speakable chunks and stops on demand", async () => {
+    const synthesis = installSpeechSynthesis()
+    vi.mocked(fetchCoachChat).mockResolvedValue({
+      messages: [
+        {
+          role: "assistant",
+          content: "Here is **bold** text.\n\n- one\n- two",
+          created_at: "2026-07-31T10:00:00Z",
+        },
+      ],
+    })
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+    expect(synthesis.spoken).toEqual(["Here is bold text.", "one", "two"])
+
+    const cancelsBefore = synthesis.cancels
+    await userEvent.click(screen.getByRole("button", { name: "Stop reading" }))
+    expect(synthesis.cancels).toBeGreaterThan(cancelsBefore)
+    expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument()
+  })
+
+  it("goes back to Read aloud when the reply finishes", async () => {
+    const synthesis = installSpeechSynthesis()
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+    expect(screen.getByRole("button", { name: "Stop reading" })).toBeInTheDocument()
+    act(() => synthesis.finish())
+    expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument()
+  })
+
+  it("keeps showing the reply being read when it replaces another", async () => {
+    const synthesis = installSpeechSynthesis()
+    vi.mocked(fetchCoachChat).mockResolvedValue({
+      messages: [
+        { role: "assistant", content: "first", created_at: "2026-07-31T10:00:00Z" },
+        { role: "assistant", content: "second", created_at: "2026-07-31T10:00:01Z" },
+      ],
+    })
+    renderPage()
+    const [first] = await screen.findAllByRole("button", { name: "Read aloud" })
+    await userEvent.click(first)
+    await userEvent.click(screen.getAllByRole("button", { name: "Read aloud" })[0])
+    // The browser reports the first reply's cancelled utterance after the
+    // second one has started; that must not end the second.
+    await act(async () => {})
+    expect(synthesis.spoken).toEqual(["first", "second"])
+    expect(screen.getAllByRole("button", { name: /read aloud|stop reading/i }).map((b) => b.getAttribute("aria-label"))).toEqual(["Read aloud", "Stop reading"])
+  })
+
+  it("stops reading when the chat is cleared", async () => {
+    const synthesis = installSpeechSynthesis()
+    renderPage()
+    await userEvent.click(await screen.findByRole("button", { name: "Read aloud" }))
+    const cancelsBefore = synthesis.cancels
+    await userEvent.click(screen.getByRole("button", { name: /clear chat/i }))
+    await waitFor(() => expect(synthesis.cancels).toBeGreaterThan(cancelsBefore))
   })
 })

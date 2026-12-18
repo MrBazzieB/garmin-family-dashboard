@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useLocation } from "react-router"
 import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
+import { ReadAloudButton } from "@/components/ReadAloudButton"
 import { Button } from "@/components/ui/button"
 import { useCoachChat } from "@/lib/coachChat"
 import { useOpenDrillDown } from "@/lib/drillDown"
@@ -44,7 +45,14 @@ export function CoachPopup() {
                       : "mr-8 rounded-2xl border border-[var(--color-hairline)] p-2 text-sm"
                 }
               >
-                {b.role === "assistant" ? <Markdown>{b.content}</Markdown> : b.content}
+                {b.role === "assistant" ? (
+                  <>
+                    <Markdown>{b.content}</Markdown>
+                    <ReadAloudButton text={b.content} />
+                  </>
+                ) : (
+                  b.content
+                )}
               </div>
             ))}
             {chat.pending && <p className="animate-pulse text-xs opacity-70">Thinking…</p>}

@@ -1,7 +1,8 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { CoachChat } from "@/lib/coachChat"
+import { stopSpeaking } from "@/lib/speech"
 import { cn } from "@/lib/utils"
 
 // The one coach message form, shared by the /coach page and the popup.
@@ -16,6 +17,9 @@ export function CoachComposer({
   compact?: boolean
 }) {
   const [draft, setDraft] = useState("")
+
+  // Leaving the page or closing the popup silences the coach.
+  useEffect(() => stopSpeaking, [])
 
   return (
     <form
