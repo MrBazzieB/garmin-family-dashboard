@@ -18,8 +18,9 @@ charts.
   build any number of saved dashboards from the metric catalog.
 - **Upcoming races** synced from your Garmin race calendar, with countdowns.
 - **Optional AI Coach** (bring your own key — or a local model): chat with
-  your data, "Explain this chart", build charts from a prompt, propose goals,
-  and negotiate multi-week training plans with weekly target tracking.
+  your data by typing or talking, "Explain this chart", build charts from a
+  prompt, propose goals, and negotiate multi-week training plans with weekly
+  target tracking.
   It builds an **athlete profile** from your last six months of data — a briefing
   you can read and edit — and remembers what you tell it in chat.
 
@@ -113,6 +114,20 @@ Chart data and chat messages are sent to whichever provider you configure. API
 keys are stored in `garmin.db` on your machine. The coach can read your synced
 data; its only writes are goal and training-plan proposals you must explicitly
 accept.
+
+You can talk to the coach instead of typing. Tap the mic button next to Send,
+speak, and your words appear in the message box as you talk. Tap Send when you
+are done. Every coach reply has a Read aloud button, and a reply to a message
+you dictated is read aloud without a tap. A reply to a typed message stays
+quiet.
+
+The mic button needs a browser with speech recognition (Chrome, Edge, Safari,
+or Firefox on desktop) and a page served over HTTPS or from localhost, so a
+plain-HTTP LAN install shows no mic. Many Linux Chromium builds have the mic
+button but no speech service behind it, so dictation fails there. The browser's
+own speech service turns speech into text, and in Chrome, Edge, and Safari that
+service can send the audio to Google, Microsoft, or Apple. The dashboard server
+never receives the audio. Read aloud uses the voices installed on your device.
 
 ## Local development
 
