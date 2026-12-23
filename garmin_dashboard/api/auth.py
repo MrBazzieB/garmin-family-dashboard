@@ -2,7 +2,7 @@ import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from garmin_dashboard import auth
 
@@ -10,8 +10,9 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    # Bounded, because the throttle remembers names that don't exist too.
+    username: str = Field(max_length=256)
+    password: str = Field(max_length=1024)
 
 
 class UserResponse(BaseModel):
@@ -37,9 +38,12 @@ def to_user_response(row: sqlite3.Row) -> UserResponse:
 @router.post("/login", response_model=UserResponse)
 def login(payload: LoginRequest, request: Request, response: Response) -> UserResponse:
     conn = request.app.state.conn
+    throttle: auth.LoginThrottle = request.app.state.login_throttle
+    auth.begin_attempt(throttle, payload.username)
     user_id = auth.authenticate(conn, payload.username, payload.password)
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    throttle.succeeded(payload.username)
     auth.start_session(request, response, user_id)
     return to_user_response(auth.get_user(conn, user_id))
 

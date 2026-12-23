@@ -4,14 +4,17 @@ import { AddCardPanel } from "@/components/AddCardPanel"
 import { AppHeader } from "@/components/AppHeader"
 import {
   BUILTIN_CHARTS,
+  CARD_GROUPS,
   DEFAULT_LAYOUT,
   builtinCard,
   groupLayout,
   hiddenBuiltins,
   type CardContext,
+  type CardGroup,
   type PlacedCard,
 } from "@/components/builtinCards"
 import { ChartCard } from "@/components/ChartCard"
+import { FirstSyncNotice, SyncControl } from "@/components/SyncControl"
 import { Button } from "@/components/ui/button"
 import {
   fetchActivities,
@@ -19,7 +22,6 @@ import {
   fetchLayout,
   fetchRaces,
   fetchSummary,
-  runSync,
   saveLayout,
   type ChartSpec,
   type LayoutCard,
@@ -29,9 +31,20 @@ import { useDrillDown, type DrillDownCard } from "@/lib/drillDown"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
 
+// Cards of very different heights flow down two columns, so a short one never
+// leaves a hole beside a tall one.
+const FLOWING = "gap-3 lg:columns-2 *:break-inside-avoid *:not-last:mb-3"
+
+const GROUP_CLASS: Record<CardGroup, string> = {
+  banner: "space-y-3",
+  tile: "grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] *:*:last:h-full",
+  highlight: FLOWING,
+  chart: "grid gap-3 lg:grid-cols-2",
+  section: FLOWING,
+}
+
 export default function Dashboard({ user }: { user: User }) {
   const queryClient = useQueryClient()
-  const [syncing, setSyncing] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [draft, setDraft] = useState<LayoutCard[] | null>(null)
   const [addPanelOpen, setAddPanelOpen] = useState(false)
@@ -57,16 +70,6 @@ export default function Dashboard({ user }: { user: User }) {
     drillDownCards.push({ key, title: card.title, spec: card.spec })
   })
   const drillDown = useDrillDown(drillDownCards)
-
-  async function doSync() {
-    setSyncing(true)
-    try {
-      await runSync()
-      await queryClient.invalidateQueries()
-    } finally {
-      setSyncing(false)
-    }
-  }
 
   function enterEditMode() {
     setDraft([...effectiveCards])
@@ -155,12 +158,6 @@ export default function Dashboard({ user }: { user: User }) {
     )
   }
 
-  const syncAction = (
-    <Button size="sm" onClick={doSync} disabled={syncing}>
-      {syncing ? "Syncing…" : "Sync now"}
-    </Button>
-  )
-
   const editActions = editMode ? (
     <>
       <Button
@@ -186,7 +183,7 @@ export default function Dashboard({ user }: { user: User }) {
 
   const headerActions = (
     <>
-      {syncAction}
+      <SyncControl />
       {editActions}
     </>
   )
@@ -206,6 +203,8 @@ export default function Dashboard({ user }: { user: User }) {
         </div>
       ) : null}
 
+      <FirstSyncNotice />
+
       {saveError ? (
         <div className={cn(panelClass, "mx-4 sm:mx-6 mt-4 p-3 text-sm border-[var(--color-danger)] text-[var(--color-danger)]")}>
           {saveError}
@@ -213,16 +212,12 @@ export default function Dashboard({ user }: { user: User }) {
       ) : null}
 
       <main className="space-y-4 p-4 sm:p-6">
-        {groups.tile.length > 0 && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{groups.tile.map(renderCard)}</div>
-        )}
-
-        {groups.chart.length > 0 && (
-          <div className="grid gap-3 lg:grid-cols-2">{groups.chart.map(renderCard)}</div>
-        )}
-
-        {groups.section.length > 0 && (
-          <div className="grid gap-3 lg:grid-cols-2">{groups.section.map(renderCard)}</div>
+        {CARD_GROUPS.map((group) =>
+          groups[group].length > 0 ? (
+            <div key={group} className={GROUP_CLASS[group]}>
+              {groups[group].map(renderCard)}
+            </div>
+          ) : null,
         )}
       </main>
 

@@ -159,9 +159,9 @@ function GoalRow({
 
   return (
     <li className="space-y-1">
-      <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="truncate">{goal.label}</span>
-        <span className="flex shrink-0 items-baseline gap-2 tabular-nums text-[var(--color-ink-secondary)]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+        <span>{goal.label}</span>
+        <span className="flex items-baseline gap-2 tabular-nums text-[var(--color-ink-secondary)]">
           <span>
             {goal.current_value != null ? `${formatValue(goal.current_value, "")} / ` : ""}
             {targetText}

@@ -1,24 +1,35 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { lazy, Suspense } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router"
-import ActivityDetail from "@/pages/ActivityDetail"
-import Coach from "@/pages/Coach"
-import DataExplorer from "@/pages/DataExplorer"
-import DayDetail from "@/pages/DayDetail"
 import Dashboard from "@/pages/Dashboard"
-import Dashboards from "@/pages/Dashboards"
-import PlanDetail from "@/pages/PlanDetail"
-import Plans from "@/pages/Plans"
-import Profile from "@/pages/Profile"
-import SavedDashboard from "@/pages/SavedDashboard"
 import Login from "@/pages/Login"
-import Settings from "@/pages/Settings"
-import Setup from "@/pages/Setup"
 import { BottomNav } from "@/components/BottomNav"
 import { Button } from "@/components/ui/button"
 import { CoachPopup } from "@/components/CoachPopup"
 import { fetchMe, fetchSetupStatus } from "@/lib/api"
 import { isApiStatus, RedirectOnUnauthorized } from "@/lib/queryState"
+import { SyncWatcher } from "@/lib/sync"
 import { ThemeProvider } from "@/lib/theme"
+
+// Only what the first screen needs loads up front; the rest arrives when it is
+// first opened.
+const Activities = lazy(() => import("@/pages/Activities"))
+const ActivityDetail = lazy(() => import("@/pages/ActivityDetail"))
+const Coach = lazy(() => import("@/pages/Coach"))
+const DataExplorer = lazy(() => import("@/pages/DataExplorer"))
+const DayDetail = lazy(() => import("@/pages/DayDetail"))
+const Dashboards = lazy(() => import("@/pages/Dashboards"))
+const Family = lazy(() => import("@/pages/Family"))
+const Insights = lazy(() => import("@/pages/Insights"))
+const Join = lazy(() => import("@/pages/Join"))
+const Journal = lazy(() => import("@/pages/Journal"))
+const PlanDetail = lazy(() => import("@/pages/PlanDetail"))
+const Plans = lazy(() => import("@/pages/Plans"))
+const Profile = lazy(() => import("@/pages/Profile"))
+const SavedDashboard = lazy(() => import("@/pages/SavedDashboard"))
+const Settings = lazy(() => import("@/pages/Settings"))
+const Setup = lazy(() => import("@/pages/Setup"))
+const YearReview = lazy(() => import("@/pages/YearReview"))
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
@@ -55,21 +66,30 @@ export function AppRoutes() {
   return (
     <>
       <RedirectOnUnauthorized />
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/setup" element={<Setup />} />
-        <Route path="/activity/:id" element={<ActivityDetail />} />
-        <Route path="/day/:date" element={<DayDetail />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/coach" element={<Coach />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/dashboards" element={<Dashboards />} />
-        <Route path="/dashboards/:id" element={<SavedDashboard />} />
-        <Route path="/plans" element={<Plans />} />
-        <Route path="/plans/:id" element={<PlanDetail />} />
-        <Route path="/data" element={<DataExplorer />} />
-        <Route path="/" element={<Gate />} />
-      </Routes>
+      <SyncWatcher />
+      <Suspense fallback={<div className="min-h-screen" />}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/setup" element={<Setup />} />
+          <Route path="/join" element={<Join />} />
+          <Route path="/activities" element={<Activities />} />
+          <Route path="/insights" element={<Insights />} />
+          <Route path="/year/:year" element={<YearReview />} />
+          <Route path="/journal" element={<Journal />} />
+          <Route path="/family" element={<Family />} />
+          <Route path="/activity/:id" element={<ActivityDetail />} />
+          <Route path="/day/:date" element={<DayDetail />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/coach" element={<Coach />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/dashboards" element={<Dashboards />} />
+          <Route path="/dashboards/:id" element={<SavedDashboard />} />
+          <Route path="/plans" element={<Plans />} />
+          <Route path="/plans/:id" element={<PlanDetail />} />
+          <Route path="/data" element={<DataExplorer />} />
+          <Route path="/" element={<Gate />} />
+        </Routes>
+      </Suspense>
       <CoachPopup />
       <BottomNav />
     </>

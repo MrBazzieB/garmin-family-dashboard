@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useLocation } from "react-router"
+import { isWallDisplay } from "@/components/BottomNav"
 import { CoachComposer } from "@/components/CoachComposer"
 import { Markdown } from "@/components/Markdown"
 import { ReadAloudButton } from "@/components/ReadAloudButton"
@@ -23,7 +24,7 @@ export function CoachPopup() {
     pageContext: pageContext(location.pathname, location.search, openChart),
   })
 
-  if (location.pathname === "/coach") return null
+  if (location.pathname === "/coach" || isWallDisplay(location)) return null
   if (!chat.configured) return null
 
   return (

@@ -13,7 +13,8 @@ def test_defaults_when_no_config_file(tmp_path, monkeypatch):
     assert settings.port == 8123
     assert settings.sync_hour == 7
     assert settings.backfill_days == 365
-    assert settings.allow_registration is True
+    # The server may be reachable by strangers; letting them in is a choice.
+    assert settings.allow_registration == "invite"
     assert settings.secure_cookies is False
 
 

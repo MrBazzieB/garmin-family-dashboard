@@ -23,7 +23,7 @@ class PerThreadConnection:
     commit, close, etc. — to that thread's connection, so every call site works
     unchanged.
 
-    Connections are never closed: threadpool threads live as long as the process,
+    Threadpool connections are never closed: those threads live as long as the process,
     so the count is bounded by the pool size (FastAPI's default is 40), not by
     request volume.  A pool that hands out and reclaims connections would be the
     wrong trade here — SQLite connections are cheap and the process is restarted
@@ -40,6 +40,14 @@ class PerThreadConnection:
             conn = connect(self._db_path)
             self._local.conn = conn
         return conn
+
+    def close(self) -> None:
+        """Close this thread's connection. For threads that end before the
+        process does; the next use from this thread opens a new one."""
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            self._local.conn = None
+            conn.close()
 
     def __getattr__(self, name: str):
         return getattr(self._conn(), name)

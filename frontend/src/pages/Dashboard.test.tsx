@@ -28,7 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       model: null,
       configured: false,
     })),
-    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    syncIfStale: vi.fn(async () => ({ running: false })),
     logout: vi.fn(async () => ({ ok: true })),
     fetchLayout: vi.fn(async () => ({ cards: null })),
     saveLayout: vi.fn(async () => ({ cards: null })),

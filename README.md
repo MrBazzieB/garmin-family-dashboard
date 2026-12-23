@@ -1,10 +1,23 @@
 # Garmin Family Dashboard
 
 A self-hosted Garmin Connect dashboard for a household. Everyone gets their own
-account and their own private dashboard — synced daily from Garmin Connect,
-stored in SQLite, and browsable with adjustable time ranges and drill-down
-charts.
+account and their own private dashboard — synced from Garmin Connect, stored in
+SQLite, and browsable with adjustable time ranges and drill-down charts. What
+you share with the rest of the family is up to you, and starts at nothing.
 
+- **Today**: last night's HRV, resting heart rate, sleep and breathing against
+  *your own* usual range, one plain-language verdict, and what changed. No AI
+  involved.
+- **Family**: see each other's steps and workouts, cheer, and run challenges
+  ("most steps this week", "500 km together"). Opt-in per person and per
+  category. Has a wall-display mode for a tablet in the kitchen.
+- **Activities**: your whole history with search, sport filters and totals. Each
+  activity has its route, heart rate, pace and elevation charts, and how it
+  compares with similar efforts.
+- **Insights**: fitness, fatigue and form; personal bests and streaks; which of
+  your measurements move together; and a year in review.
+- **Journal**: tag your days (alcohol, late meal, sick, or your own tags) and see
+  what each tag does to the next morning's readings.
 - **40 metrics**: steps, sleep, resting heart rate, Body Battery, VO2 max,
   HRV, training readiness, endurance score, race predictions, weight, and
   more — browsable in a data explorer with per-metric previews.
@@ -28,8 +41,24 @@ FastAPI + SQLite backend, React SPA frontend, one Docker container.
 
 ## Screenshots
 
-_Light theme ("Clean & Light") and dark theme ("Dark Cockpit") — screenshots to
-be added._
+All from the built-in demo family.
+
+| | |
+|---|---|
+| ![Dashboard](screenshots/dashboard.png) | ![Family page](screenshots/family.png) |
+| ![Insights, dark theme](screenshots/insights-dark.png) | ![An activity, dark theme](screenshots/activity-dark.png) |
+
+## Try it without a Garmin account
+
+```bash
+docker build -t garmin-dashboard .
+docker run --rm -p 8124:8124 garmin-dashboard garmin-dashboard demo --host 0.0.0.0
+```
+
+Open <http://localhost:8124> and sign in as `alex`, `sam` or `maya` with the
+password `demo-family`. The family is made up; the data goes through the same
+sync as the real thing. From a checkout, `uv run garmin-dashboard demo` does the
+same and keeps its data in `demo-data/`.
 
 ## Quick start (Docker)
 
@@ -46,17 +75,28 @@ Open <http://localhost:8123> and follow the setup wizard:
    They are used once to obtain an access token and are never stored.
 3. **Enter your verification code** if Garmin asks for one (MFA).
 4. The first sync runs in the background and pulls your history (365 days by
-   default), then you land on your dashboard.
+   default). It takes a while; the dashboard shows how far it is and fills in as
+   it goes, newest days first.
 
-## Adding a second person
+## Adding people
 
-While `allow_registration` is `true`, anyone on your LAN can create an account
-at <http://localhost:8123/setup> and link their own Garmin account. Each person
-sees only their own data.
+New accounts need an invite link. There are two kinds, and each works once, for
+a week:
 
-Once everyone has an account, set `allow_registration: false` in
-`<data_dir>/config.yaml` and restart. The very first account can always be
-created even with registration disabled, so a fresh install is never locked out.
+- **Into your family**: open **Family** and choose **Invite to your family**.
+  Joining shows the others your name. Steps, workouts, sleep and recovery are
+  each shared only if you switch them on, with everyone in the family, and
+  disappear from their screens when you switch them off. Joining a challenge
+  shares your total for that challenge's dates. You can be in one family at a
+  time.
+- **Onto the server only**: open **Settings** and choose **Make an invite
+  link**, for a friend who wants a dashboard of their own. They get a private
+  account, neither of you sees the other's data, and they can start a family of
+  their own.
+
+The very first account needs no invite. To let anyone who can reach the
+dashboard create an account at `/setup`, set `allow_registration: true` in
+`<data_dir>/config.yaml` and restart; `false` allows no new accounts at all.
 
 ## Configuration
 
@@ -67,7 +107,8 @@ Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
 | `port` | `8123` | Port the server listens on |
 | `sync_hour` | `7` | Local hour (0–23) for the automatic daily sync |
 | `backfill_days` | `365` | Days of history pulled when an account is first linked |
-| `allow_registration` | `true` | Whether new accounts can be created |
+| `refresh_after_minutes` | `120` | Opening the dashboard, or a family board you are on, syncs your last two days when your last sync is older than this. `0` leaves it to the daily sync and "Sync now" |
+| `allow_registration` | `invite` | Who can create an account: `invite` for people with an invite link, `true` for anyone who can reach the dashboard, `false` for nobody |
 | `secure_cookies` | `false` | Mark the session cookie `Secure` so browsers only send it over HTTPS. Set `true` when the dashboard is served over HTTPS (e.g. behind a TLS-terminating proxy or CDN); leave `false` on plain-HTTP LAN installs, where a `Secure` cookie would never be sent back |
 | `intraday_retention_days` | `7` | Days of minute-level intraday detail (heart rate, stress, Body Battery, SpO2, respiration) kept; older days are pruned after each sync — daily aggregates are unaffected |
 
@@ -113,7 +154,8 @@ sent to any other endpoint.
 Chart data and chat messages are sent to whichever provider you configure. API
 keys are stored in `garmin.db` on your machine. The coach can read your synced
 data; its only writes are goal and training-plan proposals you must explicitly
-accept.
+accept, and memories you can delete. It sees your journal's tags but not its
+notes, and never anyone else's data, shared or not.
 
 You can talk to the coach instead of typing. Tap the mic button next to Send,
 speak, and your words appear in the message box as you talk. Tap Send when you
@@ -137,7 +179,11 @@ Backend:
 uv venv && uv pip install -e ".[dev]"
 uv run garmin-dashboard serve      # http://localhost:8123
 uv run garmin-dashboard sync       # sync all linked users once and exit
+uv run garmin-dashboard demo       # a made-up family, on port 8124
 ```
+
+`garmin-dashboard reset-password <username>` gives someone who forgot theirs a
+new random one and signs them out everywhere.
 
 Frontend (Vite dev server, proxies `/api` to port 8123):
 
@@ -154,10 +200,17 @@ cd frontend && npm test    # frontend
 
 ## Privacy
 
-- **Each user sees only their own data.** Every row in the database is tagged
-  with a `user_id` and every query is scoped to the logged-in session's user.
-  There are no shared or cross-user views. The auth-scoping tests exist to keep
-  it that way.
+- **Each user sees only their own data, plus what family members chose to
+  share.** Every row in the database is tagged with a `user_id` and every query
+  is scoped to the logged-in session's user. `family.py` is the one module that
+  reads another user's rows, and only for members of the same family, in the
+  categories they switched on. Weight, body composition, journal, goals, coach
+  chats, routes and heart-rate detail can't be shared at all. The auth-scoping
+  tests exist to keep it that way.
+- **Routes are drawn without a map service**, because loading map tiles would
+  tell someone where you live.
+- **Your data is yours.** Under Settings you can download everything as CSV files
+  or delete your account and all its data.
 - **Garmin passwords are never stored.** They are used once during linking to
   obtain an OAuth token; only the token files are persisted, under
   `<data_dir>/tokens/<user_id>/` with `0600` permissions.
@@ -166,9 +219,11 @@ cd frontend && npm test    # frontend
 
 ## LAN only — not hardened for the public internet
 
-This runs over plain HTTP with no rate limiting, no HTTPS, and no brute-force
-protection. It is designed for a trusted home network. Do not expose it to the
-internet.
+This runs over plain HTTP with no HTTPS of its own. Ten wrong passwords lock a
+username out for 15 minutes, but nothing else is rate limited. It is designed
+for a trusted home network. Do not expose it to the internet. If you put it
+behind an HTTPS proxy anyway, set `secure_cookies: true` and leave
+`allow_registration` at `invite`.
 
 ## Deployment notes
 

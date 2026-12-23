@@ -4,6 +4,91 @@
  */
 
 export interface paths {
+    "/api/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Account */
+        post: operations["delete_account_api_account_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export */
+        get: operations["export_api_account_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password */
+        post: operations["change_password_api_account_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/sign-out-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign Out Others */
+        post: operations["sign_out_others_api_account_sign_out_others_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Activity Log Page */
+        get: operations["activity_log_page_api_activities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/activities/{activity_id}": {
         parameters: {
             query?: never;
@@ -271,6 +356,201 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Family */
+        get: operations["read_family_api_family_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Challenge */
+        post: operations["create_challenge_api_family_challenges_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/challenges/{challenge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Challenge */
+        delete: operations["delete_challenge_api_family_challenges__challenge_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/challenges/{challenge_id}/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enter Challenge */
+        put: operations["enter_challenge_api_family_challenges__challenge_id__entry_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/cheers/{owner_id}/{activity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cheer */
+        put: operations["cheer_api_family_cheers__owner_id___activity_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Invite */
+        post: operations["create_invite_api_family_invite_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/invite/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look Up Invite
+         * @description Public: the invited person may not have an account yet. The code is the
+         *     credential, so it travels in the body, out of access logs.
+         */
+        post: operations["look_up_invite_api_family_invite_lookup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join */
+        post: operations["join_api_family_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave */
+        post: operations["leave_api_family_leave_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Family
+         * @description Looking at the board brings everyone on it up to date, or a tablet on
+         *     the wall would show the morning's numbers all day.
+         */
+        post: operations["refresh_family_api_family_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/family/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Sharing */
+        put: operations["set_sharing_api_family_sharing_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gear": {
         parameters: {
             query?: never;
@@ -341,6 +621,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/fitness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Fitness */
+        get: operations["read_fitness_api_insights_fitness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Records */
+        get: operations["read_records_api_insights_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/relate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Relation */
+        post: operations["read_relation_api_insights_relate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Today */
+        get: operations["read_today_api_insights_today_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/year/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Year */
+        get: operations["read_year_api_insights_year__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intraday/available": {
         parameters: {
             query?: never;
@@ -373,6 +738,57 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Journal */
+        get: operations["read_journal_api_journal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/journal/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Impact */
+        get: operations["read_impact_api_journal_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/journal/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save Entry */
+        patch: operations["save_entry_api_journal__day__patch"];
         trace?: never;
     };
     "/api/metrics/activities": {
@@ -625,7 +1041,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Read Sync */
+        get: operations["read_sync_api_sync_get"];
         put?: never;
         /** Manual Sync */
         post: operations["manual_sync_api_sync_post"];
@@ -643,6 +1060,8 @@ export interface components {
         AccountRequest: {
             /** Display Name */
             display_name?: string | null;
+            /** Invite */
+            invite?: string | null;
             /** Password */
             password: string;
             /** Username */
@@ -666,8 +1085,16 @@ export interface components {
             hr_zones: components["schemas"]["ZoneRow"][];
             /** Power Zones */
             power_zones: components["schemas"]["ZoneRow"][];
+            /** Similar */
+            similar: components["schemas"]["LoggedActivity"][];
             /** Splits */
             splits: components["schemas"]["SplitRow"][];
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "run" | "ride" | "swim" | "walk" | "hike" | "strength" | "other";
+            track: components["schemas"]["Track"] | null;
             weather: components["schemas"]["Weather"] | null;
         };
         /** ActivityItem */
@@ -690,6 +1117,14 @@ export interface components {
             name: string | null;
             /** Start Time Local */
             start_time_local: string | null;
+        };
+        /** ActivityLogResponse */
+        ActivityLogResponse: {
+            /** Activities */
+            activities: components["schemas"]["LoggedActivity"][];
+            /** Sports */
+            sports: ("run" | "ride" | "swim" | "walk" | "hike" | "strength" | "other")[];
+            totals: components["schemas"]["Totals"];
         };
         /** ActivitySummary */
         ActivitySummary: {
@@ -725,6 +1160,19 @@ export interface components {
             /** Dates */
             dates: string[];
         };
+        /** Average */
+        Average: {
+            /** Label */
+            label: string;
+            /** Metric */
+            metric: string;
+            /** Previous Year */
+            previous_year: number | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
         /** BuildChartIn */
         BuildChartIn: {
             /** Prompt */
@@ -756,6 +1204,72 @@ export interface components {
         CatalogResponse: {
             /** Metrics */
             metrics: components["schemas"]["MetricInfo"][];
+        };
+        /** Challenge */
+        Challenge: {
+            /** Days Left */
+            days_left: number;
+            /** End Date */
+            end_date: string;
+            /** Entrants */
+            entrants: components["schemas"]["Entrant"][];
+            /** Id */
+            id: number;
+            /** Joined */
+            joined: boolean;
+            /** Label */
+            label: string;
+            /** Metric */
+            metric: string;
+            /** Mine */
+            mine: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "race" | "together";
+            /** Name */
+            name: string;
+            /** Start Date */
+            start_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "upcoming" | "running" | "finished";
+            /** Target */
+            target: number | null;
+            /** Total */
+            total: number;
+            /** Unit */
+            unit: string;
+        };
+        /** ChallengeMetric */
+        ChallengeMetric: {
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string;
+        };
+        /** ChallengeSpec */
+        ChallengeSpec: {
+            /** End Date */
+            end_date: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "race" | "together";
+            /** Name */
+            name: string;
+            /** Start Date */
+            start_date: string;
+            /** Target */
+            target?: number | null;
         };
         /**
          * ChartSpec
@@ -870,6 +1384,16 @@ export interface components {
             /** Thinking */
             thinking?: string | null;
         };
+        /** CodeIn */
+        CodeIn: {
+            /** Code */
+            code: string;
+        };
+        /** ConfirmIn */
+        ConfirmIn: {
+            /** Password */
+            password: string;
+        };
         /** CustomCard */
         CustomCard: {
             /**
@@ -925,6 +1449,19 @@ export interface components {
             /** Dashboards */
             dashboards: components["schemas"]["DashboardListItem"][];
         };
+        /** Day */
+        Day: {
+            /** Date */
+            date: string;
+            /** Fatigue */
+            fatigue: number;
+            /** Fitness */
+            fitness: number;
+            /** Form */
+            form: number;
+            /** Load */
+            load: number;
+        };
         /** DayActivity */
         DayActivity: {
             /** Activity Id */
@@ -957,6 +1494,13 @@ export interface components {
             /** Steps */
             steps?: number | null;
         };
+        /** DayMinutes */
+        DayMinutes: {
+            /** Date */
+            date: string;
+            /** Minutes */
+            minutes: number;
+        };
         /** DayResponse */
         DayResponse: {
             /** Activities */
@@ -973,10 +1517,130 @@ export interface components {
             /** Series */
             series: components["schemas"]["IntradaySeries"][];
         };
+        /** DaySteps */
+        DaySteps: {
+            /** Date */
+            date: string;
+            /** Steps */
+            steps: number | null;
+        };
+        /** Effect */
+        Effect: {
+            /** Days With */
+            days_with: number;
+            /** Days Without */
+            days_without: number;
+            /** Label */
+            label: string;
+            /** Metric */
+            metric: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "better" | "worse" | "unclear";
+            /** With Tag */
+            with_tag: number;
+            /** Without Tag */
+            without_tag: number;
+        };
+        /** Entrant */
+        Entrant: {
+            /** Is Me */
+            is_me: boolean;
+            /** Name */
+            name: string;
+            /** Total */
+            total: number;
+            /** User Id */
+            user_id: number;
+        };
+        /** Entry */
+        Entry: {
+            /** Date */
+            date: string;
+            /** Mood */
+            mood: number | null;
+            /** Note */
+            note: string | null;
+            /** Tags */
+            tags: string[];
+        };
+        /**
+         * EntryIn
+         * @description Changes to one day; a field left out stays as it is.
+         */
+        EntryIn: {
+            /** Mood */
+            mood?: number | null;
+            /** Note */
+            note?: string | null;
+            /** Tags */
+            tags?: string[];
+        };
         /** ExplainOut */
         ExplainOut: {
             /** Explanation */
             explanation: string;
+        };
+        /** FamilyResponse */
+        FamilyResponse: {
+            /** Challenge Metrics */
+            challenge_metrics: components["schemas"]["ChallengeMetric"][];
+            /** Challenges */
+            challenges: components["schemas"]["Challenge"][];
+            /** Feed */
+            feed: components["schemas"]["FeedItem"][];
+            /** In Family */
+            in_family: boolean;
+            /** Members */
+            members: components["schemas"]["Member"][];
+            /** Refreshing */
+            refreshing: boolean;
+            /** Sharing */
+            sharing: ("movement" | "workouts" | "sleep" | "recovery")[];
+        };
+        /** FeedItem */
+        FeedItem: {
+            /** Activity Id */
+            activity_id: string;
+            /** Cheered By Me */
+            cheered_by_me: boolean;
+            /** Cheers */
+            cheers: string[];
+            /** Date */
+            date: string;
+            /** Distance M */
+            distance_m: number | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Is Mine */
+            is_mine: boolean;
+            /** Name */
+            name: string | null;
+            /** Owner Id */
+            owner_id: number;
+            /** Owner Name */
+            owner_name: string;
+            /** Sport */
+            sport: string;
+            /** Start Time Local */
+            start_time_local: string | null;
+        };
+        /** Fitness */
+        Fitness: {
+            /** Change 28D */
+            change_28d: number | null;
+            /** Days */
+            days: components["schemas"]["Day"][];
+            /** Form Pct */
+            form_pct: number | null;
+            /** Settled From */
+            settled_from: string | null;
+            /** Zone */
+            zone: ("overreaching" | "building" | "steady" | "fresh" | "detraining") | null;
         };
         /** GarminLinkRequest */
         GarminLinkRequest: {
@@ -1173,6 +1837,49 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Highlight */
+        Highlight: {
+            /** Activity Id */
+            activity_id: string;
+            /** Date */
+            date: string;
+            /** Distance M */
+            distance_m: number | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "run" | "ride" | "swim" | "walk" | "hike" | "strength" | "other";
+        };
+        /** ImpactResponse */
+        ImpactResponse: {
+            /** Min Days */
+            min_days: number;
+            /** Tags */
+            tags: components["schemas"]["TagImpact"][];
+        };
+        /** Insight */
+        Insight: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Link */
+            link?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "good" | "watch" | "info";
+        };
         /** IntradayPoint */
         IntradayPoint: {
             /** Offset Seconds */
@@ -1208,6 +1915,30 @@ export interface components {
              */
             series?: string[];
         };
+        /** InviteIn */
+        InviteIn: {
+            /** To Family */
+            to_family: boolean;
+        };
+        /** InviteInfo */
+        InviteInfo: {
+            /** Invited By */
+            invited_by: string;
+            /** To Family */
+            to_family: boolean;
+        };
+        /** InviteOut */
+        InviteOut: {
+            /** Code */
+            code: string;
+        };
+        /** JournalResponse */
+        JournalResponse: {
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+            /** Tag Choices */
+            tag_choices: string[];
+        };
         /** Layout */
         Layout: {
             /** Cards */
@@ -1221,12 +1952,57 @@ export interface components {
              */
             status: "linked" | "mfa_required";
         };
+        /** LoggedActivity */
+        LoggedActivity: {
+            /** Activity Id */
+            activity_id: string;
+            /** Activity Type */
+            activity_type: string | null;
+            /** Avg Hr */
+            avg_hr: number | null;
+            /** Avg Speed Mps */
+            avg_speed_mps: number | null;
+            /** Calories */
+            calories: number | null;
+            /** Date */
+            date: string;
+            /** Distance M */
+            distance_m: number | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Elevation Gain M */
+            elevation_gain_m: number | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "run" | "ride" | "swim" | "walk" | "hike" | "strength" | "other";
+            /** Start Time Local */
+            start_time_local: string | null;
+            /** Training Load */
+            training_load: number | null;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Password */
             password: string;
             /** Username */
             username: string;
+        };
+        /** Member */
+        Member: {
+            /** Is Me */
+            is_me: boolean;
+            movement: components["schemas"]["Movement"] | null;
+            /** Name */
+            name: string;
+            recovery: components["schemas"]["Recovery"] | null;
+            sleep: components["schemas"]["SleepShare"] | null;
+            /** User Id */
+            user_id: number;
+            workouts: components["schemas"]["Workouts"] | null;
         };
         /** MemoryOut */
         MemoryOut: {
@@ -1256,6 +2032,46 @@ export interface components {
         MfaRequest: {
             /** Code */
             code: string;
+        };
+        /** Month */
+        Month: {
+            /** Count */
+            count: number;
+            /** Distance Km */
+            distance_km: number;
+            /** Hours */
+            hours: number;
+            /** Month */
+            month: number;
+        };
+        /** Movement */
+        Movement: {
+            /** Days */
+            days: components["schemas"]["DaySteps"][];
+            /** Step Goal */
+            step_goal: number | null;
+            /** Steps This Week */
+            steps_this_week: number;
+            /** Steps Today */
+            steps_today: number | null;
+            /** Streak */
+            streak: number;
+        };
+        /** Pair */
+        Pair: {
+            /** Date */
+            date: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** PasswordIn */
+        PasswordIn: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
         };
         /** PlanListItem */
         PlanListItem: {
@@ -1360,6 +2176,84 @@ export interface components {
             /** Races */
             races: components["schemas"]["RaceEvent"][];
         };
+        /** Record */
+        Record: {
+            /** Activity Id */
+            activity_id?: string | null;
+            /** Activity Name */
+            activity_name?: string | null;
+            /** Date */
+            date: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "duration" | "distance" | "elevation" | "number";
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "Fastest runs" | "Biggest efforts" | "Daily bests";
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Previous */
+            previous?: number | null;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** RecordsResponse */
+        RecordsResponse: {
+            active_weeks_streak: components["schemas"]["Streak"];
+            /** Records */
+            records: components["schemas"]["Record"][];
+            step_goal_streak: components["schemas"]["Streak"];
+        };
+        /** Recovery */
+        Recovery: {
+            /** Body Battery */
+            body_battery: number | null;
+            /** Readiness */
+            readiness: number | null;
+            /** Resting Hr */
+            resting_hr: number | null;
+        };
+        /**
+         * RelateSpec
+         * @description No user_id, like ChartSpec: scoping comes from the session.
+         */
+        RelateSpec: {
+            /**
+             * Days
+             * @default 180
+             */
+            days?: number;
+            /**
+             * Lag Days
+             * @default 0
+             * @enum {integer}
+             */
+            lag_days?: 0 | 1;
+            /** X */
+            x: string;
+            /** Y */
+            y: string;
+        };
+        /** Relation */
+        Relation: {
+            /** Correlation */
+            correlation: number | null;
+            /** Pairs */
+            pairs: components["schemas"]["Pair"][];
+            /**
+             * Strength
+             * @enum {string}
+             */
+            strength: "too_few_days" | "none" | "weak" | "moderate" | "strong";
+        };
         /** Series */
         Series: {
             /** Label */
@@ -1383,12 +2277,78 @@ export interface components {
             /** Series */
             series: components["schemas"]["Series"][];
         };
+        /** SessionsEnded */
+        SessionsEnded: {
+            /** Ended */
+            ended: number;
+        };
         /** SetupStatus */
         SetupStatus: {
             /** Allow Registration */
             allow_registration: boolean;
             /** Needs Setup */
             needs_setup: boolean;
+        };
+        /** SharingIn */
+        SharingIn: {
+            /** Categories */
+            categories: ("movement" | "workouts" | "sleep" | "recovery")[];
+        };
+        /**
+         * Signal
+         * @description One overnight reading against the user's usual range (mean ± 1 SD).
+         */
+        Signal: {
+            /** Date */
+            date: string;
+            /** Label */
+            label: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "better" | "usual" | "worse";
+            /** Strain */
+            strain: number;
+            /** Unit */
+            unit: string;
+            /** Usual High */
+            usual_high: number;
+            /** Usual Low */
+            usual_low: number;
+            /** Value */
+            value: number;
+        };
+        /**
+         * Sleep
+         * @description The last seven nights.
+         */
+        Sleep: {
+            /** Average Hours */
+            average_hours: number;
+            /** Bedtime Spread Minutes */
+            bedtime_spread_minutes: number | null;
+            /** Need Hours */
+            need_hours: number | null;
+            /** Nights */
+            nights: number;
+            /** Shortfall Hours */
+            shortfall_hours: number | null;
+            /** Usual Bedtime */
+            usual_bedtime: string | null;
+            /** Usual Wake */
+            usual_wake: string | null;
+        };
+        /** SleepShare */
+        SleepShare: {
+            /** Last Night Hours */
+            last_night_hours: number | null;
+            /** Last Night Score */
+            last_night_score: number | null;
+            /** Week Average Hours */
+            week_average_hours: number | null;
         };
         /** SplitRow */
         SplitRow: {
@@ -1417,6 +2377,15 @@ export interface components {
             /** Split Index */
             split_index: number;
         };
+        /** SportTotals */
+        SportTotals: {
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "run" | "ride" | "swim" | "walk" | "hike" | "strength" | "other";
+            totals: components["schemas"]["Totals"];
+        };
         /** StateIn */
         StateIn: {
             /**
@@ -1424,6 +2393,15 @@ export interface components {
              * @enum {string}
              */
             state: "completed" | "abandoned";
+        };
+        /** Streak */
+        Streak: {
+            /** Best */
+            best: number;
+            /** Best Ended */
+            best_ended: string | null;
+            /** Current */
+            current: number;
         };
         /** SuggestOut */
         SuggestOut: {
@@ -1452,6 +2430,8 @@ export interface components {
             readiness_score?: number | null;
             /** Resting Hr */
             resting_hr: number | null;
+            /** Sleep Date */
+            sleep_date?: string | null;
             /** Sleep Hours */
             sleep_hours: number | null;
             /** Step Goal */
@@ -1465,14 +2445,34 @@ export interface components {
             /** Vo2 Max Measured On */
             vo2_max_measured_on?: string | null;
         };
-        /** SyncResponse */
-        SyncResponse: {
-            /** Activities */
-            activities: number;
+        /** SwitchIn */
+        SwitchIn: {
+            /** On */
+            on: boolean;
+        };
+        /** SyncStatus */
+        SyncStatus: {
+            /** Done */
+            done: number;
+            /** Last Sync At */
+            last_sync_at: string | null;
+            /** Last Sync Error */
+            last_sync_error: string | null;
+            /** Running */
+            running: boolean;
+            /** Stage */
+            stage: string | null;
+            /** Total */
+            total: number;
+        };
+        /** TagImpact */
+        TagImpact: {
             /** Days */
             days: number;
-            /** Error */
-            error?: string | null;
+            /** Effects */
+            effects: components["schemas"]["Effect"][];
+            /** Tag */
+            tag: string;
         };
         /** TargetOut */
         TargetOut: {
@@ -1502,6 +2502,61 @@ export interface components {
             error?: string | null;
             /** Ok */
             ok: boolean;
+        };
+        /** Today */
+        Today: {
+            /** Date */
+            date: string;
+            /** Headline */
+            headline: string;
+            /** Insights */
+            insights: components["schemas"]["Insight"][];
+            /** Signals */
+            signals: components["schemas"]["Signal"][];
+            sleep: components["schemas"]["Sleep"] | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "good" | "watch" | "info";
+        };
+        /** Totals */
+        Totals: {
+            /** Count */
+            count: number;
+            /** Distance M */
+            distance_m: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** Elevation Gain M */
+            elevation_gain_m: number;
+        };
+        /**
+         * Track
+         * @description Equal-length columns, one entry per sample; a channel the watch didn't
+         *     record is null.
+         */
+        Track: {
+            /** Cadence */
+            cadence?: (number | null)[] | null;
+            /** Distance M */
+            distance_m?: (number | null)[] | null;
+            /** Elevation M */
+            elevation_m?: (number | null)[] | null;
+            /** Heart Rate */
+            heart_rate?: (number | null)[] | null;
+            /** Lat */
+            lat?: (number | null)[] | null;
+            /** Lon */
+            lon?: (number | null)[] | null;
+            /** Power */
+            power?: (number | null)[] | null;
+            /** Seconds */
+            seconds: number[];
+            /** Speed Mps */
+            speed_mps?: (number | null)[] | null;
         };
         /** UserResponse */
         UserResponse: {
@@ -1557,6 +2612,40 @@ export interface components {
             /** Week */
             week: number;
         };
+        /** Workouts */
+        Workouts: {
+            /** Count This Week */
+            count_this_week: number;
+            /** Km This Week */
+            km_this_week: number;
+            /** Minutes This Week */
+            minutes_this_week: number;
+        };
+        /** Year */
+        Year: {
+            /** Active Days */
+            active_days: number;
+            /** Averages */
+            averages: components["schemas"]["Average"][];
+            /** Days */
+            days: components["schemas"]["DayMinutes"][];
+            /** Highlights */
+            highlights: components["schemas"]["Highlight"][];
+            /** Months */
+            months: components["schemas"]["Month"][];
+            previous: components["schemas"]["Totals"] | null;
+            /** Records */
+            records: components["schemas"]["Record"][];
+            /** Sports */
+            sports: components["schemas"]["SportTotals"][];
+            /** Steps */
+            steps: number;
+            totals: components["schemas"]["Totals"];
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
         /** ZoneRow */
         ZoneRow: {
             /** Secs In Zone */
@@ -1575,6 +2664,151 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    delete_account_api_account_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_api_account_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change_password_api_account_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_others_api_account_sign_out_others_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsEnded"];
+                };
+            };
+        };
+    };
+    activity_log_page_api_activities_get: {
+        parameters: {
+            query?: {
+                sport?: ("run" | "ride" | "swim" | "walk" | "hike" | "strength" | "other") | null;
+                q?: string | null;
+                start?: string | null;
+                end?: string | null;
+                sort?: "newest" | "longest" | "farthest" | "hardest";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     activity_detail_api_activities__activity_id__get: {
         parameters: {
             query?: never;
@@ -2219,6 +3453,333 @@ export interface operations {
             };
         };
     };
+    read_family_api_family_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+        };
+    };
+    create_challenge_api_family_challenges_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChallengeSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_challenge_api_family_challenges__challenge_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enter_challenge_api_family_challenges__challenge_id__entry_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cheer_api_family_cheers__owner_id___activity_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner_id: number;
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invite_api_family_invite_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_up_invite_api_family_invite_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_api_family_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_api_family_leave_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+        };
+    };
+    refresh_family_api_family_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+        };
+    };
+    set_sharing_api_family_sharing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_gear_api_gear_get: {
         parameters: {
             query?: never;
@@ -2382,6 +3943,141 @@ export interface operations {
             };
         };
     };
+    read_fitness_api_insights_fitness_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fitness"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_records_api_insights_records_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordsResponse"];
+                };
+            };
+        };
+    };
+    read_relation_api_insights_relate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelateSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Relation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_today_api_insights_today_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Today"];
+                };
+            };
+        };
+    };
+    read_year_api_insights_year__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     available_api_intraday_available_get: {
         parameters: {
             query: {
@@ -2434,6 +4130,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_journal_api_journal_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_impact_api_journal_impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactResponse"];
+                };
+            };
+        };
+    };
+    save_entry_api_journal__day__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entry"];
                 };
             };
             /** @description Validation Error */
@@ -2873,7 +4655,7 @@ export interface operations {
             };
         };
     };
-    manual_sync_api_sync_post: {
+    read_sync_api_sync_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2888,7 +4670,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SyncResponse"];
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+        };
+    };
+    manual_sync_api_sync_post: {
+        parameters: {
+            query?: {
+                only_if_stale?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

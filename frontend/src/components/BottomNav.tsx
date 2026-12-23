@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query"
-import { BarChart2, BrainCircuit, Home, ListChecks, Settings } from "lucide-react"
+import { BrainCircuit, Home, Lightbulb, ListOrdered, NotebookPen, UsersRound } from "lucide-react"
 import { Link, useLocation } from "react-router"
 import { fetchCoachSettings } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 // Routes where the bottom nav should not appear.
-const HIDDEN_PATHS = new Set(["/login", "/setup"])
+const HIDDEN_PATHS = new Set(["/login", "/setup", "/join"])
+
+// The family page on a wall display is only the family page.
+export const isWallDisplay = (location: { pathname: string; search: string }) =>
+  location.pathname === "/family" && new URLSearchParams(location.search).get("wall") === "1"
 
 interface NavItem {
   to: string
@@ -20,26 +24,17 @@ export function BottomNav() {
     queryFn: fetchCoachSettings,
   })
 
-  if (HIDDEN_PATHS.has(location.pathname)) return null
+  if (HIDDEN_PATHS.has(location.pathname) || isWallDisplay(location)) return null
 
+  const icon = "h-5 w-5"
   const items: NavItem[] = [
-    { to: "/", label: "Home", icon: <Home className="h-5 w-5" aria-hidden="true" /> },
-    ...(coachSettings.data?.configured
-      ? [
-          {
-            to: "/coach",
-            label: "Coach",
-            icon: <BrainCircuit className="h-5 w-5" aria-hidden="true" />,
-          },
-        ]
-      : []),
-    { to: "/plans", label: "Plans", icon: <ListChecks className="h-5 w-5" aria-hidden="true" /> },
-    { to: "/data", label: "Data", icon: <BarChart2 className="h-5 w-5" aria-hidden="true" /> },
-    {
-      to: "/settings",
-      label: "Settings",
-      icon: <Settings className="h-5 w-5" aria-hidden="true" />,
-    },
+    { to: "/", label: "Home", icon: <Home className={icon} aria-hidden="true" /> },
+    { to: "/activities", label: "Activities", icon: <ListOrdered className={icon} aria-hidden="true" /> },
+    { to: "/insights", label: "Insights", icon: <Lightbulb className={icon} aria-hidden="true" /> },
+    { to: "/family", label: "Family", icon: <UsersRound className={icon} aria-hidden="true" /> },
+    coachSettings.data?.configured
+      ? { to: "/coach", label: "Coach", icon: <BrainCircuit className={icon} aria-hidden="true" /> }
+      : { to: "/journal", label: "Journal", icon: <NotebookPen className={icon} aria-hidden="true" /> },
   ]
 
   return (

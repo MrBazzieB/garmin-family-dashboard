@@ -7,18 +7,22 @@ import Setup from "./Setup"
 
 const apiPost = vi.fn()
 const fetchMe = vi.fn()
+const fetchSetupStatus = vi.fn()
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
   return {
     ...actual,
     apiPost: (...args: unknown[]) => apiPost(...args),
     fetchMe: () => fetchMe(),
+    fetchSetupStatus: () => fetchSetupStatus(),
   }
 })
 
 beforeEach(async () => {
   const { ApiError } = await import("@/lib/api")
   fetchMe.mockRejectedValue(new ApiError(401, "Not authenticated"))
+  fetchSetupStatus.mockResolvedValue({ needs_setup: false, allow_registration: true })
+  sessionStorage.clear()
 })
 
 function renderSetup() {
@@ -35,6 +39,43 @@ function renderSetup() {
 afterEach(() => vi.clearAllMocks())
 
 describe("Setup wizard", () => {
+  it("asks for an invite instead of showing a form that can only fail", async () => {
+    fetchSetupStatus.mockResolvedValue({ needs_setup: false, allow_registration: false })
+    renderSetup()
+    expect(await screen.findByText(/need an invite link/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^username/i)).toBeNull()
+  })
+
+  it("signs up with the invite that was opened, and spends it", async () => {
+    fetchSetupStatus.mockResolvedValue({ needs_setup: false, allow_registration: false })
+    sessionStorage.setItem("family-invite", "c0de")
+    apiPost.mockResolvedValueOnce({ id: 1, username: "alice" })
+    renderSetup()
+    await userEvent.type(await screen.findByLabelText(/^username/i), "alice")
+    await userEvent.type(screen.getByLabelText(/^password/i), "pw123456")
+    await userEvent.click(screen.getByRole("button", { name: /continue/i }))
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith("/api/setup/account", expect.objectContaining({ invite: "c0de" })),
+    )
+    await screen.findByLabelText(/garmin email/i)
+    expect(sessionStorage.getItem("family-invite")).toBeNull()
+  })
+
+  it("drops an invite that turns out to be dead, so signing up still works", async () => {
+    const { ApiError } = await import("@/lib/api")
+    sessionStorage.setItem("family-invite", "dead")
+    apiPost.mockRejectedValueOnce(new ApiError(404, "This invite link has expired or was already used"))
+    apiPost.mockResolvedValueOnce({ id: 1, username: "alice" })
+    renderSetup()
+    await userEvent.type(await screen.findByLabelText(/^username/i), "alice")
+    await userEvent.type(screen.getByLabelText(/^password/i), "pw123456")
+    await userEvent.click(screen.getByRole("button", { name: /continue/i }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("already used")
+    await userEvent.click(screen.getByRole("button", { name: /continue/i }))
+    expect(await screen.findByLabelText(/garmin email/i)).toBeInTheDocument()
+    expect(apiPost).toHaveBeenLastCalledWith("/api/setup/account", expect.objectContaining({ invite: null }))
+  })
+
   it("creates the account then asks for Garmin credentials", async () => {
     apiPost.mockResolvedValueOnce({ id: 1, username: "alice" })
     renderSetup()

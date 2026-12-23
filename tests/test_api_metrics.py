@@ -215,3 +215,29 @@ def test_a_zero_step_week_is_a_100_pct_drop_not_missing(app, client, conn):
 
     conn.execute("UPDATE daily_summary SET steps = 0 WHERE user_id = ?", (uid,))
     assert client.get("/api/metrics/summary").json()["steps_delta_pct"] is None
+
+
+def test_a_day_that_has_only_started_does_not_drag_the_week_down(client, conn):
+    _login(client, conn)
+    uid = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+    for offset in range(1, 15):
+        conn.execute(
+            "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 8000)",
+            (uid, _day(offset)),
+        )
+    conn.execute(
+        "INSERT INTO daily_summary (user_id, date, steps) VALUES (?, ?, 150)",
+        (uid, _day(0)),
+    )
+    assert client.get("/api/metrics/summary").json()["steps_delta_pct"] == 0
+
+
+def test_summary_says_which_night_the_sleep_is_from(client, conn):
+    _login(client, conn)
+    uid = conn.execute("SELECT id FROM users WHERE username='me'").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO sleep (user_id, date, total_seconds) VALUES (?, ?, 27000)",
+        (uid, _day(3)),
+    )
+    body = client.get("/api/metrics/summary").json()
+    assert (body["sleep_hours"], body["sleep_date"]) == (7.5, _day(3))

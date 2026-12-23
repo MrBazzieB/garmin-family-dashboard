@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { fetchCoachSettings } from "@/lib/api"
@@ -35,26 +35,17 @@ function renderNav(initialPath = "/") {
 afterEach(() => vi.clearAllMocks())
 
 describe("BottomNav", () => {
-  it("renders all 5 items when coach is enabled", async () => {
-    renderNav("/")
-    // Wait for coach settings to resolve so the Coach item appears
-    expect(await screen.findByRole("link", { name: "Coach" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Plans" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Data" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument()
-  })
-
-  it("renders 5 items with expected hrefs when coach enabled", async () => {
+  it("links the main pages, with the coach when it is set up", async () => {
     renderNav("/")
     expect(await screen.findByRole("link", { name: "Coach" })).toHaveAttribute("href", "/coach")
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/")
-    expect(screen.getByRole("link", { name: "Plans" })).toHaveAttribute("href", "/plans")
-    expect(screen.getByRole("link", { name: "Data" })).toHaveAttribute("href", "/data")
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings")
+    expect(screen.getByRole("link", { name: "Activities" })).toHaveAttribute("href", "/activities")
+    expect(screen.getByRole("link", { name: "Insights" })).toHaveAttribute("href", "/insights")
+    expect(screen.getByRole("link", { name: "Family" })).toHaveAttribute("href", "/family")
+    expect(screen.queryByRole("link", { name: "Journal" })).toBeNull()
   })
 
-  it("hides Coach item when coach is disabled", async () => {
+  it("gives the coach's place to the journal when there is no coach", async () => {
     vi.mocked(fetchCoachSettings).mockResolvedValue({
       provider: null,
       api_url: null,
@@ -62,17 +53,24 @@ describe("BottomNav", () => {
       configured: false, locked: false,
     })
     renderNav("/")
-    // Wait for query to settle: without coach there are exactly 4 nav links
-    await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(4))
+    expect(await screen.findByRole("link", { name: "Journal" })).toHaveAttribute("href", "/journal")
+    expect(screen.queryByRole("link", { name: "Coach" })).toBeNull()
+    expect(screen.getAllByRole("link")).toHaveLength(5)
+  })
+
+  it("does the same when the coach settings can't be loaded", async () => {
+    vi.mocked(fetchCoachSettings).mockRejectedValue(new Error("network error"))
+    renderNav("/")
+    expect(await screen.findByRole("link", { name: "Journal" })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Coach" })).toBeNull()
   })
 
-  it("hides Coach item when fetchCoachSettings rejects", async () => {
-    vi.mocked(fetchCoachSettings).mockRejectedValue(new Error("network error"))
-    renderNav("/")
-    // Wait for query to settle: without coach there are exactly 4 nav links
-    await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(4))
-    expect(screen.queryByRole("link", { name: "Coach" })).toBeNull()
+  it("stays off a wall display, but not off the family page", () => {
+    const wall = renderNav("/family?wall=1")
+    expect(screen.queryByRole("navigation", { name: "Bottom navigation" })).toBeNull()
+    wall.unmount()
+    renderNav("/family")
+    expect(screen.getByRole("navigation", { name: "Bottom navigation" })).toBeInTheDocument()
   })
 
   it("returns null on /login", () => {
@@ -86,10 +84,10 @@ describe("BottomNav", () => {
   })
 
   it("marks the active route with aria-current=page", async () => {
-    renderNav("/plans")
-    const plansLink = screen.getByRole("link", { name: "Plans" })
+    renderNav("/insights")
+    const current = screen.getByRole("link", { name: "Insights" })
     const homeLink = screen.getByRole("link", { name: "Home" })
-    expect(plansLink).toHaveAttribute("aria-current", "page")
+    expect(current).toHaveAttribute("aria-current", "page")
     expect(homeLink).not.toHaveAttribute("aria-current")
   })
 })

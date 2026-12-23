@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 
 from pydantic import Field, ValidationError
 
-from garmin_dashboard import chart_spec, intraday, llm
+from garmin_dashboard import chart_spec, intraday, journal, llm, records
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard import plans as plans_mod
 from garmin_dashboard import profile as profile_mod
@@ -85,6 +85,21 @@ TOOLS: list[llm.ToolSpec] = [
         "get_intraday_day",
         "Minute-level series for one recent day. Only ~the last week is retained.",
         llm.tool_parameters(intraday.IntradaySpec),
+    ),
+    llm.ToolSpec(
+        "get_personal_records",
+        "The user's personal bests: fastest runs by distance, longest and"
+        " hilliest activities, best daily readings, and what each one beat."
+        " Durations are in seconds, distances and climbs in metres.",
+        {"type": "object", "properties": {}},
+    ),
+    llm.ToolSpec(
+        "get_journal_impact",
+        "How the user's journal tags (alcohol, late meal, ...) relate to the"
+        " next morning's HRV, resting heart rate, sleep and readiness, against"
+        " journaled days without the tag. A verdict of 'unclear' means the"
+        " difference could be chance: never present it as an effect.",
+        {"type": "object", "properties": {}},
     ),
     llm.ToolSpec(
         "propose_goal",
@@ -203,6 +218,19 @@ def _tool_get_intraday_day(ctx: ToolContext, args: dict) -> str:
     return json.dumps({"series": out})
 
 
+def _tool_get_personal_records(ctx: ToolContext, args: dict) -> str:
+    return json.dumps(
+        {"records": [asdict(r) for r in records.personal_records(ctx.data)]}
+    )
+
+
+def _tool_get_journal_impact(ctx: ToolContext, args: dict) -> str:
+    found = [asdict(i) for i in journal.impact(ctx.data) if i.effects]
+    if not found:
+        return json.dumps({"note": "not enough journal entries to compare yet"})
+    return json.dumps({"tags": found})
+
+
 def _without_nulls(value):
     """Models often send explicit nulls for omitted optionals; let the spec's
     defaults apply instead."""
@@ -272,6 +300,8 @@ _TOOL_FUNCS = {
     "get_summary_stats": _tool_get_summary_stats,
     "list_activities": _tool_list_activities,
     "get_intraday_day": _tool_get_intraday_day,
+    "get_personal_records": _tool_get_personal_records,
+    "get_journal_impact": _tool_get_journal_impact,
     "propose_goal": _tool_propose_goal,
     "propose_plan": _tool_propose_plan,
     "revise_plan": _tool_revise_plan,

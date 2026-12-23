@@ -9,7 +9,11 @@ from garmin_dashboard import auth, cli, scheduler, sync
 @pytest.fixture
 def _linked_user(conn):
     user_id = auth.create_user(conn, "alice", "pw123456")
-    conn.execute("UPDATE users SET garmin_linked = 1 WHERE id = ?", (user_id,))
+    conn.execute(
+        "UPDATE users SET garmin_linked = 1, last_sync_at = datetime('now')"
+        " WHERE id = ?",
+        (user_id,),
+    )
     return user_id
 
 
@@ -109,3 +113,17 @@ def test_sync_output_reports_detail_count(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "3 details" in out
     assert "5 intraday days" in out
+
+
+def test_reset_password_prints_a_working_one_and_signs_out(
+    conn, settings, monkeypatch, capsys
+):
+    user_id = auth.create_user(conn, "alice", "forgotten-one")
+    session = auth.create_session(conn, user_id)
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    assert cli.main(["reset-password", "alice"]) == 0
+    first_line = capsys.readouterr().out.splitlines()[0]
+    password = first_line.removeprefix("New password for alice: ")
+    assert auth.authenticate(conn, "alice", password) == user_id
+    assert auth.session_user(conn, session) is None
+    assert cli.main(["reset-password", "nobody"]) == 1

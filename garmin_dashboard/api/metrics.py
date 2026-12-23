@@ -41,6 +41,8 @@ class SummaryResponse(BaseModel):
     steps: int | None
     step_goal: int | None
     sleep_hours: float | None
+    # The morning that sleep ended; not always today.
+    sleep_date: str | None = None
     resting_hr: int | None
     body_battery: int | None
     body_battery_sparkline: list[chart_spec.SeriesPoint]
@@ -106,8 +108,10 @@ def summary(data: CurrentUserData) -> SummaryResponse:
         chart_spec.ChartSpec(metric="body_battery_current", range="7d"),
         data.today,
     )[0].points
-    this_week = data.rolling_avg("steps", 7)
-    last_week = data.rolling_avg("steps", 7, offset=7)
+    # Whole days only: counted in, this morning's few steps would read as a
+    # drop every day until evening.
+    this_week = data.rolling_avg("steps", 7, offset=1)
+    last_week = data.rolling_avg("steps", 7, offset=8)
     delta = None
     if this_week is not None and last_week:
         delta = round((this_week - last_week) / last_week * 100, 1)
@@ -119,6 +123,7 @@ def summary(data: CurrentUserData) -> SummaryResponse:
         steps=latest.steps if latest else None,
         step_goal=latest.step_goal if latest else None,
         sleep_hours=sleep.value if sleep else None,
+        sleep_date=sleep.date if sleep else None,
         resting_hr=latest.resting_hr if latest else None,
         body_battery=latest.body_battery if latest else None,
         body_battery_sparkline=sparkline,

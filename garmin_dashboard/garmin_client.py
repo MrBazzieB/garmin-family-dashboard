@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +46,10 @@ class LinkResult:
 
 def token_path(tokens_dir: Path, user_id: int) -> Path:
     return tokens_dir / str(user_id)
+
+
+def forget_tokens(tokens_dir: Path, user_id: int) -> None:
+    shutil.rmtree(token_path(tokens_dir, user_id), ignore_errors=True)
 
 
 def _display_name(client: Any) -> str | None:

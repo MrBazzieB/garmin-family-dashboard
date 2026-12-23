@@ -27,7 +27,7 @@ def test_migrate_is_idempotent(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     first = db.migrate(conn)
     second = db.migrate(conn)
-    assert first == second == 11
+    assert first == second == 15
 
 
 def test_migration_numbers_are_unique():

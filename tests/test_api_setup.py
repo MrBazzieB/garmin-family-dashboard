@@ -2,6 +2,7 @@ import pytest
 
 from garmin_dashboard import auth, garmin_client
 from garmin_dashboard.api import setup as setup_api
+from garmin_dashboard.api import sync as sync_api
 
 
 @pytest.fixture(autouse=True)
@@ -215,23 +216,50 @@ def test_bad_garmin_credentials_return_400(client, monkeypatch):
     assert "invalid credentials" in response.json()["detail"]
 
 
-def test_manual_sync_endpoint_syncs_only_the_session_user(client, conn, monkeypatch):
-    """Privacy invariant at the API layer."""
+def test_a_password_bcrypt_cannot_take_is_rejected_not_a_server_error(client):
+    """bcrypt raises on more than 72 bytes, and an emoji is four of them."""
+    for password in ("a" * 73, "\N{RUNNER}" * 19):
+        response = client.post(
+            "/api/setup/account", json={"username": "a", "password": password}
+        )
+        assert response.status_code == 422
+        assert "72 bytes" in response.json()["detail"][0]["msg"]
+
+
+def _link(client, monkeypatch) -> list[int]:
+    """Link Garmin with a stubbed login; returns the `days` each sync got."""
+    windows = []
+    monkeypatch.setattr(
+        garmin_client,
+        "start_link",
+        lambda *a, **k: garmin_client.LinkResult(status="linked", display_name="B"),
+    )
+    monkeypatch.setattr(
+        sync_api, "sync_user", lambda *a, days, claimed: windows.append(days)
+    )
+    client.post("/api/setup/garmin", json={"email": "a@b.com", "password": "pw"})
+    return windows
+
+
+def test_a_first_link_pulls_the_whole_history(client, monkeypatch, held_syncs):
     client.post(
         "/api/setup/account", json={"username": "alice", "password": "pw123456"}
     )
-    other = auth.create_user(conn, "bob", "pw123456")
-    synced: list[int] = []
+    windows = _link(client, monkeypatch)
+    held_syncs.run()
+    assert windows == [365]
 
-    def fake_sync(conn_, settings, user_id, days=None, client=None):
-        synced.append(user_id)
-        from garmin_dashboard.sync import SyncResult
 
-        return SyncResult(user_id=user_id, days=7, activities=2)
-
-    monkeypatch.setattr("garmin_dashboard.api.sync.sync_user", fake_sync)
-    response = client.post("/api/sync")
-    assert response.status_code == 200
-    assert response.json()["days"] == 7
-    assert synced == [1]
-    assert other not in synced
+def test_relinking_only_fills_the_gap_since_the_last_sync(
+    client, conn, monkeypatch, pinned_today, held_syncs
+):
+    """Expired tokens are routine; redoing a year of calls each time is not."""
+    client.post(
+        "/api/setup/account", json={"username": "alice", "password": "pw123456"}
+    )
+    conn.execute(
+        "UPDATE users SET last_sync_at = ?", (f"{pinned_today:%Y-%m-02} 12:00:00",)
+    )
+    windows = _link(client, monkeypatch)
+    held_syncs.run()
+    assert windows == [10 + 2]

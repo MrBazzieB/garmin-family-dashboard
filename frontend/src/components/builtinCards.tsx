@@ -1,15 +1,21 @@
 import type { ReactNode } from "react"
+import { Link } from "react-router"
 import { ActivityList } from "@/components/ActivityList"
 import { BodyBatteryHero } from "@/components/BodyBatteryHero"
 import { ChartCard } from "@/components/ChartCard"
+import { FamilyCard } from "@/components/FamilyCard"
 import { GearCard } from "@/components/GearCard"
 import { GoalsCard } from "@/components/GoalsCard"
+import { JournalCard } from "@/components/JournalCard"
 import { panelClass } from "@/components/Panel"
 import { RacePredictions } from "@/components/RacePredictions"
 import { StatTile } from "@/components/StatTile"
+import { TodayCard } from "@/components/TodayCard"
 import { UpcomingRacesCard } from "@/components/UpcomingRacesCard"
 import { Vo2MaxTile } from "@/components/Vo2MaxTile"
 import type { Activity, ChartSpec, GearItem, LayoutCard, RaceEvent, Summary } from "@/lib/api"
+import { toISODate } from "@/lib/dates"
+import { formatDay } from "@/lib/format"
 
 // Everything a builtin card may read when rendering on the main dashboard.
 export type CardContext = {
@@ -21,11 +27,13 @@ export type CardContext = {
   openDetail: (key: string) => void
 }
 
-export type CardGroup = "tile" | "chart" | "section"
+// In page order. Highlights are the cards people act on every day.
+export const CARD_GROUPS = ["banner", "tile", "highlight", "chart", "section"] as const
+export type CardGroup = (typeof CARD_GROUPS)[number]
 
-type TileOrSection = {
+type PlainCard = {
   name: string
-  group: "tile" | "section"
+  group: Exclude<CardGroup, "chart">
   render: (ctx: CardContext) => ReactNode
 }
 
@@ -37,7 +45,7 @@ type Chart = {
   render: (ctx: CardContext) => ReactNode
 }
 
-export type BuiltinCard = TileOrSection | Chart
+export type BuiltinCard = PlainCard | Chart
 
 // Builtin chart cards drill down keyed by metric (`?detail=steps`), so links
 // shared before the registry existed still open the same chart.
@@ -49,6 +57,12 @@ function chart(name: string, title: string, spec: ChartSpec): Chart {
     spec,
     render: (ctx) => <ChartCard title={title} spec={spec} onOpen={() => ctx.openDetail(spec.metric)} />,
   }
+}
+
+// "Steps today" only when they are today's; before the first sync of the day
+// the newest numbers are yesterday's, and the label has to say so.
+function datedLabel(today: string, otherwise: string, date: string | null | undefined): string {
+  return !date || date === toISODate(new Date()) ? today : `${otherwise}, ${formatDay(date)}`
 }
 
 // Cards that render nothing without data still need a visible, removable
@@ -66,6 +80,11 @@ function EditPlaceholder({ label }: { label: string }) {
 // The single definition of every builtin card. Key order is the default
 // layout order.
 const REGISTRY = {
+  today: {
+    name: "Today",
+    group: "banner",
+    render: () => <TodayCard />,
+  },
   body_battery_hero: {
     name: "Body Battery",
     group: "tile",
@@ -81,7 +100,7 @@ const REGISTRY = {
     group: "tile",
     render: ({ summary }) => (
       <StatTile
-        label="Steps today"
+        label={datedLabel("Steps today", "Steps", summary?.date)}
         value={summary?.steps ?? null}
         deltaPct={summary?.steps_delta_pct ?? null}
       />
@@ -92,7 +111,7 @@ const REGISTRY = {
     group: "tile",
     render: ({ summary }) => (
       <StatTile
-        label="Sleep last night"
+        label={datedLabel("Sleep last night", "Sleep", summary?.sleep_date)}
         value={summary?.sleep_hours ? Number(summary.sleep_hours.toFixed(1)) : null}
         unit="h"
       />
@@ -102,13 +121,32 @@ const REGISTRY = {
     name: "Resting heart rate",
     group: "tile",
     render: ({ summary }) => (
-      <StatTile label="Resting heart rate" value={summary?.resting_hr ?? null} unit="bpm" />
+      <StatTile
+        label={datedLabel("Resting heart rate", "Resting heart rate", summary?.date)}
+        value={summary?.resting_hr ?? null}
+        unit="bpm"
+      />
     ),
   },
   vo2max_tile: {
     name: "VO2 max",
     group: "tile",
     render: ({ summary }) => (summary ? <Vo2MaxTile summary={summary} /> : null),
+  },
+  goals: {
+    name: "Goals",
+    group: "highlight",
+    render: () => <GoalsCard />,
+  },
+  journal: {
+    name: "Journal",
+    group: "highlight",
+    render: () => <JournalCard />,
+  },
+  family: {
+    name: "Family",
+    group: "highlight",
+    render: () => <FamilyCard />,
   },
   chart_steps: chart("Steps chart", "Steps — last 30 days", { metric: "steps", range: "30d", chart: "bar" }),
   chart_sleep: chart("Sleep chart", "Sleep — last 30 days", { metric: "sleep_hours", range: "30d", chart: "line" }),
@@ -118,11 +156,6 @@ const REGISTRY = {
   chart_vo2max: chart("VO2 max chart", "VO2 max — 1 year", { metric: "vo2_max", range: "1y", chart: "line" }),
   chart_hrv: chart("HRV chart", "HRV overnight — 30 days", { metric: "hrv_last_night", range: "30d", chart: "line" }),
   chart_endurance: chart("Endurance score chart", "Endurance score — 90 days", { metric: "endurance_score", range: "90d", chart: "line" }),
-  goals: {
-    name: "Goals",
-    group: "section",
-    render: () => <GoalsCard />,
-  },
   race_predictions: {
     name: "Race predictions",
     group: "section",
@@ -149,7 +182,12 @@ const REGISTRY = {
     group: "section",
     render: ({ activities }) => (
       <section className={panelClass}>
-        <h2 className="mb-2 text-sm font-semibold">Recent activities</h2>
+        <div className="mb-2 flex items-baseline justify-between">
+          <h2 className="text-sm font-semibold">Recent activities</h2>
+          <Link to="/activities" className="text-xs underline underline-offset-4">
+            All activities
+          </Link>
+        </div>
         <ActivityList activities={activities} />
       </section>
     ),
@@ -182,11 +220,11 @@ export const BUILTIN_CHARTS: { title: string; spec: ChartSpec }[] = BUILTIN_CARD
 
 export type PlacedCard = { card: LayoutCard; index: number }
 
-// Tiles first, then builtin charts mixed with custom cards, then sections.
+// Custom cards are charts and mix with the builtin ones.
 // `index` is the card's position in the layout, so edits address the right
 // entry even when a card appears twice.
 export function groupLayout(cards: LayoutCard[]): Record<CardGroup, PlacedCard[]> {
-  const groups: Record<CardGroup, PlacedCard[]> = { tile: [], chart: [], section: [] }
+  const groups: Record<CardGroup, PlacedCard[]> = { banner: [], tile: [], highlight: [], chart: [], section: [] }
   cards.forEach((card, index) => {
     if (card.kind === "custom") {
       groups.chart.push({ card, index })

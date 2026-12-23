@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from garmin_dashboard import coach
 from garmin_dashboard.coach import snapshot, tools
 from garmin_dashboard.user_data import UserData
+from tests import seed
 from tests.clock import NOW, TODAY
 
 
@@ -1312,3 +1313,48 @@ def test_suggest_workouts_prompt_carries_profile(conn):
     assert "Only trains Tue/Thu/Sat." in user_message
     assert "Hates treadmills." in user_message
     assert "athlete profile" in fake.calls[0].system.lower()
+
+
+# ---------------------------------------------------------------------------
+# Insights in the snapshot and tools
+# ---------------------------------------------------------------------------
+
+
+def test_snapshot_says_how_today_compares_with_usual(conn):
+    uid = _user(conn)
+    for offset in range(1, 31):
+        seed.put(
+            conn,
+            "daily_summary",
+            uid,
+            date=seed.day(offset),
+            resting_hr=50 + offset % 2 * 2,
+        )
+    seed.put(conn, "daily_summary", uid, date=seed.day(0), resting_hr=60)
+    for offset in range(100):
+        seed.activity(conn, uid, f"a{offset}", offset, training_load=50)
+    text = snapshot.build_snapshot(UserData(conn, uid, NOW))
+    assert "- resting heart rate is worse than usual: 60.0 bpm" in text
+    assert "- training form: steady" in text
+
+
+def test_snapshot_stays_quiet_when_nothing_is_unusual(conn):
+    text = snapshot.build_snapshot(UserData(conn, _user(conn), NOW))
+    assert "than usual" not in text
+    assert "training form" not in text
+    assert "journal tags" not in text
+
+
+def test_personal_records_tool_is_scoped_to_the_user(conn):
+    uid, other = _user(conn), _user(conn, "u2")
+    seed.activity(conn, uid, "mine", name="My longest", distance_m=9000)
+    seed.activity(conn, other, "theirs", name="Not mine", distance_m=99000)
+    result = tools.dispatch_tool(_ctx(conn, uid), _call("get_personal_records", {}))
+    assert "My longest" in result
+    assert "Not mine" not in result
+
+
+def test_journal_impact_tool_says_when_there_is_too_little(conn):
+    ctx = _ctx(conn, _user(conn))
+    result = tools.dispatch_tool(ctx, _call("get_journal_impact", {}))
+    assert "not enough journal entries" in result

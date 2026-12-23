@@ -1,12 +1,6 @@
 import { Link } from "react-router"
 import type { Activity } from "@/lib/api"
-
-function duration(seconds: number | null) {
-  if (!seconds) return "—"
-  const h = Math.floor(seconds / 3600)
-  const m = Math.round((seconds % 3600) / 60)
-  return h ? `${h}h ${m}m` : `${m}m`
-}
+import { formatDuration } from "@/lib/format"
 
 export function ActivityList({ activities }: { activities: Activity[] }) {
   if (activities.length === 0) {
@@ -26,7 +20,7 @@ export function ActivityList({ activities }: { activities: Activity[] }) {
             </span>
             <span className="text-xs text-[var(--color-ink-secondary)]">
               {a.distance_m ? `${(a.distance_m / 1000).toFixed(2)} km · ` : ""}
-              {duration(a.duration_seconds)}
+              {formatDuration(a.duration_seconds)}
             </span>
           </Link>
         </li>

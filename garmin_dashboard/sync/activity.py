@@ -5,6 +5,7 @@ from typing import Any
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import as_dict, as_list, guarded, iso_day, upsert
 from garmin_dashboard.sync.gear import gear_name
+from garmin_dashboard.sync.progress import Progress
 from garmin_dashboard.sync.source import GarminSource, Payload
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,10 @@ def parse_activities(payload: Payload, fallback_date: str) -> list[dict[str, Any
 
 
 def sync_activity_details(
-    conn: ConnectionLike, user_id: int, client: GarminSource
+    conn: ConnectionLike,
+    user_id: int,
+    client: GarminSource,
+    tracker: Progress | None = None,
 ) -> int:
     """Fetch per-activity detail for every activity that has none yet.
 
@@ -76,10 +80,13 @@ def sync_activity_details(
         " ORDER BY date DESC, activity_id DESC",
         (user_id,),
     ).fetchall()
+    tracker = tracker or Progress()
+    tracker.begin("details", len(rows))
     detailed = 0
     for row in rows:
         if _sync_one_detail(conn, user_id, client, row["activity_id"]):
             detailed += 1
+        tracker.step()
     return detailed
 
 

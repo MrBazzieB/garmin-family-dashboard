@@ -17,7 +17,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       model: null,
       configured: false,
     })),
-    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    syncIfStale: vi.fn(async () => ({ running: false })),
     logout: vi.fn(async () => ({ ok: true })),
   }
 })
@@ -38,6 +38,9 @@ const run: Detail = {
     elevation_gain_m: 52,
     training_load: 180,
   },
+  sport: "run",
+  track: null,
+  similar: [],
   splits: [
     {
       split_index: 1,
