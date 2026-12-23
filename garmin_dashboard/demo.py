@@ -700,7 +700,7 @@ def seed(conn: ConnectionLike, settings: Settings) -> None:
     alex, sam, maya = accounts
 
     for member in (sam, maya):
-        family.join(conn, member.user_id, family.create_invite(alex))
+        family.join(conn, member.user_id, family.create_invite(alex, to_family=True))
     family.set_sharing(alex, ["movement", "workouts", "sleep", "recovery"])
     family.set_sharing(sam, ["movement", "workouts", "recovery"])
     family.set_sharing(maya, ["movement", "workouts"])

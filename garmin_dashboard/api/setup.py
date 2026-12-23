@@ -33,8 +33,8 @@ class AccountRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str
     display_name: str | None = Field(default=None, max_length=64)
-    # A family invite code: joins that family, and is what lets an account be
-    # created at all under allow_registration: invite.
+    # An invite code: what lets an account be created at all under
+    # allow_registration: invite. A family invite also joins that family.
     invite: str | None = None
 
     @field_validator("password")
@@ -86,7 +86,7 @@ def create_account(
     if payload.invite:
         # Before the username is looked at, or a made-up code would tell a
         # stranger which names are taken.
-        family.inviter(conn, payload.invite)
+        family.find_invite(conn, payload.invite)
     password_hash = auth.hash_password(payload.password)
     try:
         # One transaction: an invite spent by someone else in the meantime must
@@ -96,7 +96,7 @@ def create_account(
                 conn, payload.username, password_hash, payload.display_name
             )
             if payload.invite:
-                family.join(conn, user_id, payload.invite)
+                family.redeem_for_new_account(conn, user_id, payload.invite)
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="That username is already taken")
     auth.start_session(request, response, user_id)

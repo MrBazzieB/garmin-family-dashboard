@@ -1,19 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, Monitor, UserPlus } from "lucide-react"
+import { Monitor } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 import { ChallengeForm } from "@/components/ChallengeForm"
 import { Choice } from "@/components/Choice"
 import { ChallengeCard, FeedRow, MemberCard, memberColors } from "@/components/FamilyBoard"
+import { InviteLink } from "@/components/InviteLink"
 import { LoadError, LoadingBlocks, Page, SectionTitle } from "@/components/PageState"
 import { Panel, panelClass } from "@/components/Panel"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import {
   cheerWorkout,
   createChallenge,
-  createFamilyInvite,
   deleteChallenge,
   enterChallenge,
   fetchMe,
@@ -51,50 +50,6 @@ function useFamilyAction<T>(action: (input: T) => Promise<FamilyData>, onDone?: 
   })
 }
 
-function Invite() {
-  const queryClient = useQueryClient()
-  const [copied, setCopied] = useState(false)
-  const invite = useMutation({
-    mutationFn: createFamilyInvite,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["family"] }),
-  })
-  // In the fragment, which browsers never send, so the code stays out of
-  // server and proxy logs.
-  const link = invite.data ? `${location.origin}/join#${invite.data.code}` : null
-
-  async function copy() {
-    if (!link) return
-    // Clipboard access needs HTTPS; on a plain-HTTP home network the link is
-    // there to select by hand.
-    await navigator.clipboard?.writeText(link)
-    setCopied(Boolean(navigator.clipboard))
-  }
-
-  return (
-    <div className="space-y-2">
-      <Button variant="outline" onClick={() => invite.mutate()} disabled={invite.isPending}>
-        <UserPlus aria-hidden="true" />
-        {link ? "Make a new link" : "Invite someone"}
-      </Button>
-      {link ? (
-        <div className="space-y-1">
-          <div className="flex gap-2">
-            <Input readOnly aria-label="Invite link" value={link} onFocus={(e) => e.target.select()} />
-            <Button variant="outline" onClick={copy}>
-              <Copy aria-hidden="true" />
-              {copied ? "Copied" : "Copy"}
-            </Button>
-          </div>
-          <p className="text-xs text-[var(--color-ink-secondary)]">
-            Works once, for one person, for a week. Making another link cancels this one.
-          </p>
-        </div>
-      ) : null}
-      {invite.isError ? <p className="text-sm text-[var(--color-danger)]">{invite.error.message}</p> : null}
-    </div>
-  )
-}
-
 function Sharing({ family }: { family: FamilyData }) {
   const save = useFamilyAction(setFamilySharing)
   function toggle(id: SharingCategory) {
@@ -103,7 +58,7 @@ function Sharing({ family }: { family: FamilyData }) {
   }
   return (
     <Panel>
-      <SectionTitle hint="Off until you switch it on, and gone from everyone's screen when you switch it off. Weight, your journal, goals and coach chats can't be shared at all.">
+      <SectionTitle hint="With everyone in your family, and nobody else on this server. Off until you switch it on, and gone from their screens when you switch it off. Weight, your journal, goals and coach chats can't be shared at all.">
         What you share
       </SectionTitle>
       <ul className="space-y-3">
@@ -268,7 +223,7 @@ function Intro() {
           challenges. Until someone chooses to share something, all anyone sees is their name.
         </p>
       </div>
-      <Invite />
+      <InviteLink toFamily />
     </Panel>
   )
 }
@@ -294,7 +249,7 @@ export default function Family() {
               <>
                 <Sharing family={family} />
                 <Panel className="flex flex-wrap items-start justify-between gap-4">
-                  <Invite />
+                  <InviteLink toFamily />
                   <Leave />
                 </Panel>
               </>

@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { ApiError, changePassword, deleteAccount } from "@/lib/api"
+import { ApiError, changePassword, createInvite, deleteAccount } from "@/lib/api"
 import { renderPage } from "@/test-render"
 import { AccountSettings } from "./AccountSettings"
 
@@ -10,6 +10,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   fetchMe: vi.fn(async () => ({ id: 1, username: "ann" })),
   changePassword: vi.fn(),
   deleteAccount: vi.fn(),
+  createInvite: vi.fn(),
 }))
 
 afterEach(() => vi.clearAllMocks())
@@ -24,6 +25,14 @@ describe("AccountSettings", () => {
     expect(changePassword).toHaveBeenCalledWith("old-one-1", "new-one-22")
     expect(await screen.findByText(/other devices are signed out/)).toBeInTheDocument()
     expect(screen.getByLabelText("New password")).toHaveValue("")
+  })
+
+  it("makes a link that lets someone in without adding them to the family", async () => {
+    vi.mocked(createInvite).mockResolvedValue({ code: "c0de" })
+    renderPage(<AccountSettings />)
+    await userEvent.click(screen.getByRole("button", { name: "Make an invite link" }))
+    expect(await screen.findByLabelText("Invite link")).toHaveValue(`${location.origin}/join#c0de`)
+    expect(createInvite).toHaveBeenCalledWith(false)
   })
 
   it("deletes only after a second step with the password", async () => {

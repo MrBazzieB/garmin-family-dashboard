@@ -35,19 +35,33 @@ export default function Join() {
 
   if (invite.isLoading || me.isLoading) return null
   const from = invite.data?.invited_by
+  const toFamily = invite.data?.to_family ?? false
   return (
     <div className="flex min-h-screen items-center justify-center p-4 sm:p-6">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>{from ? `${from} invited you to their family` : "This invite doesn't work"}</CardTitle>
+          <CardTitle>{!from
+              ? "This invite doesn't work"
+              : toFamily
+                ? `${from} invited you to their family`
+                : `${from} invited you to use this dashboard`}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           {from ? (
             <>
               <p className="text-[var(--color-ink-secondary)]">
-                You'll see what the others share. They see your name, and nothing else until you choose to share it.
+                {toFamily
+                  ? "You'll see what the others share. They see your name, and nothing else until you choose to share it."
+                  : "You get your own account for your own Garmin data. Nobody else can see it."}
               </p>
-              {me.data ? (
+              {me.data && !toFamily ? (
+                <div className="space-y-3">
+                  <p>You're already signed in as {me.data.display_name ?? me.data.username}, so you don't need this link.</p>
+                  <Button variant="outline" asChild>
+                    <Link to="/">Go to the dashboard</Link>
+                  </Button>
+                </div>
+              ) : me.data ? (
                 <Button className="w-full" onClick={() => join.mutate()} disabled={join.isPending}>
                   Join as {me.data.display_name ?? me.data.username}
                 </Button>
@@ -56,9 +70,11 @@ export default function Join() {
                   <Button className="w-full" asChild>
                     <Link to="/setup">Create an account</Link>
                   </Button>
-                  <Button className="w-full" variant="outline" asChild>
-                    <Link to="/login">I already have one</Link>
-                  </Button>
+                  {toFamily ? (
+                    <Button className="w-full" variant="outline" asChild>
+                      <Link to="/login">I already have one</Link>
+                    </Button>
+                  ) : null}
                 </div>
               )}
               {join.isError ? (

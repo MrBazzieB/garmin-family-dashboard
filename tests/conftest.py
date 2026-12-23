@@ -13,7 +13,9 @@ from tests.clock import NOW, TODAY
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
-    return Settings(data_dir=tmp_path)
+    # Open, unlike the default: most tests create accounts to test something
+    # else. tests/test_family.py covers invite-only.
+    return Settings(data_dir=tmp_path, allow_registration=True)
 
 
 @pytest.fixture

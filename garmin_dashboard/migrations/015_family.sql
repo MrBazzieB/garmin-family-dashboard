@@ -21,12 +21,15 @@ CREATE TABLE family_sharing (
     PRIMARY KEY (user_id, category)
 );
 
--- Single-use links. Only the hash is stored, so a copy of the database cannot
--- be used to join. expires_at is epoch seconds from auth.now().
+-- Single-use links. With a family_id the link joins that family (creating an
+-- account first if need be); without one it only lets its holder create an
+-- account, sharing nothing with anyone. Only the hash is stored, so a copy of
+-- the database cannot be used to get in. expires_at is epoch seconds from
+-- auth.now().
 CREATE TABLE family_invites (
     code_hash  TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    family_id  TEXT NOT NULL,
+    family_id  TEXT,
     expires_at INTEGER NOT NULL
 );
 

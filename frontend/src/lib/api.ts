@@ -297,7 +297,8 @@ export const fetchFamily = () => apiGet<Family>("/api/family")
 export const refreshFamily = () => apiPost<Family>("/api/family/refresh")
 export const setFamilySharing = (categories: SharingCategory[]) =>
   apiPut<Family>("/api/family/sharing", { categories } satisfies Schema["SharingIn"])
-export const createFamilyInvite = () => apiPost<Schema["InviteOut"]>("/api/family/invite")
+export const createInvite = (toFamily: boolean) =>
+  apiPost<Schema["InviteOut"]>("/api/family/invite", { to_family: toFamily } satisfies Schema["InviteIn"])
 export const lookUpInvite = (code: string) =>
   apiPost<Schema["InviteInfo"]>("/api/family/invite/lookup", { code } satisfies Schema["CodeIn"])
 export const joinFamily = (code: string) =>

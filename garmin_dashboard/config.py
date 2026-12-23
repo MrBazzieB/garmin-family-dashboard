@@ -18,8 +18,10 @@ class Settings(BaseModel):
     # than this. 0 leaves it to the daily sync and "Sync now".
     refresh_after_minutes: int = 120
     intraday_retention_days: int = 7
-    # "invite": only someone holding a family invite link can create an account.
-    allow_registration: bool | Literal["invite"] = True
+    # Who can create an account: "invite" for people holding an invite link,
+    # True for anyone who can reach the server, False for nobody. The first
+    # account can always be created.
+    allow_registration: bool | Literal["invite"] = "invite"
     # Mark the session cookie Secure; set when served over HTTPS (e.g. behind
     # a TLS-terminating proxy), or browsers will send it over plain HTTP too.
     secure_cookies: bool = False

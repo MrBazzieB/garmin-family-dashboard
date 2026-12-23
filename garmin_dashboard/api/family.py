@@ -41,12 +41,20 @@ class SharingIn(BaseModel):
     categories: list[family.Category]
 
 
+class InviteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # False: a link that only lets someone create an account on this server.
+    to_family: bool
+
+
 class InviteOut(BaseModel):
     code: str
 
 
 class InviteInfo(BaseModel):
     invited_by: str
+    to_family: bool
 
 
 class CodeIn(BaseModel):
@@ -103,15 +111,18 @@ def set_sharing(
 
 
 @router.post("/invite", response_model=InviteOut)
-def create_invite(data: CurrentUserData) -> InviteOut:
-    return InviteOut(code=family.create_invite(data))
+def create_invite(payload: InviteIn, data: CurrentUserData) -> InviteOut:
+    return InviteOut(code=family.create_invite(data, payload.to_family))
 
 
 @router.post("/invite/lookup", response_model=InviteInfo)
 def look_up_invite(payload: CodeIn, request: Request) -> InviteInfo:
     """Public: the invited person may not have an account yet. The code is the
     credential, so it travels in the body, out of access logs."""
-    return InviteInfo(invited_by=family.inviter(request.app.state.conn, payload.code))
+    invite = family.find_invite(request.app.state.conn, payload.code)
+    return InviteInfo(
+        invited_by=invite.invited_by, to_family=invite.family_id is not None
+    )
 
 
 @router.post("/join", response_model=FamilyResponse)

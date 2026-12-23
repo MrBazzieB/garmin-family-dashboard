@@ -2814,15 +2814,34 @@
         "title": "IntradaySpec",
         "type": "object"
       },
+      "InviteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "to_family": {
+            "title": "To Family",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "to_family"
+        ],
+        "title": "InviteIn",
+        "type": "object"
+      },
       "InviteInfo": {
         "properties": {
           "invited_by": {
             "title": "Invited By",
             "type": "string"
+          },
+          "to_family": {
+            "title": "To Family",
+            "type": "boolean"
           }
         },
         "required": [
-          "invited_by"
+          "invited_by",
+          "to_family"
         ],
         "title": "InviteInfo",
         "type": "object"
@@ -6779,6 +6798,16 @@
     "/api/family/invite": {
       "post": {
         "operationId": "create_invite_api_family_invite_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -6789,6 +6818,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Create Invite",

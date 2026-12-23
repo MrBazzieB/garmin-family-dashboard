@@ -1915,10 +1915,17 @@ export interface components {
              */
             series?: string[];
         };
+        /** InviteIn */
+        InviteIn: {
+            /** To Family */
+            to_family: boolean;
+        };
         /** InviteInfo */
         InviteInfo: {
             /** Invited By */
             invited_by: string;
+            /** To Family */
+            to_family: boolean;
         };
         /** InviteOut */
         InviteOut: {
@@ -3608,7 +3615,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3617,6 +3628,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InviteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

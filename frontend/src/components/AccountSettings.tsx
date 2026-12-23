@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Download } from "lucide-react"
 import { useState } from "react"
+import { Link } from "react-router"
+import { InviteLink } from "@/components/InviteLink"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -132,6 +134,22 @@ export function AccountSettings() {
           ) : null}
           <Password />
           <OtherDevices />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Let someone else use this dashboard</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-[var(--color-ink-secondary)]">
+            They get their own private account. You don't see each other's data, and they don't join your family. To
+            share with someone, invite them from the{" "}
+            <Link to="/family" className="underline underline-offset-4">
+              Family page
+            </Link>{" "}
+            instead.
+          </p>
+          <InviteLink />
         </CardContent>
       </Card>
       <Card>

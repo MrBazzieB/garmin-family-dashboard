@@ -12,6 +12,8 @@ from tests.clock import TODAY
 
 pytestmark = pytest.mark.usefixtures("pinned_today")
 
+FAMILY = {"to_family": True}
+ACCOUNT_ONLY = {"to_family": False}
 CATEGORIES = ("movement", "workouts", "sleep", "recovery")
 
 
@@ -62,7 +64,7 @@ def _as(client, name: str):
 
 def _pair(client):
     """Ann starts a family and Ben joins it. Nobody shares anything."""
-    code = _as(client, "ann").post("/api/family/invite").json()["code"]
+    code = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
     assert _as(client, "ben").post("/api/family/join", json={"code": code}).is_success
 
 
@@ -191,17 +193,17 @@ def test_sharing_needs_a_family(client, ann):
 
 def test_an_invite_names_its_sender_and_works_once(client, conn, ann, ben):
     _user(conn, "cat")
-    code = _as(client, "ann").post("/api/family/invite").json()["code"]
+    code = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
     client.cookies.clear()
     looked_up = client.post("/api/family/invite/lookup", json={"code": code})
-    assert looked_up.json() == {"invited_by": "Ann"}
+    assert looked_up.json() == {"invited_by": "Ann", "to_family": True}
     join = {"code": code}
     assert _as(client, "ben").post("/api/family/join", json=join).status_code == 200
     assert _as(client, "cat").post("/api/family/join", json=join).status_code == 404
 
 
 def test_an_invite_expires(client, conn, ann, ben, monkeypatch):
-    code = _as(client, "ann").post("/api/family/invite").json()["code"]
+    code = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
     later = auth.now() + family.INVITE_SECONDS
     _as(client, "ben")
     monkeypatch.setattr(auth, "now", lambda: later)
@@ -209,14 +211,14 @@ def test_an_invite_expires(client, conn, ann, ben, monkeypatch):
 
 
 def test_a_new_invite_cancels_the_old_one(client, ann, ben):
-    old = _as(client, "ann").post("/api/family/invite").json()["code"]
-    client.post("/api/family/invite")
+    old = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
+    client.post("/api/family/invite", json=FAMILY)
     response = _as(client, "ben").post("/api/family/join", json={"code": old})
     assert response.status_code == 404
 
 
 def test_the_database_holds_no_usable_invite_code(client, conn, ann):
-    code = _as(client, "ann").post("/api/family/invite").json()["code"]
+    code = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
     [row] = conn.execute("SELECT * FROM family_invites").fetchall()
     assert code not in tuple(row)
 
@@ -224,7 +226,7 @@ def test_the_database_holds_no_usable_invite_code(client, conn, ann):
 def test_you_must_leave_a_family_before_joining_another(client, conn, ann, ben):
     _pair(client)
     _user(conn, "cat")
-    code = _as(client, "cat").post("/api/family/invite").json()["code"]
+    code = _as(client, "cat").post("/api/family/invite", json=FAMILY).json()["code"]
     response = _as(client, "ben").post("/api/family/join", json={"code": code})
     assert response.status_code == 409
 
@@ -234,7 +236,7 @@ def test_you_must_leave_a_family_before_joining_another(client, conn, ann, ben):
 
 def test_invite_only_registration(client, app, conn, ann):
     app.state.settings.allow_registration = "invite"
-    code = _as(client, "ann").post("/api/family/invite").json()["code"]
+    code = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
     client.cookies.clear()
     account = {"username": "dee", "password": "pw123456", "display_name": "Dee"}
 
@@ -257,9 +259,55 @@ def test_invite_only_registration(client, app, conn, ann):
     assert names == ["Ann", "Dee"]
 
 
+def test_letting_a_friend_in_does_not_let_them_into_the_family(
+    client, app, conn, ann, ben
+):
+    """Under invite-only, someone outside the household still needs a link.
+    It must not show them what the household shares, or the other way round."""
+    app.state.settings.allow_registration = "invite"
+    _pair(client)
+    _share(client, "ben", *CATEGORIES)
+    invite = _as(client, "ann").post("/api/family/invite", json=ACCOUNT_ONLY)
+    code = invite.json()["code"]
+    client.cookies.clear()
+    looked_up = client.post("/api/family/invite/lookup", json={"code": code})
+    assert looked_up.json() == {"invited_by": "Ann", "to_family": False}
+
+    account = {"username": "dee", "password": "pw123456", "invite": code}
+    assert client.post("/api/setup/account", json=account).status_code == 200
+    body = client.get("/api/family").json()
+    assert (body["in_family"], body["members"], body["feed"]) == (False, [], [])
+    names = [m["name"] for m in _as(client, "ann").get("/api/family").json()["members"]]
+    assert names == ["Ann", "Ben"]
+
+    client.cookies.clear()
+    again = client.post("/api/setup/account", json=account | {"username": "eve"})
+    assert again.status_code == 404
+
+
+def test_an_account_link_does_not_start_or_join_a_family(client, ann, ben):
+    code = _as(client, "ann").post("/api/family/invite", json=ACCOUNT_ONLY).json()
+    assert client.get("/api/family").json()["in_family"] is False
+    assert _as(client, "ben").post("/api/family/join", json=code).status_code == 409
+    # Opening it by mistake doesn't use it up.
+    assert client.post("/api/family/invite/lookup", json=code).status_code == 200
+
+
+def test_the_two_kinds_of_link_do_not_cancel_each_other(client, ann):
+    _as(client, "ann")
+    links = [
+        client.post("/api/family/invite", json=kind).json()
+        for kind in (ACCOUNT_ONLY, FAMILY, ACCOUNT_ONLY)
+    ]
+    alive = [
+        client.post("/api/family/invite/lookup", json=link).is_success for link in links
+    ]
+    assert alive == [False, True, True]
+
+
 def test_closed_registration_stays_closed_even_with_an_invite(client, app, ann):
     app.state.settings.allow_registration = False
-    code = _as(client, "ann").post("/api/family/invite").json()["code"]
+    code = _as(client, "ann").post("/api/family/invite", json=FAMILY).json()["code"]
     client.cookies.clear()
     response = client.post(
         "/api/setup/account",
@@ -329,7 +377,7 @@ def test_joining_a_challenge_shares_that_total_and_nothing_else(client, ann, ben
 def test_a_challenge_counts_only_its_own_dates(client, conn, ann):
     for offset, steps in ((1, 100), (2, 200), (3, 4000)):
         seed.put(conn, "daily_summary", ann, date=seed.day(offset), steps=steps)
-    _as(client, "ann").post("/api/family/invite")
+    _as(client, "ann").post("/api/family/invite", json=FAMILY)
     body = client.post(
         "/api/family/challenges",
         json=_challenge(start_date=seed.day(2), end_date=seed.day(1)),
@@ -348,7 +396,7 @@ def test_only_the_creator_deletes_and_other_families_cannot_touch_it(
     url = f"/api/family/challenges/{challenge_id}"
     assert _as(client, "ben").delete(url).status_code == 404
     _user(conn, "eve")
-    _as(client, "eve").post("/api/family/invite")
+    _as(client, "eve").post("/api/family/invite", json=FAMILY)
     assert client.put(f"{url}/entry", json={"on": True}).status_code == 404
     assert _as(client, "ann").delete(url).json()["challenges"] == []
 
@@ -367,7 +415,7 @@ def test_only_the_creator_deletes_and_other_families_cannot_touch_it(
     ids=["private", "average", "no-target", "backwards", "too-long", "date", "blank"],
 )
 def test_bad_challenges_are_rejected(client, ann, over):
-    _as(client, "ann").post("/api/family/invite")
+    _as(client, "ann").post("/api/family/invite", json=FAMILY)
     response = client.post("/api/family/challenges", json=_challenge(**over))
     assert response.status_code == 422
 
@@ -377,7 +425,7 @@ def test_the_week_runs_monday_to_sunday(client, conn, ann):
     assert TODAY.weekday() == 2
     seed.put(conn, "daily_summary", ann, date=seed.day(2), steps=100)
     seed.put(conn, "daily_summary", ann, date=seed.day(3), steps=9999)
-    _as(client, "ann").post("/api/family/invite")
+    _as(client, "ann").post("/api/family/invite", json=FAMILY)
     _share(client, "ann", "movement")
     movement = _member(client, "ann", "Ann")["movement"]
     assert movement["steps_this_week"] == 100 + 7000 + ann
@@ -448,7 +496,7 @@ def test_a_leavers_challenge_goes_to_whoever_was_there_longest(
 
 
 def test_the_last_one_out_takes_the_challenges_along(client, conn, ann):
-    _as(client, "ann").post("/api/family/invite")
+    _as(client, "ann").post("/api/family/invite", json=FAMILY)
     client.post("/api/family/challenges", json=_challenge())
     client.post("/api/family/leave")
     assert conn.execute("SELECT * FROM family_challenges").fetchall() == []

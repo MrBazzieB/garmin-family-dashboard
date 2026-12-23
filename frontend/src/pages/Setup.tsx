@@ -110,8 +110,7 @@ export default function Setup() {
           {step === "account" && closed && (
             <div className="space-y-4 text-sm">
               <p className="text-[var(--color-ink-secondary)]">
-                New accounts need an invite link here. Ask someone who already uses this dashboard to send you one from
-                their Family page.
+                New accounts need an invite link here. Ask someone who already uses this dashboard to send you one.
               </p>
               <Link to="/login" className="underline underline-offset-4">
                 I already have an account

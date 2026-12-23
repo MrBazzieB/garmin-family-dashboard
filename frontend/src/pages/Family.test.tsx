@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   cheerWorkout,
   createChallenge,
-  createFamilyInvite,
+  createInvite,
   fetchFamily,
   refreshFamily,
   leaveFamily,
@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   refreshFamily: vi.fn(),
   fetchFamily: vi.fn(),
   setFamilySharing: vi.fn(),
-  createFamilyInvite: vi.fn(),
+  createInvite: vi.fn(),
   leaveFamily: vi.fn(),
   cheerWorkout: vi.fn(),
   createChallenge: vi.fn(),
@@ -78,16 +78,17 @@ describe("Family", () => {
   it("explains itself before there is a family", async () => {
     vi.mocked(refreshFamily).mockResolvedValue(alone)
     renderPage(<Family />, "/family")
-    expect(await screen.findByRole("button", { name: /Invite someone/ })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: /Invite to your family/ })).toBeInTheDocument()
     expect(screen.queryByText("What you share")).toBeNull()
   })
 
   it("puts the invite code in the link's fragment, which browsers never send", async () => {
     vi.mocked(refreshFamily).mockResolvedValue(alone)
-    vi.mocked(createFamilyInvite).mockResolvedValue({ code: "c0de" })
+    vi.mocked(createInvite).mockResolvedValue({ code: "c0de" })
     renderPage(<Family />, "/family")
-    await userEvent.click(await screen.findByRole("button", { name: /Invite someone/ }))
+    await userEvent.click(await screen.findByRole("button", { name: /Invite to your family/ }))
     expect(await screen.findByLabelText("Invite link")).toHaveValue(`${location.origin}/join#c0de`)
+    expect(createInvite).toHaveBeenCalledWith(true)
   })
 
   it("shows what a member shares, and says so when that is nothing", async () => {
@@ -192,7 +193,7 @@ describe("Family", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Leave family" }))
     expect(leaveFamily).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole("button", { name: "Leave" }))
-    expect(await screen.findByRole("button", { name: /Invite someone/ })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: /Invite to your family/ })).toBeInTheDocument()
   })
 
   it("shows only the board on a wall display", async () => {

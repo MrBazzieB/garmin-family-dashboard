@@ -21,7 +21,7 @@ afterEach(() => vi.clearAllMocks())
 
 describe("Join", () => {
   it("lets a signed-in person join", async () => {
-    vi.mocked(lookUpInvite).mockResolvedValue({ invited_by: "Ann" })
+    vi.mocked(lookUpInvite).mockResolvedValue({ invited_by: "Ann", to_family: true })
     vi.mocked(fetchMe).mockResolvedValue({ id: 2, username: "ben", display_name: "Ben" } as User)
     vi.mocked(joinFamily).mockResolvedValue({ in_family: true } as Family)
     renderPage(<Join />, "/join")
@@ -35,12 +35,30 @@ describe("Join", () => {
   })
 
   it("keeps the code for someone who has to sign up or sign in first", async () => {
-    vi.mocked(lookUpInvite).mockResolvedValue({ invited_by: "Ann" })
+    vi.mocked(lookUpInvite).mockResolvedValue({ invited_by: "Ann", to_family: true })
     vi.mocked(fetchMe).mockRejectedValue(new ApiError(401, "Not authenticated"))
     renderPage(<Join />, "/join")
     expect(await screen.findByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/setup")
     expect(screen.getByRole("link", { name: "I already have one" })).toHaveAttribute("href", "/login")
     expect(pendingInvite()).toBe("c0de")
+  })
+
+  it("offers a friend an account, not the family", async () => {
+    vi.mocked(lookUpInvite).mockResolvedValue({ invited_by: "Ann", to_family: false })
+    vi.mocked(fetchMe).mockRejectedValue(new ApiError(401, "Not authenticated"))
+    renderPage(<Join />, "/join")
+    expect(await screen.findByText("Ann invited you to use this dashboard")).toBeInTheDocument()
+    expect(screen.getByText(/Nobody else can see it/)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Create an account" })).toBeInTheDocument()
+    expect(screen.queryByText(/family/)).toBeNull()
+  })
+
+  it("doesn't offer someone with an account a link they can't use", async () => {
+    vi.mocked(lookUpInvite).mockResolvedValue({ invited_by: "Ann", to_family: false })
+    vi.mocked(fetchMe).mockResolvedValue({ id: 2, username: "ben", display_name: "Ben" } as User)
+    renderPage(<Join />, "/join")
+    expect(await screen.findByText(/already signed in as Ben/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Join/ })).toBeNull()
   })
 
   it("says so when the link is spent", async () => {

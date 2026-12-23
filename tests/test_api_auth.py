@@ -200,7 +200,9 @@ def _session_cookie_attributes(response) -> list[str] | None:
 def test_session_cookies_are_secure_only_when_configured(tmp_path, secure):
     """Behind HTTPS the cookie must never travel over plain HTTP; on a plain
     HTTP LAN a Secure cookie would never be sent back at all."""
-    app = create_app(Settings(data_dir=tmp_path, secure_cookies=secure))
+    app = create_app(
+        Settings(data_dir=tmp_path, secure_cookies=secure, allow_registration=True)
+    )
     auth.create_user(app.state.conn, "alice", "pw123456")
     with TestClient(app, base_url="https://testserver") as client:
         responses = [

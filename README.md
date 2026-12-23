@@ -78,20 +78,25 @@ Open <http://localhost:8123> and follow the setup wizard:
    default). It takes a while; the dashboard shows how far it is and fills in as
    it goes, newest days first.
 
-## Adding your family
+## Adding people
 
-Open **Family** and choose **Invite someone**. The link works once, for a week.
-Whoever opens it creates an account (or signs in), links their own Garmin
-account, and joins your family. Joining shows the others your name. Steps,
-workouts, sleep and recovery are each shared only if you switch them on, and
-disappear from everyone's screen when you switch them off. Joining a challenge
-shares your total for that challenge's dates.
+New accounts need an invite link. There are two kinds, and each works once, for
+a week:
 
-People can also share a server without being a family. While
-`allow_registration` is `true`, anyone who can reach the dashboard can create an
-account at `/setup`. Set it to `invite` in `<data_dir>/config.yaml` to require an
-invite link, or to `false` to allow no new accounts, then restart. The very
-first account can always be created, so a fresh install is never locked out.
+- **Into your family**: open **Family** and choose **Invite to your family**.
+  Joining shows the others your name. Steps, workouts, sleep and recovery are
+  each shared only if you switch them on, with everyone in the family, and
+  disappear from their screens when you switch them off. Joining a challenge
+  shares your total for that challenge's dates. You can be in one family at a
+  time.
+- **Onto the server only**: open **Settings** and choose **Make an invite
+  link**, for a friend who wants a dashboard of their own. They get a private
+  account, neither of you sees the other's data, and they can start a family of
+  their own.
+
+The very first account needs no invite. To let anyone who can reach the
+dashboard create an account at `/setup`, set `allow_registration: true` in
+`<data_dir>/config.yaml` and restart; `false` allows no new accounts at all.
 
 ## Configuration
 
@@ -103,7 +108,7 @@ Copy `config.example.yaml` to `data/config.yaml`. All values are optional.
 | `sync_hour` | `7` | Local hour (0–23) for the automatic daily sync |
 | `backfill_days` | `365` | Days of history pulled when an account is first linked |
 | `refresh_after_minutes` | `120` | Opening the dashboard, or a family board you are on, syncs your last two days when your last sync is older than this. `0` leaves it to the daily sync and "Sync now" |
-| `allow_registration` | `true` | Who can create an account: `true` for anyone who can reach the dashboard, `invite` for people with a family invite link, `false` for nobody |
+| `allow_registration` | `invite` | Who can create an account: `invite` for people with an invite link, `true` for anyone who can reach the dashboard, `false` for nobody |
 | `secure_cookies` | `false` | Mark the session cookie `Secure` so browsers only send it over HTTPS. Set `true` when the dashboard is served over HTTPS (e.g. behind a TLS-terminating proxy or CDN); leave `false` on plain-HTTP LAN installs, where a `Secure` cookie would never be sent back |
 | `intraday_retention_days` | `7` | Days of minute-level intraday detail (heart rate, stress, Body Battery, SpO2, respiration) kept; older days are pruned after each sync — daily aggregates are unaffected |
 
@@ -217,8 +222,8 @@ cd frontend && npm test    # frontend
 This runs over plain HTTP with no HTTPS of its own. Ten wrong passwords lock a
 username out for 15 minutes, but nothing else is rate limited. It is designed
 for a trusted home network. Do not expose it to the internet. If you put it
-behind an HTTPS proxy anyway, set `secure_cookies: true` and
-`allow_registration: invite`.
+behind an HTTPS proxy anyway, set `secure_cookies: true` and leave
+`allow_registration` at `invite`.
 
 ## Deployment notes
 

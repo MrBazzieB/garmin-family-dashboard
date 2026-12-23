@@ -11,7 +11,6 @@ have no category: they cannot be shared at all.
 
 import hashlib
 import secrets
-import sqlite3
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal, get_args
@@ -61,19 +60,21 @@ def _hash(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
 
 
-def create_invite(data: UserData) -> str:
-    """A single-use link code, valid for a week. The first invite starts the
-    family. Older unused links from this user stop working, so there is only
-    ever one to keep track of."""
+def create_invite(data: UserData, to_family: bool) -> str:
+    """A single-use link code, valid for a week: into the caller's family, or
+    only onto this server. The first family invite starts the family. An older
+    unused link of the same kind stops working, so there is only ever one of
+    each to keep track of."""
     code = secrets.token_urlsafe(24)
     with db.transaction(data.conn):
-        family_id = family_of(data.conn, data.user_id)
-        if family_id is None:
+        family_id = family_of(data.conn, data.user_id) if to_family else None
+        if to_family and family_id is None:
             family_id = secrets.token_urlsafe(16)
             _add_member(data.conn, data.user_id, family_id)
         data.conn.execute(
-            "DELETE FROM family_invites WHERE user_id = ? OR expires_at <= ?",
-            (data.user_id, auth.now()),
+            "DELETE FROM family_invites WHERE expires_at <= ?"
+            " OR (user_id = ? AND (family_id IS NOT NULL) = ?)",
+            (auth.now(), data.user_id, to_family),
         )
         data.conn.execute(
             "INSERT INTO family_invites (code_hash, user_id, family_id, expires_at)"
@@ -83,35 +84,52 @@ def create_invite(data: UserData) -> str:
     return code
 
 
-def _invite(conn: ConnectionLike, code: str) -> sqlite3.Row:
+@dataclass(frozen=True)
+class Invite:
+    invited_by: str
+    family_id: str | None
+
+
+def find_invite(conn: ConnectionLike, code: str) -> Invite:
     row = conn.execute(
-        "SELECT i.code_hash, i.family_id, COALESCE(u.display_name, u.username) AS name"
+        "SELECT COALESCE(u.display_name, u.username) AS invited_by, i.family_id"
         " FROM family_invites i JOIN users u ON u.id = i.user_id"
         " WHERE i.code_hash = ? AND i.expires_at > ?",
         (_hash(code), auth.now()),
     ).fetchone()
     if row is None:
         raise NotFound("This invite link has expired or was already used")
-    return row
+    return Invite(**dict(row))
 
 
-def inviter(conn: ConnectionLike, code: str) -> str:
-    """The name on a valid invite, for the page that asks "join X's family?"."""
-    return _invite(conn, code)["name"]
+def _spend(conn: ConnectionLike, code: str) -> None:
+    conn.execute("DELETE FROM family_invites WHERE code_hash = ?", (_hash(code),))
+
+
+def redeem_for_new_account(conn: ConnectionLike, user_id: int, code: str) -> None:
+    """Use up the invite an account was just created with, whichever kind."""
+    with db.transaction(conn):
+        invite = find_invite(conn, code)
+        _spend(conn, code)
+        if invite.family_id is not None:
+            _add_member(conn, user_id, invite.family_id)
 
 
 def join(conn: ConnectionLike, user_id: int, code: str) -> None:
+    """Add someone who already has an account to the invite's family."""
     with db.transaction(conn):
-        invite = _invite(conn, code)
+        invite = find_invite(conn, code)
+        if invite.family_id is None:
+            raise InvalidTransition(
+                "This link is for creating an account, and you already have one"
+            )
         current = family_of(conn, user_id)
-        if current == invite["family_id"]:
+        if current == invite.family_id:
             return
         if current is not None:
             raise InvalidTransition("Leave your current family before joining another")
-        conn.execute(
-            "DELETE FROM family_invites WHERE code_hash = ?", (invite["code_hash"],)
-        )
-        _add_member(conn, user_id, invite["family_id"])
+        _spend(conn, code)
+        _add_member(conn, user_id, invite.family_id)
 
 
 def leave(conn: ConnectionLike, user_id: int) -> None:
@@ -132,7 +150,7 @@ def leave(conn: ConnectionLike, user_id: int) -> None:
         for sql in (
             "DELETE FROM family_members WHERE user_id = ?",
             "DELETE FROM family_sharing WHERE user_id = ?",
-            "DELETE FROM family_invites WHERE user_id = ?",
+            "DELETE FROM family_invites WHERE user_id = ? AND family_id IS NOT NULL",
             "DELETE FROM family_challenge_members WHERE user_id = ?",
             "DELETE FROM family_cheers WHERE user_id = ?",
             "DELETE FROM family_cheers WHERE owner_id = ?",
