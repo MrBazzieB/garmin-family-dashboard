@@ -298,7 +298,10 @@ def test_an_auth_failure_mid_sync_marks_the_user_for_relinking(conn, settings):
     assert row["garmin_status"] == "token_expired"
     assert row["last_sync_error"] == result.error
     # The first 401 ended the sync: no further calls hammer Garmin.
-    assert [call.method for call in client.calls] == ["get_stats_and_body"]
+    assert [call.method for call in client.calls] == [
+        "get_activities_by_date",
+        "get_stats_and_body",
+    ]
 
 
 def test_sync_user_reads_the_clock_once(conn, settings, monkeypatch):
@@ -320,7 +323,8 @@ def test_sync_user_reads_the_clock_once(conn, settings, monkeypatch):
 
     assert len(reads) == 1
     assert result.error is None
-    assert client.calls_to("get_stats_and_body") == [("2026-07-28",), ("2026-07-29",)]
+    # Newest first: a long backfill shows recent days while it runs.
+    assert client.calls_to("get_stats_and_body") == [("2026-07-29",), ("2026-07-28",)]
     assert client.calls_to("get_heart_rates") == [("2026-07-28",), ("2026-07-29",)]
     assert client.calls_to("get_training_status") == [("2026-07-29",)]
 

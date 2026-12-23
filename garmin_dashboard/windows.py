@@ -30,6 +30,18 @@ def rolling(days: int, today: date, offset: int = 0) -> Window:
     return (end - timedelta(days=days - 1)).isoformat(), end.isoformat()
 
 
+def parse_day(value: str) -> date:
+    """date.fromisoformat with a message fit for an API error."""
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{value!r} is not a YYYY-MM-DD date") from None
+
+
+def shift(day: str, days: int) -> str:
+    return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+
+
 def calendar_period(period: str, today: date) -> Window:
     """The current day, Monday-Sunday week, or month containing today."""
     if period == "day":

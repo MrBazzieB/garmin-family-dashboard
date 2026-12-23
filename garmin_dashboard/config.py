@@ -1,6 +1,7 @@
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -13,8 +14,12 @@ class Settings(BaseModel):
     port: int = 8123
     sync_hour: int = 7
     backfill_days: int = 365
+    # Opening the dashboard pulls the last two days when the last sync is older
+    # than this. 0 leaves it to the daily sync and "Sync now".
+    refresh_after_minutes: int = 120
     intraday_retention_days: int = 7
-    allow_registration: bool = True
+    # "invite": only someone holding a family invite link can create an account.
+    allow_registration: bool | Literal["invite"] = True
     # Mark the session cookie Secure; set when served over HTTPS (e.g. behind
     # a TLS-terminating proxy), or browsers will send it over plain HTTP too.
     secure_cookies: bool = False
@@ -31,6 +36,10 @@ class Settings(BaseModel):
     # When true, every user gets the instance LLM above; per-user coach
     # settings are ignored and can't be changed.
     coach_settings_locked: bool = False
+
+    # Where sync reads from instead of Garmin, given a user id. Only the demo
+    # command sets it; YAML can't express a function.
+    garmin_source: Callable[[int], Any] | None = None
 
     @property
     def db_path(self) -> Path:

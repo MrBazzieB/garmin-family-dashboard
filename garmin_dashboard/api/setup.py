@@ -3,16 +3,17 @@ from typing import Annotated, Any, Literal
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     HTTPException,
     Request,
     Response,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from garmin_dashboard import auth, garmin_client, sync
+from garmin_dashboard import auth, db, family, garmin_client
 from garmin_dashboard.api.auth import UserResponse, to_user_response
+from garmin_dashboard.api.deps import Today
+from garmin_dashboard.api.sync import MANUAL_DAYS, start_sync
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 
@@ -24,13 +25,22 @@ PENDING_LINKS: dict[int, Any] = {}
 
 class SetupStatus(BaseModel):
     needs_setup: bool
+    # Anyone may sign up. False also when only invited people may.
     allow_registration: bool
 
 
 class AccountRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=8, max_length=256)
-    display_name: str | None = None
+    password: str
+    display_name: str | None = Field(default=None, max_length=64)
+    # A family invite code: joins that family, and is what lets an account be
+    # created at all under allow_registration: invite.
+    invite: str | None = None
+
+    @field_validator("password")
+    @classmethod
+    def acceptable(cls, value: str) -> str:
+        return auth.check_new_password(value)
 
 
 class GarminLinkRequest(BaseModel):
@@ -51,7 +61,7 @@ def status(request: Request) -> SetupStatus:
     settings = request.app.state.settings
     return SetupStatus(
         needs_setup=auth.user_count(request.app.state.conn) == 0,
-        allow_registration=settings.allow_registration,
+        allow_registration=settings.allow_registration is True,
     )
 
 
@@ -64,10 +74,29 @@ def create_account(
     is_first_user = auth.user_count(conn) == 0
     if not is_first_user and not settings.allow_registration:
         raise HTTPException(status_code=403, detail="Registration is disabled")
-    try:
-        user_id = auth.create_user(
-            conn, payload.username, payload.password, payload.display_name
+    if (
+        not is_first_user
+        and settings.allow_registration == "invite"
+        and not payload.invite
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You need an invite link from someone who already has an account",
         )
+    if payload.invite:
+        # Before the username is looked at, or a made-up code would tell a
+        # stranger which names are taken.
+        family.inviter(conn, payload.invite)
+    password_hash = auth.hash_password(payload.password)
+    try:
+        # One transaction: an invite spent by someone else in the meantime must
+        # not leave an account behind.
+        with db.transaction(conn):
+            user_id = auth.insert_user(
+                conn, payload.username, password_hash, payload.display_name
+            )
+            if payload.invite:
+                family.join(conn, user_id, payload.invite)
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="That username is already taken")
     auth.start_session(request, response, user_id)
@@ -78,8 +107,8 @@ def create_account(
 def link_garmin(
     payload: GarminLinkRequest,
     request: Request,
-    background: BackgroundTasks,
     user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    today: Today,
 ) -> LinkStatus:
     settings = request.app.state.settings
     user_id = int(user["id"])
@@ -95,7 +124,7 @@ def link_garmin(
         return LinkStatus(status="mfa_required")
 
     _mark_linked(request, user_id, result.display_name)
-    background.add_task(_run_first_sync, request.app, user_id)
+    start_sync(request.app, user, MANUAL_DAYS, today)
     return LinkStatus(status="linked")
 
 
@@ -103,8 +132,8 @@ def link_garmin(
 def submit_mfa(
     payload: MfaRequest,
     request: Request,
-    background: BackgroundTasks,
     user: Annotated[sqlite3.Row, Depends(auth.current_user)],
+    today: Today,
 ) -> LinkStatus:
     user_id = int(user["id"])
     pending = PENDING_LINKS.pop(user_id, None)
@@ -124,7 +153,7 @@ def submit_mfa(
         raise HTTPException(status_code=400, detail=str(exc))
 
     _mark_linked(request, user_id, result.display_name)
-    background.add_task(_run_first_sync, request.app, user_id)
+    start_sync(request.app, user, MANUAL_DAYS, today)
     return LinkStatus(status="linked")
 
 
@@ -135,7 +164,3 @@ def _mark_linked(request: Request, user_id: int, display_name: str | None) -> No
         " display_name = COALESCE(display_name, ?) WHERE id = ?",
         (display_name, user_id),
     )
-
-
-def _run_first_sync(app: Any, user_id: int) -> None:
-    sync.sync_user(app.state.conn, app.state.settings, user_id)

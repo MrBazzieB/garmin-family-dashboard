@@ -38,6 +38,8 @@ SLEEP = {
         "lightSleepSeconds": 14040,
         "remSleepSeconds": 5040,
         "awakeSleepSeconds": 2160,
+        "sleepStartTimestampLocal": 1785277800000,
+        "sleepEndTimestampLocal": 1785307680000,
         "sleepScores": {"overall": {"value": 84}},
         "averageRespirationValue": 14.2,
     },
@@ -142,6 +144,26 @@ GEAR = [
         "maximumMeters": 644000.0,
     }
 ]
+
+# Shape recorded from a live run: samples are positional, and the order of the
+# channels differs by device. Timestamps are floats.
+ACTIVITY_DETAILS = {
+    "activityId": 555001,
+    "metricDescriptors": [
+        {"metricsIndex": 0, "key": "directSpeed", "unit": {"key": "mps"}},
+        {"metricsIndex": 1, "key": "directTimestamp", "unit": {"key": "gmt"}},
+        {"metricsIndex": 2, "key": "sumDistance", "unit": {"key": "meter"}},
+        {"metricsIndex": 3, "key": "directHeartRate", "unit": {"key": "bpm"}},
+        {"metricsIndex": 4, "key": "directLatitude", "unit": {"key": "dd"}},
+        {"metricsIndex": 5, "key": "directLongitude", "unit": {"key": "dd"}},
+        {"metricsIndex": 6, "key": "directPower", "unit": {"key": "watt"}},
+    ],
+    "activityDetailMetrics": [
+        {"metrics": [1.437, 1.769520487e12, 0.0, 88.0, 55.467160, -21.339040, None]},
+        {"metrics": [2.893, 1.769520499e12, 28.93, None, 55.467020, -21.339269, None]},
+        {"metrics": [3.284, 1.769520503e12, 41.2, 104.0, None, None, None]},
+    ],
+}
 
 # The fixed "today" for tests that care which dates a sync covers: the day
 # the intraday payloads below are anchored to.
@@ -285,6 +307,7 @@ DEFAULT_PAYLOADS: dict[str, Any] = {
     "get_activity_weather": OUTDOOR_WEATHER,
     "get_activity_exercise_sets": {"exerciseSets": None},
     "get_activity_gear": ACTIVITY_GEAR,
+    "get_activity_details": ACTIVITY_DETAILS,
     "get_body_composition": _body_composition,
     "get_hill_score": _hill_score,
     "get_endurance_score": _endurance_score,
@@ -421,6 +444,11 @@ class FakeGarminSource:
 
     def get_activity_gear(self, activity_id: str, /) -> Any:
         return self._serve("get_activity_gear", activity_id)
+
+    def get_activity_details(
+        self, activity_id: str, maxchart: int, maxpoly: int, /
+    ) -> Any:
+        return self._serve("get_activity_details", activity_id, maxchart, maxpoly)
 
     def get_body_composition(self, startdate: str, enddate: str, /) -> Any:
         return self._serve("get_body_composition", startdate, enddate)

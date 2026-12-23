@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
@@ -211,3 +213,59 @@ def test_session_cookies_are_secure_only_when_configured(tmp_path, secure):
         ]
     for response in responses:
         assert ("secure" in _session_cookie_attributes(response)) is secure
+
+
+def _try(client, username, password):
+    return client.post(
+        "/api/auth/login", json={"username": username, "password": password}
+    )
+
+
+def test_guessing_a_password_is_slowed_down(client, conn, monkeypatch):
+    auth.create_user(conn, "alice", "pw123456")
+    auth.create_user(conn, "bob", "pw123456")
+    start = auth.now()
+    monkeypatch.setattr(auth, "now", lambda: start)
+    for _ in range(auth.LoginThrottle.MAX_FAILURES):
+        assert _try(client, "alice", "guess").status_code == 401
+    locked = _try(client, "alice", "pw123456")
+    assert locked.status_code == 429
+    assert locked.headers["retry-after"] == str(auth.LoginThrottle.WINDOW)
+    assert "15 minutes" in locked.json()["detail"]
+    # Only that name is locked, and only for a while.
+    assert _try(client, "bob", "pw123456").status_code == 200
+    monkeypatch.setattr(auth, "now", lambda: start + auth.LoginThrottle.WINDOW)
+    assert _try(client, "alice", "pw123456").status_code == 200
+
+
+def test_a_burst_of_parallel_guesses_gets_no_extra_tries(client, conn):
+    """Counted before the slow password check, not after it."""
+    auth.create_user(conn, "alice", "pw123456")
+    with ThreadPoolExecutor(30) as pool:
+        codes = list(
+            pool.map(lambda _: _try(client, "alice", "guess").status_code, range(40))
+        )
+    assert codes.count(401) == auth.LoginThrottle.MAX_FAILURES
+    assert codes.count(429) == 30
+
+
+def test_an_endless_username_is_not_worth_remembering(client):
+    assert _try(client, "a" * 257, "guess").status_code == 422
+
+
+def test_the_lockout_does_not_reveal_which_names_exist(client, conn):
+    auth.create_user(conn, "alice", "pw123456")
+    answers = []
+    for name in ("alice", "nobody"):
+        for _ in range(auth.LoginThrottle.MAX_FAILURES):
+            _try(client, name, "guess")
+        answers.append(_try(client, name, "guess").status_code)
+    assert answers == [429, 429]
+
+
+def test_signing_in_clears_earlier_typos(client, conn):
+    auth.create_user(conn, "alice", "pw123456")
+    for _ in range(3):
+        for _ in range(auth.LoginThrottle.MAX_FAILURES - 1):
+            _try(client, "alice", "typo")
+        assert _try(client, "alice", "pw123456").status_code == 200

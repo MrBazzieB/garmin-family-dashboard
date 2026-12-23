@@ -1,5 +1,6 @@
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -12,6 +13,20 @@ from garmin_dashboard.db import ConnectionLike
 SESSION_COOKIE = "garmin_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 30
 _SALT = "garmin-dashboard-session"
+
+
+# bcrypt reads 72 bytes and refuses more.
+PASSWORD_MIN = 8
+PASSWORD_MAX_BYTES = 72
+
+
+def check_new_password(password: str) -> str:
+    """The rules for a password being set; raises ValueError with the reason."""
+    if len(password) < PASSWORD_MIN:
+        raise ValueError(f"a password needs at least {PASSWORD_MIN} characters")
+    if len(password.encode()) > PASSWORD_MAX_BYTES:
+        raise ValueError(f"a password can be at most {PASSWORD_MAX_BYTES} bytes long")
+    return password
 
 
 def hash_password(password: str) -> str:
@@ -34,10 +49,21 @@ def create_user(
     password: str,
     display_name: str | None = None,
 ) -> int:
+    return insert_user(conn, username, hash_password(password), display_name)
+
+
+def insert_user(
+    conn: ConnectionLike,
+    username: str,
+    password_hash: str,
+    display_name: str | None = None,
+) -> int:
+    """create_user with the slow hashing already done, for callers that hold
+    the write lock."""
     cur = conn.execute(
         "INSERT INTO users (username, password_hash, display_name)"
         " VALUES (?, ?, ?) RETURNING id",
-        (username, hash_password(password), display_name or username),
+        (username, password_hash, display_name or username),
     )
     return int(cur.fetchone()["id"])
 
@@ -52,6 +78,65 @@ def authenticate(conn: ConnectionLike, username: str, password: str) -> int | No
     if not verify_password(password, row["password_hash"]):
         return None
     return int(row["id"])
+
+
+class LoginThrottle:
+    """Slows password guessing: MAX_FAILURES wrong passwords for one username
+    lock that name out until the oldest of them is WINDOW seconds old.
+
+    An attempt is counted before its password is checked and forgiven if it was
+    right, so a burst of parallel guesses can't all slip in before the first
+    one has failed.
+
+    Counted per username, not per address, because behind a proxy every request
+    has the proxy's. Unknown names are counted the same way, so the lockout
+    doesn't reveal which names exist. In memory: a restart forgets it."""
+
+    MAX_FAILURES = 10
+    WINDOW = 15 * 60
+    MAX_NAMES = 10_000
+
+    def __init__(self) -> None:
+        self._failures: dict[str, list[int]] = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, username: str) -> list[int]:
+        since = now() - self.WINDOW
+        return [at for at in self._failures.get(username, []) if at > since]
+
+    def attempt(self, username: str) -> int | None:
+        """Count an attempt; or, when the name is locked, the seconds until it
+        isn't."""
+        with self._lock:
+            recent = self._recent(username)
+            if len(recent) >= self.MAX_FAILURES:
+                return recent[-self.MAX_FAILURES] + self.WINDOW - now()
+            if len(self._failures) >= self.MAX_NAMES:
+                self._failures = {
+                    name: kept
+                    for name in self._failures
+                    if (kept := self._recent(name))
+                }
+            self._failures[username] = [*recent, now()]
+            return None
+
+    def succeeded(self, username: str) -> None:
+        with self._lock:
+            self._failures.pop(username, None)
+
+
+def begin_attempt(throttle: LoginThrottle, username: str) -> None:
+    """429 while the name is locked. Call throttle.succeeded() if the password
+    turns out right."""
+    wait = throttle.attempt(username)
+    if wait is not None:
+        minutes = -(-wait // 60)
+        raise HTTPException(
+            status_code=429,
+            detail="Too many wrong passwords. Try again in"
+            f" {minutes} minute{'' if minutes == 1 else 's'}.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 def user_count(conn: ConnectionLike) -> int:

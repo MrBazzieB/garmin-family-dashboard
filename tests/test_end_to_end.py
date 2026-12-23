@@ -1,16 +1,16 @@
 """One test that walks the whole product the way a household would use it."""
 
 from garmin_dashboard import auth, garmin_client
-from garmin_dashboard.api import setup as setup_api
 
 
-def test_two_people_set_up_sync_and_see_only_their_own_data(client, conn, monkeypatch):
+def test_two_people_set_up_sync_and_see_only_their_own_data(
+    client, conn, monkeypatch, held_syncs
+):
     monkeypatch.setattr(
         garmin_client,
         "start_link",
         lambda *a, **k: garmin_client.LinkResult(status="linked", display_name="Brian"),
     )
-    monkeypatch.setattr(setup_api, "_run_first_sync", lambda app, user_id: None)
 
     assert client.get("/api/setup/status").json()["needs_setup"] is True
 

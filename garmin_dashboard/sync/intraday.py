@@ -15,7 +15,7 @@ import logging
 from datetime import UTC, datetime
 from datetime import date as date_type
 
-from garmin_dashboard import windows
+from garmin_dashboard import db, windows
 from garmin_dashboard.db import ConnectionLike
 from garmin_dashboard.sync.common import as_dict, as_list, guarded, upsert
 from garmin_dashboard.sync.source import GarminSource, Payload
@@ -82,27 +82,30 @@ def _store(
     points: Points,
     payload: Payload,
 ) -> None:
-    conn.execute(
-        "DELETE FROM intraday_point WHERE user_id = ? AND date = ? AND series = ?",
-        (user_id, day, series),
-    )
-    conn.executemany(
-        "INSERT INTO intraday_point (user_id, date, series, offset_seconds, value)"
-        " VALUES (?, ?, ?, ?, ?)",
-        [(user_id, day, series, offset, value) for offset, value in points],
-    )
-    upsert(
-        conn,
-        "intraday_day",
-        ["user_id", "date", "series"],
-        {
-            "user_id": user_id,
-            "date": day,
-            "series": series,
-            "point_count": len(points),
-            "raw_json": json.dumps(payload) if payload is not None else None,
-        },
-    )
+    # One transaction: two overlapping syncs of the same day can't collide
+    # between the delete and the insert, and ~700 rows cost one disk flush.
+    with db.transaction(conn):
+        conn.execute(
+            "DELETE FROM intraday_point WHERE user_id = ? AND date = ? AND series = ?",
+            (user_id, day, series),
+        )
+        conn.executemany(
+            "INSERT INTO intraday_point (user_id, date, series, offset_seconds, value)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [(user_id, day, series, offset, value) for offset, value in points],
+        )
+        upsert(
+            conn,
+            "intraday_day",
+            ["user_id", "date", "series"],
+            {
+                "user_id": user_id,
+                "date": day,
+                "series": series,
+                "point_count": len(points),
+                "raw_json": json.dumps(payload) if payload is not None else None,
+            },
+        )
 
 
 def sync_day(

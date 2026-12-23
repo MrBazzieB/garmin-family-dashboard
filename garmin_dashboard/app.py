@@ -6,14 +6,18 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from garmin_dashboard import auth, db, scheduler
+from garmin_dashboard.api import account as account_api
 from garmin_dashboard.api import activities as activities_api
 from garmin_dashboard.api import auth as auth_api
 from garmin_dashboard.api import coach as coach_api
 from garmin_dashboard.api import dashboards as dashboards_api
 from garmin_dashboard.api import errors as api_errors
+from garmin_dashboard.api import family as family_api
 from garmin_dashboard.api import gear as gear_api
 from garmin_dashboard.api import goals as goals_api
+from garmin_dashboard.api import insights as insights_api
 from garmin_dashboard.api import intraday as intraday_api
+from garmin_dashboard.api import journal as journal_api
 from garmin_dashboard.api import layout as layout_api
 from garmin_dashboard.api import metrics as metrics_api
 from garmin_dashboard.api import plans as plans_api
@@ -79,6 +83,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app.state.settings = settings
     app.state.conn = conn
     app.state.profile_jobs = {}
+    app.state.login_throttle = auth.LoginThrottle()
     app.state.session_secret = auth.load_or_create_secret(settings.session_secret_path)
     api_errors.install(app)
 
@@ -87,6 +92,7 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(auth_api.router)
+    app.include_router(account_api.router)
     app.include_router(coach_api.router)
     app.include_router(dashboards_api.router)
     app.include_router(setup_api.router)
@@ -100,6 +106,9 @@ def create_app(settings: Settings, start_scheduler: bool = False) -> FastAPI:
     app.include_router(intraday_api.router)
     app.include_router(layout_api.router)
     app.include_router(profile_api.router)
+    app.include_router(insights_api.router)
+    app.include_router(journal_api.router)
+    app.include_router(family_api.router)
 
     # Check what is actually served, not just dist/: a concurrent `vite build`
     # empties dist/ before writing assets/ and index.html, and StaticFiles

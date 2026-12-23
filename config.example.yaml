@@ -3,5 +3,6 @@ port: 8123
 sync_hour: 7            # local hour for the daily sync (0-23)
 backfill_days: 365      # history pulled on first link
 intraday_retention_days: 7  # rolling window of minute-level detail (heart rate, stress, ...)
-allow_registration: true  # set false once everyone in your household has an account
+refresh_after_minutes: 120  # opening the dashboard syncs if the last sync is older; 0 = never
+allow_registration: true  # or "invite" (family invite links only), or false (nobody new)
 secure_cookies: false    # set true when served over HTTPS (TLS-terminating proxy/CDN)

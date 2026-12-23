@@ -3,6 +3,7 @@
 from datetime import date as date_type
 from datetime import datetime
 
+from garmin_dashboard import fitness, insights, journal, windows
 from garmin_dashboard import goals as goals_mod
 from garmin_dashboard import plans as plans_mod
 from garmin_dashboard.user_data import UserData
@@ -38,6 +39,34 @@ def _countdown(days: int) -> str:
     if days == 1:
         return "(tomorrow)"
     return f"(in {days} days)"
+
+
+def _condition_lines(data: UserData) -> list[str]:
+    """How this person compares with their own normal, and what they logged.
+    Journal tags only: the free-text notes stay in the journal."""
+    lines = []
+    unusual = [s for s in insights.signals(data) if s.status != "usual"]
+    for s in unusual:
+        lines.append(
+            f"- {s.label.lower()} is {s.status} than usual: {s.value} {s.unit}"
+            f" (usual range {s.usual_low} to {s.usual_high}, {s.date})"
+        )
+    state = fitness.compute(data, 1)
+    if state.zone:
+        now = state.days[-1]
+        lines.append(
+            f"- training form: {state.zone} (fitness {now.fitness}, fatigue"
+            f" {now.fatigue}, form {state.form_pct}% of fitness)"
+        )
+    tagged = [
+        e for e in journal.entries(data, *windows.rolling(7, data.today)) if e.tags
+    ]
+    if tagged:
+        lines.append(
+            "- journal tags, last 7 days: "
+            + "; ".join(f"{e.date} {', '.join(e.tags)}" for e in tagged)
+        )
+    return lines
 
 
 def build_snapshot(data: UserData) -> str:
@@ -80,6 +109,8 @@ def build_snapshot(data: UserData) -> str:
     vo2 = data.latest_vo2_max()
     if vo2:
         lines.append(f"- VO2 max: {vo2.value} (measured {vo2.measured_on})")
+
+    lines.extend(_condition_lines(data))
 
     lines.append("Last 7 days:")
     lines.append(f"- avg steps: {fmt(data.rolling_avg('steps', 7))}")

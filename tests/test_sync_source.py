@@ -18,7 +18,7 @@ def _call_shape(name: str) -> tuple[list[str], dict[str, bool]]:
     """The arguments sync passes to an endpoint, as declared by the protocol."""
     params = list(inspect.signature(getattr(GarminSource, name)).parameters.values())
     positional = [
-        "2026-07-29"
+        100 if p.annotation in (int, "int") else "2026-07-29"
         for p in params[1:]
         if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
     ]
@@ -27,7 +27,7 @@ def _call_shape(name: str) -> tuple[list[str], dict[str, bool]]:
 
 
 def test_the_protocol_lists_the_endpoints_sync_uses():
-    assert len(ENDPOINTS) == 29
+    assert len(ENDPOINTS) == 30
     assert "get_activities_by_date" in ENDPOINTS
     # Deliberately absent: these duplicate data another endpoint already
     # returns (intensity minutes ride in stats_and_body; body battery intraday

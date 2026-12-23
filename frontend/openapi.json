@@ -6,6 +6,7 @@
           "display_name": {
             "anyOf": [
               {
+                "maxLength": 64,
                 "type": "string"
               },
               {
@@ -14,9 +15,18 @@
             ],
             "title": "Display Name"
           },
+          "invite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite"
+          },
           "password": {
-            "maxLength": 256,
-            "minLength": 8,
             "title": "Password",
             "type": "string"
           },
@@ -91,12 +101,42 @@
             "title": "Power Zones",
             "type": "array"
           },
+          "similar": {
+            "items": {
+              "$ref": "#/components/schemas/LoggedActivity"
+            },
+            "title": "Similar",
+            "type": "array"
+          },
           "splits": {
             "items": {
               "$ref": "#/components/schemas/SplitRow"
             },
             "title": "Splits",
             "type": "array"
+          },
+          "sport": {
+            "enum": [
+              "run",
+              "ride",
+              "swim",
+              "walk",
+              "hike",
+              "strength",
+              "other"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Track"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "weather": {
             "anyOf": [
@@ -111,6 +151,9 @@
         },
         "required": [
           "activity",
+          "sport",
+          "track",
+          "similar",
           "splits",
           "hr_zones",
           "power_zones",
@@ -221,6 +264,43 @@
           "avg_hr"
         ],
         "title": "ActivityItem",
+        "type": "object"
+      },
+      "ActivityLogResponse": {
+        "properties": {
+          "activities": {
+            "items": {
+              "$ref": "#/components/schemas/LoggedActivity"
+            },
+            "title": "Activities",
+            "type": "array"
+          },
+          "sports": {
+            "items": {
+              "enum": [
+                "run",
+                "ride",
+                "swim",
+                "walk",
+                "hike",
+                "strength",
+                "other"
+              ],
+              "type": "string"
+            },
+            "title": "Sports",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          }
+        },
+        "required": [
+          "activities",
+          "totals",
+          "sports"
+        ],
+        "title": "ActivityLogResponse",
         "type": "object"
       },
       "ActivitySummary": {
@@ -389,6 +469,46 @@
         "title": "AvailableResponse",
         "type": "object"
       },
+      "Average": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "previous_year": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Year"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "unit",
+          "value",
+          "previous_year"
+        ],
+        "title": "Average",
+        "type": "object"
+      },
       "BuildChartIn": {
         "additionalProperties": false,
         "properties": {
@@ -500,6 +620,182 @@
           "metrics"
         ],
         "title": "CatalogResponse",
+        "type": "object"
+      },
+      "Challenge": {
+        "properties": {
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "end_date": {
+            "title": "End Date",
+            "type": "string"
+          },
+          "entrants": {
+            "items": {
+              "$ref": "#/components/schemas/Entrant"
+            },
+            "title": "Entrants",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "joined": {
+            "title": "Joined",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "race",
+              "together"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "upcoming",
+              "running",
+              "finished"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "metric",
+          "label",
+          "unit",
+          "mode",
+          "target",
+          "start_date",
+          "end_date",
+          "status",
+          "days_left",
+          "entrants",
+          "total",
+          "joined",
+          "mine"
+        ],
+        "title": "Challenge",
+        "type": "object"
+      },
+      "ChallengeMetric": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "unit"
+        ],
+        "title": "ChallengeMetric",
+        "type": "object"
+      },
+      "ChallengeSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "end_date": {
+            "title": "End Date",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "race",
+              "together"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "title": "Name",
+            "type": "string"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "name",
+          "metric",
+          "mode",
+          "start_date",
+          "end_date"
+        ],
+        "title": "ChallengeSpec",
         "type": "object"
       },
       "ChartSpec": {
@@ -811,6 +1107,34 @@
         "title": "CoachSettingsOut",
         "type": "object"
       },
+      "CodeIn": {
+        "properties": {
+          "code": {
+            "maxLength": 100,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "CodeIn",
+        "type": "object"
+      },
+      "ConfirmIn": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "ConfirmIn",
+        "type": "object"
+      },
       "CustomCard": {
         "additionalProperties": false,
         "properties": {
@@ -963,6 +1287,39 @@
           "dashboards"
         ],
         "title": "DashboardsResponse",
+        "type": "object"
+      },
+      "Day": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "fatigue": {
+            "title": "Fatigue",
+            "type": "number"
+          },
+          "fitness": {
+            "title": "Fitness",
+            "type": "number"
+          },
+          "form": {
+            "title": "Form",
+            "type": "number"
+          },
+          "load": {
+            "title": "Load",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "load",
+          "fitness",
+          "fatigue",
+          "form"
+        ],
+        "title": "Day",
         "type": "object"
       },
       "DayActivity": {
@@ -1120,6 +1477,24 @@
         "title": "DayAggregates",
         "type": "object"
       },
+      "DayMinutes": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "minutes"
+        ],
+        "title": "DayMinutes",
+        "type": "object"
+      },
       "DayResponse": {
         "properties": {
           "activities": {
@@ -1168,6 +1543,198 @@
         "title": "DayResponse",
         "type": "object"
       },
+      "DaySteps": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          }
+        },
+        "required": [
+          "date",
+          "steps"
+        ],
+        "title": "DaySteps",
+        "type": "object"
+      },
+      "Effect": {
+        "properties": {
+          "days_with": {
+            "title": "Days With",
+            "type": "integer"
+          },
+          "days_without": {
+            "title": "Days Without",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "better",
+              "worse",
+              "unclear"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "with_tag": {
+            "title": "With Tag",
+            "type": "number"
+          },
+          "without_tag": {
+            "title": "Without Tag",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "unit",
+          "with_tag",
+          "without_tag",
+          "days_with",
+          "days_without",
+          "verdict"
+        ],
+        "title": "Effect",
+        "type": "object"
+      },
+      "Entrant": {
+        "properties": {
+          "is_me": {
+            "title": "Is Me",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "is_me",
+          "total"
+        ],
+        "title": "Entrant",
+        "type": "object"
+      },
+      "Entry": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "mood": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "mood",
+          "note",
+          "tags"
+        ],
+        "title": "Entry",
+        "type": "object"
+      },
+      "EntryIn": {
+        "additionalProperties": false,
+        "description": "Changes to one day; a field left out stays as it is.",
+        "properties": {
+          "mood": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "title": "EntryIn",
+        "type": "object"
+      },
       "ExplainOut": {
         "properties": {
           "explanation": {
@@ -1179,6 +1746,240 @@
           "explanation"
         ],
         "title": "ExplainOut",
+        "type": "object"
+      },
+      "FamilyResponse": {
+        "properties": {
+          "challenge_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ChallengeMetric"
+            },
+            "title": "Challenge Metrics",
+            "type": "array"
+          },
+          "challenges": {
+            "items": {
+              "$ref": "#/components/schemas/Challenge"
+            },
+            "title": "Challenges",
+            "type": "array"
+          },
+          "feed": {
+            "items": {
+              "$ref": "#/components/schemas/FeedItem"
+            },
+            "title": "Feed",
+            "type": "array"
+          },
+          "in_family": {
+            "title": "In Family",
+            "type": "boolean"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "refreshing": {
+            "title": "Refreshing",
+            "type": "boolean"
+          },
+          "sharing": {
+            "items": {
+              "enum": [
+                "movement",
+                "workouts",
+                "sleep",
+                "recovery"
+              ],
+              "type": "string"
+            },
+            "title": "Sharing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "in_family",
+          "refreshing",
+          "sharing",
+          "members",
+          "challenges",
+          "feed",
+          "challenge_metrics"
+        ],
+        "title": "FamilyResponse",
+        "type": "object"
+      },
+      "FeedItem": {
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "cheered_by_me": {
+            "title": "Cheered By Me",
+            "type": "boolean"
+          },
+          "cheers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cheers",
+            "type": "array"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "is_mine": {
+            "title": "Is Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "integer"
+          },
+          "owner_name": {
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "sport": {
+            "title": "Sport",
+            "type": "string"
+          },
+          "start_time_local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time Local"
+          }
+        },
+        "required": [
+          "owner_id",
+          "owner_name",
+          "activity_id",
+          "is_mine",
+          "name",
+          "sport",
+          "date",
+          "start_time_local",
+          "duration_seconds",
+          "distance_m",
+          "cheers",
+          "cheered_by_me"
+        ],
+        "title": "FeedItem",
+        "type": "object"
+      },
+      "Fitness": {
+        "properties": {
+          "change_28d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change 28D"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "form_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Pct"
+          },
+          "settled_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled From"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overreaching",
+                  "building",
+                  "steady",
+                  "fresh",
+                  "detraining"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          }
+        },
+        "required": [
+          "days",
+          "settled_from",
+          "zone",
+          "form_pct",
+          "change_28d"
+        ],
+        "title": "Fitness",
         "type": "object"
       },
       "GarminLinkRequest": {
@@ -1796,6 +2597,144 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Highlight": {
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sport": {
+            "enum": [
+              "run",
+              "ride",
+              "swim",
+              "walk",
+              "hike",
+              "strength",
+              "other"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "activity_id",
+          "name",
+          "date",
+          "sport",
+          "distance_m",
+          "duration_seconds"
+        ],
+        "title": "Highlight",
+        "type": "object"
+      },
+      "ImpactResponse": {
+        "properties": {
+          "min_days": {
+            "title": "Min Days",
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagImpact"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "min_days",
+          "tags"
+        ],
+        "title": "ImpactResponse",
+        "type": "object"
+      },
+      "Insight": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "good",
+              "watch",
+              "info"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "tone",
+          "title",
+          "detail"
+        ],
+        "title": "Insight",
+        "type": "object"
+      },
       "IntradayPoint": {
         "properties": {
           "offset_seconds": {
@@ -1875,6 +2814,56 @@
         "title": "IntradaySpec",
         "type": "object"
       },
+      "InviteInfo": {
+        "properties": {
+          "invited_by": {
+            "title": "Invited By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invited_by"
+        ],
+        "title": "InviteInfo",
+        "type": "object"
+      },
+      "InviteOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "InviteOut",
+        "type": "object"
+      },
+      "JournalResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "tag_choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Choices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries",
+          "tag_choices"
+        ],
+        "title": "JournalResponse",
+        "type": "object"
+      },
       "Layout": {
         "additionalProperties": false,
         "properties": {
@@ -1921,13 +2910,167 @@
         "title": "LinkStatus",
         "type": "object"
       },
+      "LoggedActivity": {
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "activity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Type"
+          },
+          "avg_hr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Hr"
+          },
+          "avg_speed_mps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Speed Mps"
+          },
+          "calories": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calories"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "elevation_gain_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation Gain M"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sport": {
+            "enum": [
+              "run",
+              "ride",
+              "swim",
+              "walk",
+              "hike",
+              "strength",
+              "other"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "start_time_local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time Local"
+          },
+          "training_load": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Load"
+          }
+        },
+        "required": [
+          "activity_id",
+          "date",
+          "start_time_local",
+          "activity_type",
+          "sport",
+          "name",
+          "duration_seconds",
+          "distance_m",
+          "calories",
+          "avg_hr",
+          "avg_speed_mps",
+          "elevation_gain_m",
+          "training_load"
+        ],
+        "title": "LoggedActivity",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "password": {
+            "maxLength": 1024,
             "title": "Password",
             "type": "string"
           },
           "username": {
+            "maxLength": 256,
             "title": "Username",
             "type": "string"
           }
@@ -1937,6 +3080,73 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "Member": {
+        "properties": {
+          "is_me": {
+            "title": "Is Me",
+            "type": "boolean"
+          },
+          "movement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Movement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recovery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sleep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SleepShare"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "workouts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Workouts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "is_me",
+          "movement",
+          "workouts",
+          "sleep",
+          "recovery"
+        ],
+        "title": "Member",
         "type": "object"
       },
       "MemoryOut": {
@@ -2013,6 +3223,126 @@
           "code"
         ],
         "title": "MfaRequest",
+        "type": "object"
+      },
+      "Month": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "distance_km": {
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "hours": {
+            "title": "Hours",
+            "type": "number"
+          },
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "hours",
+          "distance_km",
+          "count"
+        ],
+        "title": "Month",
+        "type": "object"
+      },
+      "Movement": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DaySteps"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "step_goal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Goal"
+          },
+          "steps_this_week": {
+            "title": "Steps This Week",
+            "type": "integer"
+          },
+          "steps_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps Today"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "steps_today",
+          "step_goal",
+          "steps_this_week",
+          "streak",
+          "days"
+        ],
+        "title": "Movement",
+        "type": "object"
+      },
+      "Pair": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "x",
+          "y"
+        ],
+        "title": "Pair",
+        "type": "object"
+      },
+      "PasswordIn": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordIn",
         "type": "object"
       },
       "PlanListItem": {
@@ -2385,6 +3715,236 @@
         "title": "RacesResponse",
         "type": "object"
       },
+      "Record": {
+        "properties": {
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id"
+          },
+          "activity_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Name"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "duration",
+              "distance",
+              "elevation",
+              "number"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "Fastest runs",
+              "Biggest efforts",
+              "Daily bests"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "group",
+          "label",
+          "value",
+          "format",
+          "unit",
+          "date"
+        ],
+        "title": "Record",
+        "type": "object"
+      },
+      "RecordsResponse": {
+        "properties": {
+          "active_weeks_streak": {
+            "$ref": "#/components/schemas/Streak"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "step_goal_streak": {
+            "$ref": "#/components/schemas/Streak"
+          }
+        },
+        "required": [
+          "records",
+          "step_goal_streak",
+          "active_weeks_streak"
+        ],
+        "title": "RecordsResponse",
+        "type": "object"
+      },
+      "Recovery": {
+        "properties": {
+          "body_battery": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Battery"
+          },
+          "readiness": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readiness"
+          },
+          "resting_hr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resting Hr"
+          }
+        },
+        "required": [
+          "readiness",
+          "body_battery",
+          "resting_hr"
+        ],
+        "title": "Recovery",
+        "type": "object"
+      },
+      "RelateSpec": {
+        "description": "No user_id, like ChartSpec: scoping comes from the session.",
+        "properties": {
+          "days": {
+            "default": 180,
+            "maximum": 1095.0,
+            "minimum": 30.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "lag_days": {
+            "default": 0,
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Lag Days",
+            "type": "integer"
+          },
+          "x": {
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "title": "Y",
+            "type": "string"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "RelateSpec",
+        "type": "object"
+      },
+      "Relation": {
+        "properties": {
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "strength": {
+            "enum": [
+              "too_few_days",
+              "none",
+              "weak",
+              "moderate",
+              "strong"
+            ],
+            "title": "Strength",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairs",
+          "correlation",
+          "strength"
+        ],
+        "title": "Relation",
+        "type": "object"
+      },
       "Series": {
         "properties": {
           "label": {
@@ -2457,6 +4017,19 @@
         "title": "SeriesResponse",
         "type": "object"
       },
+      "SessionsEnded": {
+        "properties": {
+          "ended": {
+            "title": "Ended",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ended"
+        ],
+        "title": "SessionsEnded",
+        "type": "object"
+      },
       "SetupStatus": {
         "properties": {
           "allow_registration": {
@@ -2473,6 +4046,211 @@
           "allow_registration"
         ],
         "title": "SetupStatus",
+        "type": "object"
+      },
+      "SharingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "enum": [
+                "movement",
+                "workouts",
+                "sleep",
+                "recovery"
+              ],
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "title": "SharingIn",
+        "type": "object"
+      },
+      "Signal": {
+        "description": "One overnight reading against the user's usual range (mean \u00b1 1 SD).",
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "better",
+              "usual",
+              "worse"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "strain": {
+            "title": "Strain",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "usual_high": {
+            "title": "Usual High",
+            "type": "number"
+          },
+          "usual_low": {
+            "title": "Usual Low",
+            "type": "number"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "unit",
+          "date",
+          "value",
+          "usual_low",
+          "usual_high",
+          "status",
+          "strain"
+        ],
+        "title": "Signal",
+        "type": "object"
+      },
+      "Sleep": {
+        "description": "The last seven nights.",
+        "properties": {
+          "average_hours": {
+            "title": "Average Hours",
+            "type": "number"
+          },
+          "bedtime_spread_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bedtime Spread Minutes"
+          },
+          "need_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Hours"
+          },
+          "nights": {
+            "title": "Nights",
+            "type": "integer"
+          },
+          "shortfall_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall Hours"
+          },
+          "usual_bedtime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Bedtime"
+          },
+          "usual_wake": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Wake"
+          }
+        },
+        "required": [
+          "nights",
+          "average_hours",
+          "need_hours",
+          "shortfall_hours",
+          "usual_bedtime",
+          "usual_wake",
+          "bedtime_spread_minutes"
+        ],
+        "title": "Sleep",
+        "type": "object"
+      },
+      "SleepShare": {
+        "properties": {
+          "last_night_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Night Hours"
+          },
+          "last_night_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Night Score"
+          },
+          "week_average_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Average Hours"
+          }
+        },
+        "required": [
+          "last_night_hours",
+          "last_night_score",
+          "week_average_hours"
+        ],
+        "title": "SleepShare",
         "type": "object"
       },
       "SplitRow": {
@@ -2620,6 +4398,32 @@
         "title": "SplitRow",
         "type": "object"
       },
+      "SportTotals": {
+        "properties": {
+          "sport": {
+            "enum": [
+              "run",
+              "ride",
+              "swim",
+              "walk",
+              "hike",
+              "strength",
+              "other"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          }
+        },
+        "required": [
+          "sport",
+          "totals"
+        ],
+        "title": "SportTotals",
+        "type": "object"
+      },
       "StateIn": {
         "additionalProperties": false,
         "properties": {
@@ -2636,6 +4440,36 @@
           "state"
         ],
         "title": "StateIn",
+        "type": "object"
+      },
+      "Streak": {
+        "properties": {
+          "best": {
+            "title": "Best",
+            "type": "integer"
+          },
+          "best_ended": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Ended"
+          },
+          "current": {
+            "title": "Current",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "current",
+          "best",
+          "best_ended"
+        ],
+        "title": "Streak",
         "type": "object"
       },
       "SuggestOut": {
@@ -2751,6 +4585,17 @@
             ],
             "title": "Resting Hr"
           },
+          "sleep_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Date"
+          },
           "sleep_hours": {
             "anyOf": [
               {
@@ -2831,17 +4676,26 @@
         "title": "SummaryResponse",
         "type": "object"
       },
-      "SyncResponse": {
+      "SwitchIn": {
         "properties": {
-          "activities": {
-            "title": "Activities",
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "SwitchIn",
+        "type": "object"
+      },
+      "SyncStatus": {
+        "properties": {
+          "done": {
+            "title": "Done",
             "type": "integer"
           },
-          "days": {
-            "title": "Days",
-            "type": "integer"
-          },
-          "error": {
+          "last_sync_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -2850,14 +4704,74 @@
                 "type": "null"
               }
             ],
-            "title": "Error"
+            "title": "Last Sync At"
+          },
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
           }
         },
         "required": [
-          "days",
-          "activities"
+          "running",
+          "stage",
+          "done",
+          "total",
+          "last_sync_at",
+          "last_sync_error"
         ],
-        "title": "SyncResponse",
+        "title": "SyncStatus",
+        "type": "object"
+      },
+      "TagImpact": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/Effect"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "days",
+          "effects"
+        ],
+        "title": "TagImpact",
         "type": "object"
       },
       "TargetOut": {
@@ -2955,6 +4869,279 @@
           "ok"
         ],
         "title": "TestResult",
+        "type": "object"
+      },
+      "Today": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/Insight"
+            },
+            "title": "Insights",
+            "type": "array"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/Signal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "sleep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sleep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "good",
+              "watch",
+              "info"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "headline",
+          "summary",
+          "tone",
+          "signals",
+          "sleep",
+          "insights"
+        ],
+        "title": "Today",
+        "type": "object"
+      },
+      "Totals": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "distance_m": {
+            "title": "Distance M",
+            "type": "number"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "elevation_gain_m": {
+            "title": "Elevation Gain M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "distance_m",
+          "duration_seconds",
+          "elevation_gain_m"
+        ],
+        "title": "Totals",
+        "type": "object"
+      },
+      "Track": {
+        "description": "Equal-length columns, one entry per sample; a channel the watch didn't\nrecord is null.",
+        "properties": {
+          "cadence": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cadence"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "elevation_m": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation M"
+          },
+          "heart_rate": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heart Rate"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "power": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power"
+          },
+          "seconds": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Seconds",
+            "type": "array"
+          },
+          "speed_mps": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Mps"
+          }
+        },
+        "required": [
+          "seconds"
+        ],
+        "title": "Track",
         "type": "object"
       },
       "UserResponse": {
@@ -3160,6 +5347,123 @@
         "title": "WeekOut",
         "type": "object"
       },
+      "Workouts": {
+        "properties": {
+          "count_this_week": {
+            "title": "Count This Week",
+            "type": "integer"
+          },
+          "km_this_week": {
+            "title": "Km This Week",
+            "type": "number"
+          },
+          "minutes_this_week": {
+            "title": "Minutes This Week",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count_this_week",
+          "minutes_this_week",
+          "km_this_week"
+        ],
+        "title": "Workouts",
+        "type": "object"
+      },
+      "Year": {
+        "properties": {
+          "active_days": {
+            "title": "Active Days",
+            "type": "integer"
+          },
+          "averages": {
+            "items": {
+              "$ref": "#/components/schemas/Average"
+            },
+            "title": "Averages",
+            "type": "array"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayMinutes"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "title": "Highlights",
+            "type": "array"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/Month"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Totals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "sports": {
+            "items": {
+              "$ref": "#/components/schemas/SportTotals"
+            },
+            "title": "Sports",
+            "type": "array"
+          },
+          "steps": {
+            "title": "Steps",
+            "type": "integer"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "year",
+          "years",
+          "totals",
+          "previous",
+          "active_days",
+          "steps",
+          "sports",
+          "months",
+          "days",
+          "averages",
+          "highlights",
+          "records"
+        ],
+        "title": "Year",
+        "type": "object"
+      },
       "ZoneRow": {
         "properties": {
           "secs_in_zone": {
@@ -3205,6 +5509,277 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/account/delete": {
+      "post": {
+        "operationId": "delete_account_api_account_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Account Api Account Delete Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Account",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/account/export": {
+      "get": {
+        "operationId": "export_api_account_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/account/password": {
+      "post": {
+        "operationId": "change_password_api_account_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Change Password Api Account Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/account/sign-out-others": {
+      "post": {
+        "operationId": "sign_out_others_api_account_sign_out_others_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsEnded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sign Out Others",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/activities": {
+      "get": {
+        "operationId": "activity_log_page_api_activities_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "run",
+                    "ride",
+                    "swim",
+                    "walk",
+                    "hike",
+                    "strength",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sport"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "enum": [
+                "newest",
+                "longest",
+                "farthest",
+                "hardest"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityLogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Log Page",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
     "/api/activities/{activity_id}": {
       "get": {
         "operationId": "activity_detail_api_activities__activity_id__get",
@@ -3984,6 +6559,411 @@
         ]
       }
     },
+    "/api/family": {
+      "get": {
+        "operationId": "read_family_api_family_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Family",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/challenges": {
+      "post": {
+        "operationId": "create_challenge_api_family_challenges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallengeSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Challenge",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/challenges/{challenge_id}": {
+      "delete": {
+        "operationId": "delete_challenge_api_family_challenges__challenge_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "title": "Challenge Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Challenge",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/challenges/{challenge_id}/entry": {
+      "put": {
+        "operationId": "enter_challenge_api_family_challenges__challenge_id__entry_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "title": "Challenge Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enter Challenge",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/cheers/{owner_id}/{activity_id}": {
+      "put": {
+        "operationId": "cheer_api_family_cheers__owner_id___activity_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner_id",
+            "required": true,
+            "schema": {
+              "title": "Owner Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cheer",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/invite": {
+      "post": {
+        "operationId": "create_invite_api_family_invite_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Create Invite",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/invite/lookup": {
+      "post": {
+        "description": "Public: the invited person may not have an account yet. The code is the\ncredential, so it travels in the body, out of access logs.",
+        "operationId": "look_up_invite_api_family_invite_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look Up Invite",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/join": {
+      "post": {
+        "operationId": "join_api_family_join_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Join",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/leave": {
+      "post": {
+        "operationId": "leave_api_family_leave_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Leave",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/refresh": {
+      "post": {
+        "description": "Looking at the board brings everyone on it up to date, or a tablet on\nthe wall would show the morning's numbers all day.",
+        "operationId": "refresh_family_api_family_refresh_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Refresh Family",
+        "tags": [
+          "family"
+        ]
+      }
+    },
+    "/api/family/sharing": {
+      "put": {
+        "operationId": "set_sharing_api_family_sharing_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Sharing",
+        "tags": [
+          "family"
+        ]
+      }
+    },
     "/api/gear": {
       "get": {
         "operationId": "list_gear_api_gear_get",
@@ -4183,6 +7163,176 @@
         "summary": "Health"
       }
     },
+    "/api/insights/fitness": {
+      "get": {
+        "operationId": "read_fitness_api_insights_fitness_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 180,
+              "maximum": 1095,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fitness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Fitness",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/insights/records": {
+      "get": {
+        "operationId": "read_records_api_insights_records_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Records",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/insights/relate": {
+      "post": {
+        "operationId": "read_relation_api_insights_relate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelateSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Relation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Relation",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/insights/today": {
+      "get": {
+        "operationId": "read_today_api_insights_today_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Today"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Today",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/insights/year/{number}": {
+      "get": {
+        "operationId": "read_year_api_insights_year__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Year"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Year",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
     "/api/intraday/available": {
       "get": {
         "operationId": "available_api_intraday_available_get",
@@ -4272,6 +7422,124 @@
         "summary": "Day",
         "tags": [
           "intraday"
+        ]
+      }
+    },
+    "/api/journal": {
+      "get": {
+        "operationId": "read_journal_api_journal_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 1095,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Journal",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/api/journal/impact": {
+      "get": {
+        "operationId": "read_impact_api_journal_impact_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Impact",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/api/journal/{day}": {
+      "patch": {
+        "operationId": "save_entry_api_journal__day__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Entry",
+        "tags": [
+          "journal"
         ]
       }
     },
@@ -4822,18 +8090,59 @@
       }
     },
     "/api/sync": {
-      "post": {
-        "operationId": "manual_sync_api_sync_post",
+      "get": {
+        "operationId": "read_sync_api_sync_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SyncResponse"
+                  "$ref": "#/components/schemas/SyncStatus"
                 }
               }
             },
             "description": "Successful Response"
+          }
+        },
+        "summary": "Read Sync",
+        "tags": [
+          "sync"
+        ]
+      },
+      "post": {
+        "operationId": "manual_sync_api_sync_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "only_if_stale",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Only If Stale",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Manual Sync",

@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from garmin_dashboard.db import ConnectionLike
@@ -75,6 +76,14 @@ def parse_daily_summary(day: str, stats: Payload) -> dict[str, Any] | None:
     }
 
 
+def _wall_clock(local_ms: Any) -> str | None:
+    """Garmin's *TimestampLocal: epoch milliseconds that read as the wearer's
+    clock when rendered as UTC."""
+    if not isinstance(local_ms, (int, float)):
+        return None
+    return f"{datetime.fromtimestamp(local_ms / 1000, UTC):%Y-%m-%d %H:%M:%S}"
+
+
 def parse_sleep(day: str, payload: Payload) -> dict[str, Any] | None:
     """None for a night with no recorded sleep — Garmin returns the envelope
     with sleepTimeSeconds null rather than an error."""
@@ -94,6 +103,8 @@ def parse_sleep(day: str, payload: Payload) -> dict[str, Any] | None:
         "sleep_score": as_dict(scores.get("overall")).get("value"),
         "resting_hr": payload.get("restingHeartRate"),
         "avg_respiration": dto.get("averageRespirationValue"),
+        "start_local": _wall_clock(dto.get("sleepStartTimestampLocal")),
+        "end_local": _wall_clock(dto.get("sleepEndTimestampLocal")),
         "raw_json": json.dumps(payload),
     }
 

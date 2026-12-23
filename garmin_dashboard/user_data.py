@@ -177,19 +177,22 @@ class UserData:
         except ValueError, TypeError, AttributeError, OverflowError:
             return None
 
-    def rolling_avg(self, metric: str, days: int, offset: int = 0) -> float | None:
+    def rolling_avg(
+        self, metric: str, days: int, offset: int = 0, min_days: int = 1
+    ) -> float | None:
         """Average daily value of `metric` over the `days` local days ending
-        `offset` days before today (offset=days is the window before)."""
+        `offset` days before today (offset=days is the window before). None
+        when fewer than `min_days` of them have a value."""
         m = chart_spec.METRICS[metric]
         start, end = windows.rolling(days, self.today, offset)
         row = self._one(
-            f"SELECT AVG(value) AS v FROM (SELECT {m.aggregation}({m.column})"
+            f"SELECT AVG(value) AS v, COUNT(*) AS n FROM (SELECT {m.aggregation}({m.column})"
             f" AS value FROM {m.table} WHERE user_id = ? AND date BETWEEN ? AND ?"
             f" AND {m.column} IS NOT NULL GROUP BY date)",
             start,
             end,
         )
-        return None if row["v"] is None else row["v"] * m.scale
+        return None if row["n"] < max(1, min_days) else row["v"] * m.scale
 
     def recent_activities(
         self, limit: int = 10, activity_type: str | None = None
