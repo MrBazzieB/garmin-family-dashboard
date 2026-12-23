@@ -16,6 +16,7 @@ import type { ActiveDotProps, BarRectangleItem } from "recharts"
 import type { Series } from "@/lib/api"
 import type { ChartKind, Granularity } from "@/lib/chartSpecEnums"
 import { bucketLabel } from "@/lib/dates"
+import { formatDay } from "@/lib/format"
 
 const COLORS = [
   "var(--color-series-1)",
@@ -92,13 +93,19 @@ export function MetricChart({
         tickLine={false}
         axisLine={{ stroke: "var(--color-hairline)" }}
         minTickGap={24}
-        tickFormatter={(date: string) => bucketLabel(date, granularity)}
+        tickFormatter={(date: string) =>
+          granularity === "week" ? bucketLabel(date, granularity) : formatDay(date)
+        }
       />
       <YAxis
         tick={{ fontSize: 11, fill: "var(--color-ink-muted)" }}
         tickLine={false}
         axisLine={false}
         width={38}
+        // A line shows change, so it is scaled to its own values: from zero, a
+        // resting heart rate falling from 56 to 50 is a flat line. Bars and
+        // areas are read by their size and must start at zero.
+        domain={chart === "line" ? ["auto", "auto"] : [0, "auto"]}
       />
       <Tooltip
         labelFormatter={(date) => bucketLabel(String(date), granularity)}

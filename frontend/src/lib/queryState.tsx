@@ -9,7 +9,7 @@ export function isApiStatus(error: unknown, status: number): boolean {
 // Pages where a 401 is the expected answer rather than an expired session.
 // They also render the always-mounted coach popup, whose 401s must not
 // bounce /login back onto itself.
-const PUBLIC_PATHS = ["/login", "/setup"]
+const PUBLIC_PATHS = ["/login", "/setup", "/join"]
 
 // The one place a 401 is handled: any API request that fails with it sends
 // the user to /login. Mount once inside the router.

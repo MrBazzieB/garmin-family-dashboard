@@ -16,6 +16,11 @@ export function pageContext(
   if (activity) return clip(`Viewing activity ${activity[1]}`)
   const day = pathname.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)
   if (day) return clip(`Viewing the day view for ${day[1]}`)
+  if (pathname === "/insights") {
+    return "Viewing the insights page: today's briefing, fitness and form, personal bests"
+  }
+  const year = pathname.match(/^\/year\/(\d{4})$/)
+  if (year) return `Viewing the ${year[1]} year in review`
   const saved = pathname.match(/^\/dashboards\/(\d+)$/)
   if (saved) {
     const base = `Viewing saved dashboard ${saved[1]}`

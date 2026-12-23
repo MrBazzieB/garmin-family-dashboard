@@ -41,7 +41,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchCoachSettings: vi.fn(async () => ({
       provider: null, api_url: null, model: null, configured: false,
     })),
-    runSync: vi.fn(),
+    syncIfStale: vi.fn(async () => ({ running: false })),
     logout: vi.fn(),
   }
 })

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { fetchMe, login } from "@/lib/api"
+import { fetchMe, fetchSetupStatus, login } from "@/lib/api"
+import { pendingInvite } from "@/lib/invite"
 
 export default function Login() {
   const navigate = useNavigate()
@@ -32,6 +33,8 @@ export default function Login() {
     gcTime: 0,
   })
 
+  const setup = useQuery({ queryKey: ["setup"], queryFn: fetchSetupStatus })
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true)
@@ -39,7 +42,7 @@ export default function Login() {
     try {
       await login(username, password)
       queryClient.clear()
-      navigate("/")
+      navigate(pendingInvite() ? "/join" : "/")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed")
     } finally {
@@ -73,9 +76,11 @@ export default function Login() {
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? "Signing in…" : "Sign in"}
             </Button>
-            <a href="/setup" className="block text-center text-sm text-[var(--color-ink-muted)]">
-              Add a person
-            </a>
+            {setup.data?.allow_registration !== false && (
+              <a href="/setup" className="block text-center text-sm text-[var(--color-ink-muted)]">
+                Add a person
+              </a>
+            )}
           </form>
         </CardContent>
       </Card>

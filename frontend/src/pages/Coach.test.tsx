@@ -41,7 +41,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       memories: [],
       has_data: true,      generating: false,      generate_error: null,
     })),
-    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    syncIfStale: vi.fn(async () => ({ running: false })),
     logout: vi.fn(async () => ({ ok: true })),
   }
 })

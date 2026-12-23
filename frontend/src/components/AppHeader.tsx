@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { Link, useLocation, useNavigate } from "react-router"
 import {
@@ -6,13 +6,17 @@ import {
   BarChart2,
   BookOpen,
   BrainCircuit,
+  Lightbulb,
   LayoutDashboard,
+  ListOrdered,
   LogOut,
   Moon,
+  NotebookPen,
   RefreshCw,
   Settings,
   Sun,
   UserRound,
+  UsersRound,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -22,9 +26,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { fetchCoachSettings, logout, runSync } from "@/lib/api"
+import { fetchCoachSettings, logout } from "@/lib/api"
+import { useSync } from "@/lib/sync"
 import { useTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
+
+const PAGES = [
+  { path: "/activities", label: "Activities", icon: ListOrdered },
+  { path: "/insights", label: "Insights", icon: Lightbulb },
+  { path: "/journal", label: "Journal", icon: NotebookPen },
+  { path: "/family", label: "Family", icon: UsersRound },
+]
 
 // The one header every authenticated page renders. Navigation lives in the
 // menu so new pages get it for free; `actions` is the page-specific slot
@@ -32,16 +44,12 @@ import { cn } from "@/lib/utils"
 export function AppHeader({ title, actions }: { title: string; actions?: ReactNode }) {
   const navigate = useNavigate()
   const routerLocation = useLocation()
-  const queryClient = useQueryClient()
   const { theme, toggle } = useTheme()
   const coachSettings = useQuery({
     queryKey: ["coachSettings"],
     queryFn: fetchCoachSettings,
   })
-  const sync = useMutation({
-    mutationFn: runSync,
-    onSuccess: () => queryClient.invalidateQueries(),
-  })
+  const sync = useSync()
 
   function activeClass(path: string) {
     return routerLocation.pathname === path ? "text-[var(--color-accent-brand)]" : ""
@@ -53,6 +61,22 @@ export function AppHeader({ title, actions }: { title: string; actions?: ReactNo
         <Activity className="h-5 w-5 text-[var(--color-accent-brand)]" aria-hidden="true" />
         <h1 className="text-base font-semibold tracking-tight">{title}</h1>
       </Link>
+      {/* Wide screens get the main pages in reach; narrow ones have BottomNav. */}
+      <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+        {PAGES.map(({ path, label }) => (
+          <Link
+            key={path}
+            to={path}
+            aria-current={routerLocation.pathname === path ? "page" : undefined}
+            className={cn(
+              "rounded-lg px-2.5 py-1 text-sm text-[var(--color-ink-secondary)] transition-colors hover:text-[var(--color-ink)]",
+              activeClass(path),
+            )}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
       <div className="flex items-center gap-2">
         {actions}
         <DropdownMenu>
@@ -69,6 +93,16 @@ export function AppHeader({ title, actions }: { title: string; actions?: ReactNo
               <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
               Dashboard
             </DropdownMenuItem>
+            {PAGES.map(({ path, label, icon: Icon }) => (
+              <DropdownMenuItem
+                key={path}
+                className={cn("gap-2", activeClass(path))}
+                onSelect={() => navigate(path)}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </DropdownMenuItem>
+            ))}
             {coachSettings.data?.configured && (
               <>
                 <DropdownMenuItem
@@ -131,14 +165,14 @@ export function AppHeader({ title, actions }: { title: string; actions?: ReactNo
             </DropdownMenuItem>
             <DropdownMenuItem
               className="gap-2"
-              disabled={sync.isPending}
+              disabled={sync.running}
               onSelect={(e) => {
                 e.preventDefault()
-                sync.mutate()
+                sync.start()
               }}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              {sync.isPending ? "Syncing…" : "Sync now"}
+              {sync.running ? "Syncing…" : "Sync now"}
             </DropdownMenuItem>
             <DropdownMenuItem
               className="gap-2"

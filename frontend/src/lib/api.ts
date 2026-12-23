@@ -106,7 +106,7 @@ export const fetchSetupStatus = () => apiGet<Schema["SetupStatus"]>("/api/setup/
 export const login = (username: string, password: string) =>
   apiPost<User>("/api/auth/login", { username, password } satisfies Schema["LoginRequest"])
 export const logout = () => apiPost<{ ok: boolean }>("/api/auth/logout")
-export const runSync = () => apiPost<Schema["SyncResponse"]>("/api/sync")
+export const runSync = () => apiPost<SyncStatus>("/api/sync")
 
 export type GearItem = Schema["GearItem"]
 
@@ -238,3 +238,84 @@ export const setPlanState = (id: number, state: Schema["StateIn"]["state"]) =>
 export const deletePlan = (id: number) => apiDelete<{ ok: boolean }>(`/api/plans/${id}`)
 export const suggestWorkouts = (id: number, week: number) =>
   apiPost<Schema["SuggestOut"]>(`/api/plans/${id}/suggest-workouts?week=${week}`)
+
+export type SyncStatus = Schema["SyncStatus"]
+export const fetchSyncStatus = () => apiGet<SyncStatus>("/api/sync")
+// Starts a sync only if the last one is old; answers with the status either way.
+export const syncIfStale = () => apiPost<SyncStatus>("/api/sync?only_if_stale=true")
+
+export type Sport = Schema["LoggedActivity"]["sport"]
+export type LoggedActivity = Schema["LoggedActivity"]
+export type ActivityTotals = Schema["Totals"]
+export type Track = Schema["Track"]
+export type ActivitySort = "newest" | "longest" | "farthest" | "hardest"
+export type ActivityFilters = { sport?: Sport; q?: string; start?: string; end?: string; sort?: ActivitySort }
+
+export const fetchActivityLog = (filters: ActivityFilters, offset: number, limit = 50) => {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value)
+  }
+  return apiGet<Schema["ActivityLogResponse"]>(`/api/activities?${params}`)
+}
+
+export type Today = Schema["Today"]
+export type Signal = Schema["Signal"]
+export type Fitness = Schema["Fitness"]
+export type PersonalRecord = Schema["Record"]
+export type Records = Schema["RecordsResponse"]
+export type Relation = Schema["Relation"]
+export type Year = Schema["Year"]
+
+export const fetchToday = () => apiGet<Today>("/api/insights/today")
+export const fetchFitness = (days: number) => apiGet<Fitness>(`/api/insights/fitness?days=${days}`)
+export const fetchRecords = () => apiGet<Records>("/api/insights/records")
+export const fetchRelation = (spec: Schema["RelateSpec"]) =>
+  apiPost<Relation>("/api/insights/relate", spec)
+export const fetchYear = (year: number) => apiGet<Year>(`/api/insights/year/${year}`)
+
+export type JournalEntry = Schema["Entry"]
+export type Journal = Schema["JournalResponse"]
+export type TagImpact = Schema["TagImpact"]
+
+export const fetchJournal = (days = 30) => apiGet<Journal>(`/api/journal?days=${days}`)
+export const fetchJournalImpact = () => apiGet<Schema["ImpactResponse"]>("/api/journal/impact")
+// Changes only the fields given; the rest of the day's entry stays.
+export type JournalChanges = Schema["EntryIn"]
+export const saveJournalEntry = (day: string, changes: JournalChanges) =>
+  apiPatch<JournalEntry>(`/api/journal/${day}`, changes)
+
+export type Family = Schema["FamilyResponse"]
+export type FamilyMember = Schema["Member"]
+export type FamilyChallenge = Schema["Challenge"]
+export type FamilyFeedItem = Schema["FeedItem"]
+export type SharingCategory = Family["sharing"][number]
+export type ChallengeSpec = Schema["ChallengeSpec"]
+
+export const fetchFamily = () => apiGet<Family>("/api/family")
+// Brings every member whose data is old up to date; answers right away.
+export const refreshFamily = () => apiPost<Family>("/api/family/refresh")
+export const setFamilySharing = (categories: SharingCategory[]) =>
+  apiPut<Family>("/api/family/sharing", { categories } satisfies Schema["SharingIn"])
+export const createFamilyInvite = () => apiPost<Schema["InviteOut"]>("/api/family/invite")
+export const lookUpInvite = (code: string) =>
+  apiPost<Schema["InviteInfo"]>("/api/family/invite/lookup", { code } satisfies Schema["CodeIn"])
+export const joinFamily = (code: string) =>
+  apiPost<Family>("/api/family/join", { code } satisfies Schema["CodeIn"])
+export const leaveFamily = () => apiPost<Family>("/api/family/leave")
+export const cheerWorkout = (ownerId: number, activityId: string, on: boolean) =>
+  apiPut<Family>(`/api/family/cheers/${ownerId}/${encodeURIComponent(activityId)}`, { on })
+export const createChallenge = (spec: ChallengeSpec) => apiPost<Family>("/api/family/challenges", spec)
+export const enterChallenge = (id: number, on: boolean) =>
+  apiPut<Family>(`/api/family/challenges/${id}/entry`, { on })
+export const deleteChallenge = (id: number) => apiDelete<Family>(`/api/family/challenges/${id}`)
+
+export const changePassword = (current: string, next: string) =>
+  apiPost<{ ok: boolean }>("/api/account/password", {
+    current_password: current,
+    new_password: next,
+  } satisfies Schema["PasswordIn"])
+export const signOutOthers = () => apiPost<Schema["SessionsEnded"]>("/api/account/sign-out-others")
+export const deleteAccount = (password: string) =>
+  apiPost<{ ok: boolean }>("/api/account/delete", { password } satisfies Schema["ConfirmIn"])
+export const EXPORT_URL = "/api/account/export"

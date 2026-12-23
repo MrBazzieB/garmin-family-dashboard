@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "react-router"
+import { ActivityTrack } from "@/components/ActivityTrack"
 import { AppHeader } from "@/components/AppHeader"
+import { SimilarEfforts } from "@/components/SimilarEfforts"
 import { SplitsTable } from "@/components/SplitsTable"
 import { ZoneBars } from "@/components/ZoneBars"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -10,25 +12,10 @@ import {
   type ActivityWeather,
   type ExerciseSet,
 } from "@/lib/api"
+import { formatDuration, formatSpeed, speedStyle } from "@/lib/format"
 import { QueryState } from "@/lib/queryState"
 import { cn } from "@/lib/utils"
 import { panelClass } from "@/components/Panel"
-
-function duration(seconds: number | null) {
-  if (!seconds) return "—"
-  const totalMinutes = Math.round(seconds / 60)
-  const h = Math.floor(totalMinutes / 60)
-  const m = totalMinutes % 60
-  return h ? `${h}h ${m}m` : `${m}m`
-}
-
-function pace(avgSpeedMps: number | null) {
-  if (!avgSpeedMps || avgSpeedMps <= 0) return null
-  const total = Math.round(1000 / avgSpeedMps)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${String(s).padStart(2, "0")} /km`
-}
 
 const toCelsius = (f: number) => Math.round(((f - 32) * 5) / 9)
 
@@ -98,7 +85,8 @@ export default function ActivityDetail() {
 }
 
 function ActivityView({ data }: { data: ActivityDetailData }) {
-  const { activity, splits, hr_zones, power_zones, weather, exercise_sets, gear } = data
+  const { activity, sport, splits, hr_zones, power_zones, weather, exercise_sets, gear } = data
+  const speed = formatSpeed(sport, activity.avg_speed_mps)
   const activeSets = (exercise_sets ?? []).filter((s) => s.setType === "ACTIVE")
 
   return (
@@ -124,19 +112,25 @@ function ActivityView({ data }: { data: ActivityDetailData }) {
         {activity.distance_m != null && activity.distance_m > 0 && (
           <Stat label="Distance" value={`${(activity.distance_m / 1000).toFixed(2)} km`} />
         )}
-        <Stat label="Time" value={duration(activity.duration_seconds)} />
-        {pace(activity.avg_speed_mps) && <Stat label="Pace" value={pace(activity.avg_speed_mps)!} />}
+        <Stat label="Time" value={formatDuration(activity.duration_seconds)} />
+        {speed && <Stat label={speedStyle(sport).label} value={speed} />}
         {activity.avg_hr != null && <Stat label="Avg HR" value={String(activity.avg_hr)} />}
         {activity.max_hr != null && <Stat label="Max HR" value={String(activity.max_hr)} />}
         {activity.calories != null && <Stat label="Calories" value={String(activity.calories)} />}
         {activity.elevation_gain_m != null && activity.elevation_gain_m > 0 && (
           <Stat label="Climb" value={`${Math.round(activity.elevation_gain_m)} m`} />
         )}
+        {activity.training_load != null && (
+          <Stat label="Load" value={String(Math.round(activity.training_load))} />
+        )}
       </section>
+
+      {data.track && <ActivityTrack track={data.track} sport={sport} />}
+      <SimilarEfforts id={activity.activity_id} sport={sport} efforts={data.similar} />
 
       <ZoneBars title="Heart rate zones" zones={hr_zones} color="var(--color-series-1)" />
       <ZoneBars title="Power zones" zones={power_zones} color="var(--color-series-2)" />
-      <SplitsTable splits={splits} />
+      <SplitsTable splits={splits} sport={sport} />
 
       {activeSets.length > 0 && (
         <section>
@@ -148,7 +142,7 @@ function ActivityView({ data }: { data: ActivityDetailData }) {
                 <span className="text-xs text-[var(--color-ink-secondary)]">
                   {set.repetitionCount != null ? `${set.repetitionCount} reps` : ""}
                   {set.repetitionCount != null && set.duration != null ? " · " : ""}
-                  {set.duration != null ? duration(set.duration) : ""}
+                  {set.duration != null ? formatDuration(set.duration) : ""}
                 </span>
               </li>
             ))}

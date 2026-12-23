@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiPost, fetchMe } from "@/lib/api"
+import { apiPost, fetchMe, fetchSetupStatus } from "@/lib/api"
+import { clearInvite, pendingInvite } from "@/lib/invite"
+import { isApiStatus } from "@/lib/queryState"
 
 type Step = "account" | "garmin" | "mfa" | "syncing"
 
@@ -13,6 +15,9 @@ export default function Setup() {
   const navigate = useNavigate()
   // A signed-in user arrives here to reconnect Garmin, not to make an account.
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe, retry: false })
+  const setup = useQuery({ queryKey: ["setup"], queryFn: fetchSetupStatus })
+  const [invite, setInvite] = useState(pendingInvite)
+  const closed = setup.data && !setup.data.needs_setup && !setup.data.allow_registration && !invite
   const [chosenStep, setStep] = useState<Step | null>(null)
   const step: Step = chosenStep ?? (me.data ? "garmin" : "account")
   const [form, setForm] = useState({
@@ -44,11 +49,21 @@ export default function Setup() {
   const createAccount = (e: React.FormEvent) => {
     e.preventDefault()
     return run(async () => {
-      await apiPost("/api/setup/account", {
-        username: form.username,
-        password: form.password,
-        display_name: form.displayName || null,
-      })
+      try {
+        await apiPost("/api/setup/account", {
+          username: form.username,
+          password: form.password,
+          display_name: form.displayName || null,
+          invite,
+        })
+      } catch (err) {
+        if (invite && isApiStatus(err, 404)) {
+          clearInvite()
+          setInvite(null)
+        }
+        throw err
+      }
+      clearInvite()
       setStep("garmin")
     })
   }
@@ -92,7 +107,19 @@ export default function Setup() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {step === "account" && (
+          {step === "account" && closed && (
+            <div className="space-y-4 text-sm">
+              <p className="text-[var(--color-ink-secondary)]">
+                New accounts need an invite link here. Ask someone who already uses this dashboard to send you one from
+                their Family page.
+              </p>
+              <Link to="/login" className="underline underline-offset-4">
+                I already have an account
+              </Link>
+            </div>
+          )}
+
+          {step === "account" && !closed && (
             <form onSubmit={createAccount} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="username">Username</Label>

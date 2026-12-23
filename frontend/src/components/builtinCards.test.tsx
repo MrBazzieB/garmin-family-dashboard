@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render } from "@testing-library/react"
+import { render, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import type { Summary } from "@/lib/api"
+import { toISODate } from "@/lib/dates"
 import {
   BUILTIN_CARD_IDS,
   BUILTIN_CARDS,
   BUILTIN_CHARTS,
+  CARD_GROUPS,
   DEFAULT_LAYOUT,
   builtinCard,
   groupLayout,
@@ -22,6 +24,17 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchGoals: vi.fn(async () => ({ goals: [] })),
     fetchPlans: vi.fn(async () => ({ plans: [] })),
     fetchCatalog: vi.fn(async () => ({ metrics: [] })),
+    fetchToday: vi.fn(async () => ({
+      date: "2026-07-25",
+      headline: "A steady day",
+      summary: "",
+      tone: "info",
+      signals: [],
+      sleep: null,
+      insights: [],
+    })),
+    fetchJournal: vi.fn(async () => ({ entries: [], tag_choices: [] })),
+    refreshFamily: vi.fn(async () => ({ in_family: false })),
   }
 })
 
@@ -43,7 +56,7 @@ const ctx = (over: Partial<CardContext> = {}): CardContext => ({
 })
 
 describe("builtin card registry", () => {
-  it("renders something for every card", () => {
+  it("renders something for every card", async () => {
     for (const id of BUILTIN_CARD_IDS) {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       const { container, unmount } = render(
@@ -51,14 +64,14 @@ describe("builtin card registry", () => {
           <MemoryRouter>{builtinCard(id)!.render(ctx())}</MemoryRouter>
         </QueryClientProvider>,
       )
-      expect(container.textContent, id).not.toBe("")
+      await waitFor(() => expect(container.textContent, id).not.toBe(""))
       unmount()
     }
   })
 
   it("places every card of the default layout in a group", () => {
     const groups = groupLayout(DEFAULT_LAYOUT)
-    const placed = [...groups.tile, ...groups.chart, ...groups.section]
+    const placed = CARD_GROUPS.flatMap((group) => groups[group])
     expect(placed).toHaveLength(BUILTIN_CARD_IDS.length)
   })
 
@@ -67,11 +80,15 @@ describe("builtin card registry", () => {
     expect(BUILTIN_CARDS.map((c) => c.id)).toEqual(BUILTIN_CARD_IDS)
     // Pinned so a reorder of the registry is a deliberate change.
     expect(BUILTIN_CARD_IDS).toEqual([
+      "today",
       "body_battery_hero",
       "steps_tile",
       "sleep_tile",
       "resting_hr_tile",
       "vo2max_tile",
+      "goals",
+      "journal",
+      "family",
       "chart_steps",
       "chart_sleep",
       "chart_resting_hr",
@@ -80,7 +97,6 @@ describe("builtin card registry", () => {
       "chart_vo2max",
       "chart_hrv",
       "chart_endurance",
-      "goals",
       "race_predictions",
       "gear",
       "upcoming_races",
@@ -105,6 +121,23 @@ describe("builtin card registry", () => {
     expect(openDetail).toHaveBeenCalledWith("resting_hr")
   })
 
+  it("doesn't call an earlier day's numbers today's", () => {
+    const tiles = (date: string) =>
+      render(
+        <>
+          {builtinCard("steps_tile")!.render(ctx({ summary: { ...SUMMARY, date } }))}
+          {builtinCard("sleep_tile")!.render(ctx({ summary: { ...SUMMARY, sleep_date: date } }))}
+        </>,
+      )
+    const old = tiles("2020-03-04")
+    expect(old.getByText("Steps, 4 Mar 2020")).toBeInTheDocument()
+    expect(old.getByText("Sleep, 4 Mar 2020")).toBeInTheDocument()
+    old.unmount()
+    const today = tiles(toISODate(new Date()))
+    expect(today.getByText("Steps today")).toBeInTheDocument()
+    expect(today.getByText("Sleep last night")).toBeInTheDocument()
+  })
+
   it("skips unknown ids and keeps layout positions", () => {
     expect(builtinCard("from_the_future")).toBeNull()
     expect(builtinCard("toString")).toBeNull()
@@ -116,7 +149,7 @@ describe("builtin card registry", () => {
     ])
     expect(groups.tile.map((p) => p.index)).toEqual([3])
     expect(groups.chart.map((p) => p.index)).toEqual([2])
-    expect(groups.section.map((p) => p.index)).toEqual([1])
+    expect(groups.highlight.map((p) => p.index)).toEqual([1])
   })
 
   it("lists builtin cards missing from the layout as hidden", () => {

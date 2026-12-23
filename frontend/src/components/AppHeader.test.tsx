@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -17,7 +17,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       model: "m",
       configured: true, locked: false,
     })),
-    runSync: vi.fn(async () => ({ days: 0, activities: 0, error: null })),
+    syncIfStale: vi.fn(async () => ({ running: false })),
     logout: vi.fn(async () => ({ ok: true })),
   }
 })
@@ -41,6 +41,10 @@ describe("AppHeader", () => {
   it("renders the title and opens the menu with nav entries", async () => {
     renderHeader()
     expect(screen.getByText("Test page")).toBeInTheDocument()
+    const main = within(screen.getByRole("navigation", { name: "Main" }))
+    for (const page of ["Activities", "Insights", "Journal", "Family"]) {
+      expect(main.getByRole("link", { name: page })).toHaveAttribute("href", `/${page.toLowerCase()}`)
+    }
     await userEvent.click(screen.getByRole("button", { name: /menu/i }))
     for (const entry of [
       "Dashboard",
